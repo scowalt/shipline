@@ -385,14 +385,22 @@ let private deleteShipment (db: Database) (id: string) =
 
 let private patchShipment (db: Database) (id: string) (body: string) =
     async {
-        match parseDestinationChoice body with
+        match parseShipmentChange body with
         | Error message -> return Routing.badRequest message
-        | Ok destination ->
-            let! row =
-                db.prepare("UPDATE shipments SET destination = ?2, destination_manual = 1 WHERE id = ?1 RETURNING id")
-                    .bind(box id, nullable destination)
-                    .first ()
-                |> await
+        | Ok change ->
+            let statement =
+                match change with
+                | ChooseDestination destination ->
+                    db.prepare("UPDATE shipments SET destination = ?2, destination_manual = 1 WHERE id = ?1 RETURNING id")
+                        .bind(box id, nullable destination)
+                | SetArchived true ->
+                    db.prepare(
+                        "UPDATE shipments SET archived_at = COALESCE(archived_at, strftime('%Y-%m-%dT%H:%M:%fZ', 'now')) WHERE id = ?1 RETURNING id"
+                    )
+                        .bind(box id)
+                | SetArchived false ->
+                    db.prepare("UPDATE shipments SET archived_at = NULL WHERE id = ?1 RETURNING id").bind(box id)
+            let! row = statement.first () |> await
             if isNull row then
                 return notFound
             else

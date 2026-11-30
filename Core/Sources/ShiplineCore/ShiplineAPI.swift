@@ -164,6 +164,13 @@ public struct ShiplineAPI: Sendable {
         return built
     }
 
+    public func setArchived(shipmentID: String, _ archived: Bool) -> HTTPRequest {
+        var built = request(.patch, "v1/shipments/\(shipmentID)")
+        built.headers["Content-Type"] = "application/json"
+        built.body = try? JSONSerialization.data(withJSONObject: ["archived": archived])
+        return built
+    }
+
     public func uploadCapture(_ page: AmazonPage, html: String) -> HTTPRequest {
         var built = request(.post, "v1/captures")
         var components = URLComponents(url: built.url, resolvingAgainstBaseURL: false)!

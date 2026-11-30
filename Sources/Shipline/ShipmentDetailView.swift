@@ -35,6 +35,19 @@ struct ShipmentDetailView: View {
         }
     }
 
+    private func archive(_ archived: Bool) {
+        saving = true
+        Task {
+            do {
+                try await store.setArchived(archived, for: shipmentID)
+                failure = nil
+            } catch {
+                failure = (error as? ShiplineAPIError)?.message ?? error.localizedDescription
+            }
+            saving = false
+        }
+    }
+
     private func details(_ shipment: TrackedShipment) -> some View {
         List {
             Section {
@@ -74,6 +87,14 @@ struct ShipmentDetailView: View {
         }
         .navigationTitle(shipment.title)
         .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .primaryAction) {
+                Button(shipment.isArchived ? "Restore" : "Mark Done", systemImage: shipment.isArchived ? "arrow.uturn.backward" : "checkmark.circle") {
+                    archive(!shipment.isArchived)
+                }
+                .disabled(saving)
+            }
+        }
     }
 }
 

@@ -74,10 +74,19 @@ let private destinationIn json =
     | JString name when name.Trim().Length <= maxDestinationLength -> Ok(Some(name.Trim()))
     | _ -> Error(sprintf "destination must be a place name of at most %d characters" maxDestinationLength)
 
-let parseDestinationChoice (body: string) : Result<string option, string> =
+type ShipmentChange =
+    | ChooseDestination of string option
+    | SetArchived of bool
+
+let parseShipmentChange (body: string) : Result<ShipmentChange, string> =
     match parse body with
-    | Ok(JObject fields as json) when fields |> List.exists (fst >> (=) "destination") -> destinationIn json
-    | Ok _ -> Error "destination is required, as a place name or null"
+    | Ok(JObject fields as json) when fields |> List.exists (fst >> (=) "destination") ->
+        destinationIn json |> Result.map ChooseDestination
+    | Ok(JObject fields) ->
+        match fields |> List.tryFind (fst >> (=) "archived") with
+        | Some(_, JBool archived) -> Ok(SetArchived archived)
+        | _ -> Error "send destination as a place name or null, or archived as true or false"
+    | Ok _ -> Error "send destination as a place name or null, or archived as true or false"
     | Error _ -> Error "body is not JSON"
 
 type NewShipment =
