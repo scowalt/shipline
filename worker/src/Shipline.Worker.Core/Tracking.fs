@@ -130,7 +130,9 @@ let usps (markup: string) : Result<Event list, string> =
                       Summary = summary
                       Location = paragraph "tb-location" block })
             | _ -> None)
-    if List.isEmpty blocks then Error "no tracking steps" else Ok(sortNewestFirst events)
+    if List.isEmpty blocks && markup.Contains "Tracking Not Available" then Ok []
+    elif List.isEmpty blocks then Error "no tracking steps"
+    else Ok(sortNewestFirst events)
 
 let private cityState city state =
     match city, state with
