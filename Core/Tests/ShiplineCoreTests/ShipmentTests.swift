@@ -1,0 +1,35 @@
+import Foundation
+import ShiplineCore
+import Testing
+
+@Test func aShipmentWithoutEventsAwaitsTheCarrier() throws {
+    let shipment = Shipment(trackingNumber: try #require(TrackingNumber("1Z999AA10123456784")), carrier: .ups)
+    #expect(shipment.status == .awaitingCarrier)
+    #expect(!shipment.status.isTerminal)
+}
+
+@Test func statusComesFromTheNewestEventWhateverTheOrder() throws {
+    let deliveredAt = Date(timeIntervalSince1970: 1_800_000_000)
+    let shipment = Shipment(
+        trackingNumber: try #require(TrackingNumber("9205590164917312751089")),
+        carrier: .usps,
+        events: [
+            TrackingEvent(occurredAt: deliveredAt, status: .delivered(at: deliveredAt), summary: "Delivered"),
+            TrackingEvent(occurredAt: deliveredAt - 3_600, status: .outForDelivery, summary: "Out for delivery"),
+        ]
+    )
+    #expect(shipment.status == .delivered(at: deliveredAt))
+    #expect(shipment.status.isTerminal)
+    #expect(shipment.timeline.map(\.summary) == ["Delivered", "Out for delivery"])
+}
+
+@Test func shipmentsRoundTripThroughJSON() throws {
+    let shipment = Shipment(
+        trackingNumber: try #require(TrackingNumber("TBA123456789012")),
+        carrier: .amazon,
+        label: "Headphones",
+        events: [TrackingEvent(occurredAt: Date(timeIntervalSince1970: 0), status: .exception(reason: "Damaged"), summary: "Damaged")]
+    )
+    let decoded = try JSONDecoder().decode(Shipment.self, from: JSONEncoder().encode(shipment))
+    #expect(decoded == shipment)
+}
