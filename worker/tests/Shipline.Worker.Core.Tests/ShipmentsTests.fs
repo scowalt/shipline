@@ -50,12 +50,12 @@ let ``relay results carry a page or an error`` () =
 [<Fact>]
 let ``ingest parses with the carrier's parser and cleans for display`` () =
     match ingest Ups (Fetched(fixture "ups/delivered.json")) with
-    | Tracked(events, city) ->
+    | Tracked { Events = events; DestinationCity = city } ->
         Assert.Equal(7, events.Length)
         Assert.Equal(Some "New York, NY", city)
         Assert.Equal({ Event.OccurredAt = "2026-11-14T15:10:00-05:00"; Status = Delivered; Summary = "Delivered"; Location = Some "New York, NY" }, events.Head)
         Assert.Equal(None, (List.last events).Location)
-        Assert.Equal(Some Delivered, latestStatus (Tracked(events, city)))
+        Assert.Equal(Some Delivered, latestStatus (Tracked { Events = events; DestinationCity = city; EstimatedDelivery = None }))
     | Unreadable reason -> failwith reason
 
 [<Fact>]
@@ -148,7 +148,7 @@ let private fedexPage = """{"output":{"packages":[{"destLocationCity":"SPRINGFIE
 let ``ingest reads the destination city the carrier page shows`` () =
     for carrier, page in [ Ups, upsPage; Fedex, fedexPage ] do
         match ingest carrier (Fetched page) with
-        | Tracked(_, city) -> Assert.Equal(Some "Springfield, IL", city)
+        | Tracked page -> Assert.Equal(Some "Springfield, IL", page.DestinationCity)
         | Unreadable reason -> failwith reason
 
 [<Fact>]
@@ -156,5 +156,19 @@ let ``an in-transit page without a destination has no city`` () =
     let page = """{"trackDetails":[{"shipmentProgressActivities":[
       {"date":"11/12/2026","time":"9:00 A.M.","location":"LOUISVILLE, KY, US","activityScan":"Departed from Facility","gmtOffset":"-05:00"}]}]}"""
     match ingest Ups (Fetched page) with
-    | Tracked(_, city) -> Assert.Equal(None, city)
+    | Tracked page -> Assert.Equal(None, page.DestinationCity)
     | Unreadable reason -> failwith reason
+
+[<Fact>]
+let ``ingest reads the estimated delivery day each carrier page shows`` () =
+    let upsScheduled = """{"trackDetails":[{"scheduledDeliveryDate":"12/03/2026","shipmentProgressActivities":[
+      {"date":"11/30/2026","time":"9:00 A.M.","location":"LOUISVILLE, KY, US","activityScan":"Departed from Facility","gmtOffset":"-05:00"}]}]}"""
+    for carrier, page, expected in
+        [ Ups, upsScheduled, Some "2026-12-03"
+          Fedex, fixture "fedex/in-transit.json", Some "2026-12-01"
+          Usps, fixture "usps/pre-transit-with-estimate.html", Some "2026-12-07"
+          Usps, fixture "usps/in-transit.html", None
+          Ups, fixture "ups/delivered.json", None ] do
+        match ingest carrier (Fetched page) with
+        | Tracked tracked -> Assert.Equal(expected, tracked.EstimatedDelivery)
+        | Unreadable reason -> failwith reason
