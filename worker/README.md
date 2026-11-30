@@ -22,3 +22,13 @@ bun run test
 Dependencies are Fable.Core, FSharp.Core, the xUnit test packages and
 Wrangler, pinned in `Directory.Packages.props`, `packages.lock.json` and
 `bun.lock`.
+
+## Deploy
+
+The Worker serves `https://shipline.scowalt.com` and uses the D1 database `shipline`.
+
+```bash
+bun run deploy
+```
+
+This builds with Fable, applies `migrations/` to the remote database and deploys. It needs `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`. `SHIPLINE_API_TOKEN` is a Worker secret; its value is in Infisical project `shipline` (`942fb869-f931-49e6-acd5-48caecce707f`), environment `prod`.

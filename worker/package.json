@@ -4,7 +4,8 @@
   "type": "module",
   "scripts": {
     "build": "dotnet fable src/Shipline.Worker -o dist --silent",
-    "test": "bun test tests/worker"
+    "test": "bun test tests/worker",
+    "deploy": "bun run build && wrangler d1 migrations apply shipline --remote && wrangler deploy"
   },
   "devDependencies": {
     "wrangler": "4.162.0"
