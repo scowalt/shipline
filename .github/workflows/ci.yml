@@ -70,7 +70,8 @@ jobs:
       - name: Test the Worker core
         run: |
           dotnet tool restore
-          dotnet test Shipline.Worker.slnx --locked-mode
+          dotnet restore Shipline.Worker.slnx --locked-mode
+          dotnet test Shipline.Worker.slnx --no-restore
       - name: Build and test the Worker
         run: |
           bun install --frozen-lockfile
