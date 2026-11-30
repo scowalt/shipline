@@ -37,6 +37,7 @@ public struct TrackedShipment: Decodable, Hashable, Identifiable, Sendable {
         case destination
         case destinationCity = "destination_city"
         case destinationManual = "destination_manual"
+        case estimatedDelivery = "estimated_delivery"
         case archivedAt = "archived_at"
     }
 
@@ -54,6 +55,7 @@ public struct TrackedShipment: Decodable, Hashable, Identifiable, Sendable {
             trackingNumber: try container.decode(TrackingNumber.self, forKey: .trackingNumber),
             carrier: try container.decode(Carrier.self, forKey: .carrier),
             label: try container.decodeIfPresent(String.self, forKey: .label),
+            expectedDelivery: try container.decodeIfPresent(String.self, forKey: .estimatedDelivery).flatMap(WireDate.day),
             events: events.map(\.event)
         )
     }
@@ -130,6 +132,10 @@ enum WireDate {
 
     private static let easternLocalTime = Date.ISO8601FormatStyle(timeZone: carrierTimeZone)
         .year().month().day().dateTimeSeparator(.standard).time(includingFractionalSeconds: false)
+
+    static func day(_ text: String) -> Date? {
+        try? Date(text, strategy: Date.ISO8601FormatStyle(timeZone: .current).year().month().day())
+    }
 
     static func decode(_ text: String, at path: [any CodingKey]) throws -> Date {
         if let date = try? Date(text, strategy: .iso8601) { return date }
