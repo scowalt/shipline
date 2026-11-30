@@ -6,7 +6,8 @@ project `shipline`, `prod`). `/health` is public.
 | Route | Body | Answer |
 | --- | --- | --- |
 | `POST /v1/shipments` | `{"carrier":"ups"\|"fedex"\|"usps"\|"amazon"\|"lasership","tracking_number":"…","label":"…"?}` | `201` with the shipment. Adding a known number again un-archives it. |
-| `PUT /v1/shipments/{id}/events` | `{"source":"device","status":"…"?,"estimated_delivery":"YYYY-MM-DD"?,"events":[{"occurred_at","status","summary","location"?}]}` | `200` with the shipment, now `source: "device"`. Events merge with the stored ones. `404` when there is no such shipment. |
+| `PUT /v1/shipments/{id}/events` | `{"source":"device","status":"…"?,"estimated_delivery":"YYYY-MM-DD"?,"events":[{"occurred_at","status","summary","location"?}]}` | `200` with the shipment. Events merge with the stored ones. An Amazon or LaserShip shipment becomes `source: "device"`. A UPS, FedEx or USPS shipment keeps `source: "relay"`, and its device events are dropped once its carrier page shows events. `404` when there is no such shipment. |
+| `DELETE /v1/shipments/{id}` | | `204`, deleting the shipment and its events. `404` when there is no such shipment. |
 | `GET /v1/shipments` | | `{"shipments":[…]}`, newest first, each with `events` newest first |
 | `GET /v1/relay/requests?wait=20` | | `{"requests":[{"id","carrier","tracking_number"}]}`. Waits up to `wait` seconds (max 20) for work and claims it for 10 minutes. |
 | `POST /v1/relay/results` | `{"results":[{"id","body"} or {"id","error"}]}` | `{"recorded":n}` |
@@ -19,6 +20,13 @@ A shipment's `status` is `unknown` until its first readable page, then the
 status of its newest event: `PreTransit`, `InTransit`, `OutForDelivery`,
 `Delivered`, `AttemptFailed`, `Exception` or `ReturnedToSender`. An unreadable
 page sets `last_error` and keeps the old status.
+
+Each event records where it came from: the carrier page through the relay, or
+the device through `PUT`. When a relay result for a UPS, FedEx or USPS
+shipment has events, that shipment's device events are deleted and later
+device events for it are ignored, so an imported scan never shows next to the
+carrier's own copy of it. Until then, for example while FedEx blocks the
+relay, the device events stay.
 
 Event summaries and locations are cleaned when stored: `DELIVERED` reads
 `Delivered`, and `NEW YORK, NY, US` reads `New York, NY`. Every `occurred_at`

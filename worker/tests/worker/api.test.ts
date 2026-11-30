@@ -156,3 +156,44 @@ test("an Amazon shipment is never sent to the relay and takes events from the de
   expect((await fetch(`${worker.url}/__scheduled?cron=*/5+*+*+*+*`)).status).toBe(200);
   expect((await claimed()).map((r) => r.id)).not.toContain(id);
 });
+
+test("a relay-polled shipment keeps imported events until its carrier page has some, then shows only the carrier's", async () => {
+  const { id } = await add("usps", "9400100000000000000123", "Imported parcel");
+  await claimed();
+  const imported = {
+    source: "device",
+    events: [
+      { occurred_at: "2026-11-10T09:00:04-05:00", status: "PreTransit", summary: "Shipping Label Created", location: null },
+      { occurred_at: "2026-11-11T10:00:04-05:00", status: "InTransit", summary: "Arrived at USPS Facility", location: "Denver, CO" },
+    ],
+  };
+  const put = () => api(`/v1/shipments/${id}/events`, { method: "PUT", body: JSON.stringify(imported) });
+  const stored = (await (await put()).json()) as Shipment & { source: string };
+  expect(stored.source).toBe("relay");
+  expect(stored.events.length).toBe(2);
+
+  await report([{ id, error: "blocked" }]);
+  expect((await shipment(id)).events.length).toBe(2);
+
+  await report([{ id, body: fixture("usps/delivered.html") }]);
+  const tracked = await shipment(id);
+  expect(tracked.events.length).toBe(9);
+  expect(tracked.events.map((e) => e.occurred_at)).not.toContain("2026-11-11T10:00:04-05:00");
+
+  await put();
+  expect((await shipment(id)).events.length).toBe(9);
+});
+
+test("a shipment can be deleted with its events", async () => {
+  const { id } = await add("amazon", "113-0000000-0000099", "Duplicate");
+  await api(`/v1/shipments/${id}/events`, {
+    method: "PUT",
+    body: JSON.stringify({ source: "device", events: [{ occurred_at: "2026-11-20T14:02:00-05:00", status: "InTransit", summary: "Shipped", location: null }] }),
+  });
+  expect((await fetch(`${worker.url}/v1/shipments/${id}`, { method: "DELETE" })).status).toBe(401);
+  expect((await api(`/v1/shipments/${id}`, { method: "DELETE" })).status).toBe(204);
+  expect(await shipment(id)).toBeUndefined();
+  expect((await api(`/v1/shipments/${id}`, { method: "DELETE" })).status).toBe(404);
+  const re = await add("amazon", "113-0000000-0000099");
+  expect((await shipment(re.id)).events).toEqual([]);
+});

@@ -13,6 +13,7 @@ type Route =
     | GetCapture of id: string
     | DeleteCapture of id: string
     | PutShipmentEvents of id: string
+    | DeleteShipment of id: string
     | MethodNotAllowed of allowed: string
     | NotFound
 
@@ -35,6 +36,13 @@ let private (|ShipmentEvents|_|) (path: string) =
     else
         None
 
+let private (|ShipmentId|_|) (path: string) =
+    if path.StartsWith shipmentPrefix then
+        let id = path.Substring shipmentPrefix.Length
+        if id <> "" && not (id.Contains "/") then Some id else None
+    else
+        None
+
 let route (method: string) (path: string) : Route =
     match path, method with
     | p, ("GET" | "HEAD") when p = Health.path -> Health
@@ -44,6 +52,8 @@ let route (method: string) (path: string) : Route =
     | "/v1/shipments", _ -> MethodNotAllowed "GET, POST"
     | ShipmentEvents id, "PUT" -> PutShipmentEvents id
     | ShipmentEvents _, _ -> MethodNotAllowed "PUT"
+    | ShipmentId id, "DELETE" -> DeleteShipment id
+    | ShipmentId _, _ -> MethodNotAllowed "DELETE"
     | "/v1/relay/requests", "GET" -> RelayRequests
     | "/v1/relay/requests", _ -> MethodNotAllowed "GET"
     | "/v1/relay/results", "POST" -> RelayResults
@@ -66,7 +76,8 @@ let needsToken (route: Route) : bool =
     | AddCapture
     | GetCapture _
     | DeleteCapture _
-    | PutShipmentEvents _ -> true
+    | PutShipmentEvents _
+    | DeleteShipment _ -> true
     | Health
     | MethodNotAllowed _
     | NotFound -> false
@@ -90,4 +101,5 @@ let reply (version: string option) (route: Route) : Reply =
     | GetCapture _
     | DeleteCapture _
     | PutShipmentEvents _
+    | DeleteShipment _
     | NotFound -> error 404 "NOT_FOUND" "Not Found"
