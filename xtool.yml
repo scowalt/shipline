@@ -1,0 +1,11 @@
+version: 1
+bundleID: com.scowalt.shipline
+product: Shipline
+infoPath: Support/Shipline-Info.plist
+entitlementsPath: Support/Shipline.entitlements
+iconPath: Support/Assets.xcassets/AppIcon.appiconset/AppIcon.png
+extensions:
+  - product: ShiplineWidget
+    bundleID: com.scowalt.shipline.widget
+    infoPath: Support/ShiplineWidget-Info.plist
+    entitlementsPath: Support/ShiplineWidget.entitlements
