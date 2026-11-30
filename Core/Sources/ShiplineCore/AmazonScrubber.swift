@@ -5,8 +5,8 @@ public enum AmazonScrubber {
 
     private static let hiddenBlocks = pattern(#"<(script|style|noscript|svg|template|textarea)\b[^>]*>.*?</\1\s*>|<!--.*?-->"#)
     private static let formFields = pattern(#"<(?:input|select|option)\b[^>]*>|</(?:select|option)\s*>"#)
-    private static let personalOpeningTag = pattern(#"<([a-z][a-z0-9]*)\b[^>]*\b(?:id|class)\s*=\s*["'][^"']*(?:address|recipient|shipto|ship-to|glow-ingress|nav-global-location|accountlist-nav-line-1)[^"']*["'][^>]*>"#)
-    private static let nameTag = pattern(#"fullname|recipient|nav-line-1|glow-ingress-line1"#)
+    private static let personalOpeningTag = pattern(#"<([a-z][a-z0-9]*)\b[^>]*\b(?:id|class)\s*=\s*["'][^"']*(?:address|recipient|shipto|ship-to|glow-ingress|nav-global-location|accountlist-nav-line-1|nav-greeting-name|header-title-line1)[^"']*["'][^>]*>"#)
+    private static let nameTag = pattern(#"fullname|recipient|nav-line-1|glow-ingress-line1|nav-greeting-name|header-title-line1"#)
     private static let anyTag = pattern(#"<[^>]*>"#)
     private static let email = pattern(#"[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}"#)
     private static let phone = pattern(#"(?<![0-9])(?:\+?1[\s.-]?)?\(?[0-9]{3}\)?[\s.-]?[0-9]{3}[\s.-][0-9]{4}(?![0-9])"#)

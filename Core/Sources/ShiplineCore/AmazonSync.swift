@@ -1,0 +1,34 @@
+import Foundation
+
+public enum AmazonSyncStep: Hashable, Sendable {
+    case notShippedYet
+    case unsupported(Carrier)
+    case alreadyTracked(id: String)
+    case add(AddShipmentRequest)
+    case report(id: String?, AddShipmentRequest, DeviceUpdate)
+}
+
+public enum AmazonSync {
+    public static let maxOrders = 10
+
+    public static func active(_ deliveries: [AmazonDelivery]) -> [AmazonDelivery] {
+        var seen = Set<URL>()
+        return Array(deliveries.filter { $0.isActive && seen.insert($0.trackURL).inserted }.prefix(maxOrders))
+    }
+
+    public static func step(for package: AmazonPackage, delivery: AmazonDelivery, existing: [TrackedShipment], timeZone: TimeZone = .current) -> AmazonSyncStep {
+        guard let number = package.trackingNumber, let carrier = package.carrier else { return .notShippedYet }
+        let label = AmazonOrders.label(for: delivery.titles.isEmpty ? package.titles : delivery.titles)
+        let request = AddShipmentRequest(carrier: carrier, trackingNumber: number, label: label)
+        let known = existing.first { $0.carrier == carrier && $0.trackingNumber == number }
+        switch carrier {
+        case .amazon:
+            let update = DeviceUpdate(status: package.status, estimatedDelivery: package.expectedDelivery, events: package.events, timeZone: timeZone)
+            return .report(id: known?.id, request, update)
+        case _ where ShiplineAPI.trackedCarriers.contains(carrier):
+            return known.map { .alreadyTracked(id: $0.id) } ?? .add(request)
+        default:
+            return .unsupported(carrier)
+        }
+    }
+}

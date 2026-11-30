@@ -7,18 +7,21 @@ type Carrier =
     | Ups
     | Fedex
     | Usps
+    | Amazon
 
 let carrierName carrier =
     match carrier with
     | Ups -> "ups"
     | Fedex -> "fedex"
     | Usps -> "usps"
+    | Amazon -> "amazon"
 
 let parseCarrier (name: string) =
     match name.Trim().ToLowerInvariant() with
     | "ups" -> Some Ups
     | "fedex" -> Some Fedex
     | "usps" -> Some Usps
+    | "amazon" -> Some Amazon
     | _ -> None
 
 let statusName status =
@@ -53,6 +56,7 @@ let pollInterval (carrier: Carrier) (status: Status option) : int option =
         | Some Exception
         | None -> Some(minutes 60)
     match carrier with
+    | Amazon -> None
     | Fedex -> interval |> Option.map (max fedexFloor)
     | Ups
     | Usps -> interval
@@ -70,10 +74,42 @@ let parseNewShipment (body: string) : Result<NewShipment, string> =
             text (field "tracking_number" json)
             |> Option.map (fun n -> n.Replace(" ", "").ToUpperInvariant())
         match text (field "carrier" json) |> Option.bind parseCarrier, number with
-        | None, _ -> Error "carrier must be ups, fedex or usps"
+        | None, _ -> Error "carrier must be ups, fedex, usps or amazon"
         | _, None -> Error "tracking_number is required"
         | Some carrier, Some number ->
             Ok { Carrier = carrier; TrackingNumber = number; Label = text (field "label" json) }
+
+type DeviceUpdate =
+    { Status: Status option
+      EstimatedDelivery: string option
+      Events: Event list }
+
+let parseDeviceUpdate (body: string) : Result<DeviceUpdate, string> =
+    match parse body with
+    | Error _ -> Error "body is not JSON"
+    | Ok json ->
+        match text (field "source" json) with
+        | Some source when source <> "device" -> Error "source must be device"
+        | _ ->
+            let events =
+                field "events" json
+                |> items
+                |> List.map (fun e ->
+                    match text (field "occurred_at" e), text (field "status" e) |> Option.bind parseStatus, text (field "summary" e) with
+                    | Some occurredAt, Some status, Some summary ->
+                        Some(Display.event { OccurredAt = occurredAt; Status = status; Summary = summary; Location = text (field "location" e) })
+                    | _ -> None)
+            let status = text (field "status" json)
+            match status |> Option.map parseStatus with
+            | Some None -> Error "status is not a known status"
+            | _ when List.contains None events -> Error "events must each have occurred_at, a known status and summary"
+            | parsed ->
+                let events = events |> List.choose id |> List.sortByDescending (fun e -> e.OccurredAt)
+                let newest = events |> List.tryHead |> Option.map (fun e -> e.Status)
+                Ok
+                    { Status = newest |> Option.orElse (Option.flatten parsed)
+                      EstimatedDelivery = text (field "estimated_delivery" json)
+                      Events = events }
 
 type RelayOutcome =
     | Fetched of body: string
@@ -106,6 +142,7 @@ let ingest (carrier: Carrier) (outcome: RelayOutcome) : Poll =
         | Ups -> ups
         | Fedex -> fedex
         | Usps -> usps
+        | Amazon -> fun _ -> Error "Amazon shipments are tracked by the phone"
     match outcome with
     | Failed reason -> Unreadable reason
     | Fetched page ->
@@ -142,6 +179,8 @@ type StoredShipment =
       TrackingNumber: string
       Label: string option
       Status: string
+      Source: string
+      EstimatedDelivery: string option
       UpdatedAt: string
       NextPollAt: string option
       LastPolledAt: string option
@@ -156,6 +195,8 @@ let shipmentJson (s: StoredShipment) : Json =
           "tracking_number", JString s.TrackingNumber
           "label", optional s.Label
           "status", JString s.Status
+          "source", JString s.Source
+          "estimated_delivery", optional s.EstimatedDelivery
           "updated_at", JString s.UpdatedAt
           "next_poll_at", optional s.NextPollAt
           "last_polled_at", optional s.LastPolledAt

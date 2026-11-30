@@ -1,0 +1,144 @@
+import Foundation
+import ShiplineCore
+import Testing
+
+private func page(_ name: String) throws -> String {
+    try String(contentsOf: Fixtures.directory.appending(path: "amazon/\(name).html"), encoding: .utf8)
+}
+
+private let chicago: Calendar = {
+    var calendar = Calendar(identifier: .gregorian)
+    calendar.timeZone = TimeZone(identifier: "America/Chicago")!
+    return calendar
+}()
+
+private func date(_ year: Int, _ month: Int, _ day: Int, _ hour: Int = 0, _ minute: Int = 0) -> Date {
+    chicago.date(from: DateComponents(year: year, month: month, day: day, hour: hour, minute: minute))!
+}
+
+private let monday = date(2026, 11, 30, 9, 15)
+
+@Test func orderHistoryListsEveryActiveDelivery() throws {
+    let deliveries = AmazonOrders.deliveries(inOrderHistory: try page("order-history"))
+    #expect(deliveries.map(\.headline) == [
+        "Arriving today", "Arriving tomorrow", "Arriving Wednesday", "Arriving Thursday", "Arriving December 7", "Arriving December 10",
+    ])
+    #expect(deliveries.map(\.orderID) == ["4", "6", "5", "1", "2", "3"].map { "111-0000000-000000" + $0 })
+    #expect(deliveries.filter(\.isActive).count == 6)
+    #expect(deliveries[0].titles.count == 3)
+    #expect(deliveries[1].titles == ["Harborline Stainless Steel Travel Mug, 16oz, Smoky Blue"])
+    #expect(deliveries[0].trackURL.absoluteString.hasPrefix("https://www.amazon.com/progress-tracker/package?"))
+    #expect(deliveries[0].trackURL.query()?.contains("shipmentId=Fixture02") == true)
+    #expect(deliveries[2].trackURL.query()?.contains("itemId=fixtureitem") == true)
+}
+
+@Test func anAmazonPackageOutForDeliveryHasItsTimeline() throws {
+    let package = AmazonOrders.package(inTrackPage: try page("track-out-for-delivery"), now: monday, calendar: chicago)
+    #expect(package.carrier == .amazon)
+    #expect(package.carrierName == "Amazon")
+    #expect(package.trackingNumber?.value == "TBA000000000001")
+    #expect(package.headline == "Arriving today")
+    #expect(package.milestone == .outForDelivery)
+    #expect(package.status == .outForDelivery)
+    #expect(package.expectedDelivery == date(2026, 11, 30))
+    #expect(package.events.map(\.summary) == [
+        "Package is out for delivery.",
+        "Package being processed at carrier facility.",
+        "Package arrived at a carrier facility.",
+        "Package left the shipper facility",
+    ])
+    #expect(package.events.map(\.occurredAt) == [date(2026, 11, 30, 7, 44), date(2026, 11, 29, 19, 57), date(2026, 11, 29, 19, 40), date(2026, 11, 29)])
+    #expect(package.events[0].location == "Springfield, US")
+    #expect(package.events[3].location == nil)
+    #expect(package.events[1].status == .inTransit)
+    #expect(package.titles.count == 1)
+    #expect(package.titles.first?.hasPrefix("Quillwork Travel Bluetooth Keyboard") == true)
+}
+
+@Test func aShippedAmazonPackageWithoutEventsUsesTheMilestone() throws {
+    let package = AmazonOrders.package(inTrackPage: try page("track-shipped"), now: monday, calendar: chicago)
+    #expect(package.carrier == .amazon)
+    #expect(package.trackingNumber?.value == "TBA000000000002")
+    #expect(package.events.isEmpty)
+    #expect(package.milestone == .ordered)
+    #expect(package.status == .preTransit)
+    #expect(package.expectedDelivery == date(2026, 12, 1))
+    #expect(package.titles == ["Harborline Stainless Steel Travel Mug, 16oz, Smoky Blue"])
+}
+
+@Test func aPackageNotYetShippedHasNoTrackingNumber() throws {
+    let package = AmazonOrders.package(inTrackPage: try page("track-preparing"), now: monday, calendar: chicago)
+    #expect(package.trackingNumber == nil)
+    #expect(package.carrier == nil)
+    #expect(package.expectedDelivery == date(2026, 12, 2))
+    #expect(package.titles.first?.hasPrefix("Tallpine Tablet Floor Stand 65\"") == true)
+}
+
+@Test func aPackageHandedToUPSIsAUPSShipment() throws {
+    let package = AmazonOrders.package(inTrackPage: try page("track-ups"), now: monday, calendar: chicago)
+    #expect(package.carrier == .ups)
+    #expect(package.trackingNumber?.value == "1Z999AA10123456784")
+}
+
+@Test func etaTextBecomesADay() {
+    #expect(AmazonOrders.expectedDelivery(from: "Arriving December 7", now: monday, calendar: chicago) == date(2026, 12, 7))
+    #expect(AmazonOrders.expectedDelivery(from: "Arriving January 3", now: date(2026, 12, 30), calendar: chicago) == date(2027, 1, 3))
+    #expect(AmazonOrders.expectedDelivery(from: "Arriving Thursday", now: monday, calendar: chicago) == date(2026, 12, 3))
+    #expect(AmazonOrders.expectedDelivery(from: "Delivered November 28", now: monday, calendar: chicago) == nil)
+}
+
+@Test func labelsAreShortItemTitles() {
+    #expect(AmazonOrders.label(for: ["Harborline Stainless Steel Travel Mug, 16oz, Smoky Blue"]) == "Harborline Stainless Steel Travel Mug")
+    #expect(AmazonOrders.label(for: ["Quillwork Travel Bluetooth Keyboard for Phones, Tablets - Graphite | Built-in cover", "Other"]) == "Quillwork Travel Bluetooth Keyboard for + 1 more")
+    #expect(AmazonOrders.label(for: ["Short"]) == "Short")
+    #expect(AmazonOrders.label(for: []) == nil)
+}
+
+@Test func deliveredHeadlinesAreNotActive() {
+    let url = URL(string: "https://www.amazon.com/progress-tracker/package")!
+    #expect(!AmazonDelivery(orderID: nil, headline: "Delivered November 28", titles: [], trackURL: url).isActive)
+}
+
+private let delivery = AmazonDelivery(orderID: "111-0000000-0000004", headline: "Arriving today", titles: ["Quillwork Travel Bluetooth Keyboard for Phones - Graphite", "Fernhook Tablet Case", "Brightline Stylus Pro"], trackURL: URL(string: "https://www.amazon.com/progress-tracker/package?shipmentId=Fixture02")!)
+
+@Test func aTBAPackageIsReportedFromTheDevice() throws {
+    let package = AmazonOrders.package(inTrackPage: try page("track-out-for-delivery"), now: monday, calendar: chicago)
+    guard case .report(nil, let request, let update) = AmazonSync.step(for: package, delivery: delivery, existing: [], timeZone: chicago.timeZone) else {
+        Issue.record("expected a report")
+        return
+    }
+    #expect(request.carrier == .amazon)
+    #expect(request.label == "Quillwork Travel Bluetooth Keyboard for + 2 more")
+    #expect(update.status == .outForDelivery)
+    #expect(update.events.count == 4)
+}
+
+@Test func aKnownTBAPackageReusesItsShipment() throws {
+    let package = AmazonOrders.package(inTrackPage: try page("track-shipped"), now: monday, calendar: chicago)
+    let known = TrackedShipment(id: "s1", shipment: Shipment(trackingNumber: TrackingNumber("TBA000000000002")!, carrier: .amazon, label: nil, events: []), updatedAt: monday)
+    guard case .report("s1", _, _) = AmazonSync.step(for: package, delivery: delivery, existing: [known]) else {
+        Issue.record("expected a report for s1")
+        return
+    }
+}
+
+@Test func aUPSPackageIsAddedOnceForTheRelay() throws {
+    let package = AmazonOrders.package(inTrackPage: try page("track-ups"), now: monday, calendar: chicago)
+    let number = TrackingNumber("1Z999AA10123456784")!
+    let card = AmazonDelivery(orderID: nil, headline: "Arriving tomorrow", titles: [], trackURL: delivery.trackURL)
+    #expect(AmazonSync.step(for: package, delivery: card, existing: []) == .add(AddShipmentRequest(carrier: .ups, trackingNumber: number, label: "Harborline Stainless Steel Travel Mug")))
+    let known = TrackedShipment(id: "u1", shipment: Shipment(trackingNumber: number, carrier: .ups, label: nil, events: []), updatedAt: monday)
+    #expect(AmazonSync.step(for: package, delivery: delivery, existing: [known]) == .alreadyTracked(id: "u1"))
+}
+
+@Test func anUnshippedPackageIsLeftForLater() throws {
+    let package = AmazonOrders.package(inTrackPage: try page("track-preparing"), now: monday, calendar: chicago)
+    #expect(AmazonSync.step(for: package, delivery: delivery, existing: []) == .notShippedYet)
+}
+
+@Test func syncVisitsAtMostTenActiveOrders() {
+    let all = (0..<14).map { AmazonDelivery(orderID: nil, headline: $0 == 0 ? "Delivered today" : "Arriving today", titles: [], trackURL: URL(string: "https://www.amazon.com/t?\($0 % 12)")!) }
+    let active = AmazonSync.active(all)
+    #expect(active.count == 10)
+    #expect(active.first?.trackURL.query() == "1")
+}

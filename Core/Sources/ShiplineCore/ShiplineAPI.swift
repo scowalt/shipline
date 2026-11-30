@@ -25,6 +25,7 @@ public enum ShiplineAPIError: Error, Hashable, Sendable {
 public enum HTTPMethod: String, Sendable {
     case get = "GET"
     case post = "POST"
+    case put = "PUT"
 }
 
 public struct HTTPRequest: Hashable, Sendable {
@@ -62,6 +63,60 @@ public struct AddShipmentRequest: Encodable, Hashable, Sendable {
     }
 }
 
+public struct DeviceUpdate: Encodable, Hashable, Sendable {
+    public var status: DeliveryStatus
+    public var estimatedDelivery: Date?
+    public var events: [TrackingEvent]
+    public var timeZone: TimeZone
+
+    public init(status: DeliveryStatus, estimatedDelivery: Date?, events: [TrackingEvent], timeZone: TimeZone = .current) {
+        self.status = status
+        self.estimatedDelivery = estimatedDelivery
+        self.events = events
+        self.timeZone = timeZone
+    }
+
+    public static func statusName(_ status: DeliveryStatus) -> String? {
+        switch status {
+        case .awaitingCarrier: nil
+        case .preTransit: "PreTransit"
+        case .inTransit: "InTransit"
+        case .outForDelivery: "OutForDelivery"
+        case .delivered: "Delivered"
+        case .attemptFailed: "AttemptFailed"
+        case .exception: "Exception"
+        case .returnedToSender: "ReturnedToSender"
+        }
+    }
+
+    private struct WireEvent: Encodable {
+        var occurred_at: String
+        var status: String
+        var summary: String
+        var location: String?
+    }
+
+    private struct Wire: Encodable {
+        var source = "device"
+        var status: String?
+        var estimated_delivery: String?
+        var events: [WireEvent]
+    }
+
+    public func encode(to encoder: any Encoder) throws {
+        let stamp = Date.ISO8601FormatStyle(timeZoneSeparator: .colon, timeZone: timeZone)
+        let day = Date.ISO8601FormatStyle(timeZone: timeZone).year().month().day()
+        let wire = Wire(
+            status: Self.statusName(status),
+            estimated_delivery: estimatedDelivery.map { $0.formatted(day) },
+            events: events.compactMap { event in
+                Self.statusName(event.status).map { WireEvent(occurred_at: event.occurredAt.formatted(stamp), status: $0, summary: event.summary, location: event.location) }
+            }
+        )
+        try wire.encode(to: encoder)
+    }
+}
+
 public struct ShiplineAPI: Sendable {
     public static let defaultBaseURL = URL(string: "https://shipline.scowalt.com")!
     public static let trackedCarriers: [Carrier] = [.ups, .fedex, .usps]
@@ -79,12 +134,19 @@ public struct ShiplineAPI: Sendable {
     }
 
     public func addShipment(_ body: AddShipmentRequest) throws(ShiplineAPIError) -> HTTPRequest {
-        guard Self.trackedCarriers.contains(body.carrier) else {
+        guard Self.trackedCarriers.contains(body.carrier) || body.carrier == .amazon else {
             throw .invalidRequest("Shipline can't track \(body.carrier.displayName) yet.")
         }
         var built = request(.post, "v1/shipments")
         built.headers["Content-Type"] = "application/json"
         built.body = try? JSONEncoder().encode(body)
+        return built
+    }
+
+    public func putEvents(shipmentID: String, _ update: DeviceUpdate) -> HTTPRequest {
+        var built = request(.put, "v1/shipments/\(shipmentID)/events")
+        built.headers["Content-Type"] = "application/json"
+        built.body = try? JSONEncoder().encode(update)
         return built
     }
 

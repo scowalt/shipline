@@ -18,10 +18,22 @@ struct DeliveryListView: View {
                         Button("Add", systemImage: "plus") { adding = true }
                     }
                 }
-                .refreshable { await store.refresh() }
-                .task { await store.refresh() }
+                .refreshable {
+                    await store.refresh()
+                    await syncAmazon { await AmazonSyncer.shared.syncIfEnabled() }
+                }
+                .task {
+                    await store.refresh()
+                    await syncAmazon { await AmazonSyncer.shared.syncIfDue() }
+                }
                 .sheet(isPresented: $adding) { AddShipmentView(store: store) }
         }
+    }
+
+    private func syncAmazon(_ sync: () async -> Void) async {
+        let before = AmazonSyncer.shared.lastSynced
+        await sync()
+        if AmazonSyncer.shared.lastSynced != before { await store.refresh() }
     }
 
     @ViewBuilder private var content: some View {
