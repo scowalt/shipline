@@ -22,4 +22,9 @@ public struct ShipmentService: Sendable {
         guard let api else { throw .notConfigured }
         return try ShiplineAPI.decode(TrackedShipment.self, from: await transport.send(api.addShipment(request)))
     }
+
+    public func uploadCapture(_ page: AmazonPage, html: String) async throws(ShiplineAPIError) {
+        guard let api else { throw .notConfigured }
+        try ShiplineAPI.check(await transport.send(api.uploadCapture(page, html: html)))
+    }
 }

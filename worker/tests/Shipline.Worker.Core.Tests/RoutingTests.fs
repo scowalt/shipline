@@ -30,3 +30,13 @@ let ``API routes need the token and health does not`` () =
     Assert.True(needsToken ListShipments)
     Assert.False(needsToken Health)
     Assert.False(needsToken NotFound)
+
+[<Fact>]
+let ``capture routes take an id and need the token`` () =
+    Assert.Equal(ListCaptures, route "GET" "/v1/captures")
+    Assert.Equal(AddCapture, route "POST" "/v1/captures")
+    Assert.Equal(GetCapture "abc", route "GET" "/v1/captures/abc")
+    Assert.Equal(DeleteCapture "abc", route "DELETE" "/v1/captures/abc")
+    Assert.Equal(MethodNotAllowed "GET, DELETE", route "POST" "/v1/captures/abc")
+    Assert.Equal(NotFound, route "GET" "/v1/captures/a/b")
+    Assert.True(needsToken (GetCapture "abc"))
