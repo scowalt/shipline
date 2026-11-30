@@ -1,0 +1,19 @@
+[
+  { "number": "1Z999AA10123456784", "carriers": ["ups"] },
+  { "number": "1z 999 aa1 0123 4567 84", "carriers": ["ups"] },
+  { "number": "1Z999AA10123456785", "carriers": [] },
+  { "number": "9205590164917312751089", "carriers": ["usps"] },
+  { "number": "9205 5901 6491 7312 7510 89", "carriers": ["usps"] },
+  { "number": "9205590164917312751088", "carriers": [] },
+  { "number": "EA123456785US", "carriers": ["usps"] },
+  { "number": "EA123456784US", "carriers": [] },
+  { "number": "449044304137821", "carriers": ["fedex"] },
+  { "number": "123456789012", "carriers": ["fedex"] },
+  { "number": "1234567891", "carriers": ["dhl"] },
+  { "number": "1234567892", "carriers": [] },
+  { "number": "TBA123456789012", "carriers": ["amazon"] },
+  { "number": "C11031500001879", "carriers": ["ontrac"] },
+  { "number": "1LS123456789012", "carriers": ["lasership"] },
+  { "number": "LX12345678US", "carriers": ["lasership"] },
+  { "number": "W1234567890", "carriers": ["apple_store"] }
+]
