@@ -24,7 +24,7 @@ SET occurred_at = substr(occurred_at, 1, 19) || (
   )
   SELECT CASE WHEN hours < 0 THEN '-' ELSE '+' END || printf('%02d', abs(hours)) || ':00' FROM shifted
 )
-WHERE occurred_at GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]T[0-9][0-9]:[0-9][0-9]:[0-9][0-9]';
+WHERE length(occurred_at) = 19 AND substr(occurred_at, 11, 1) = 'T';
 
 DELETE FROM tracking_events
-WHERE occurred_at GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]T[0-9][0-9]:[0-9][0-9]:[0-9][0-9]';
+WHERE length(occurred_at) = 19 AND substr(occurred_at, 11, 1) = 'T';
