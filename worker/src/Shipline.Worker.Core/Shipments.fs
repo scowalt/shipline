@@ -65,10 +65,26 @@ let pollInterval (carrier: Carrier) (status: Status option) : int option =
     | Ups
     | Usps -> interval
 
+let maxDestinationLength = 60
+
+let private destinationIn json =
+    match field "destination" json with
+    | JNull -> Ok None
+    | JString name when name.Trim() = "" -> Ok None
+    | JString name when name.Trim().Length <= maxDestinationLength -> Ok(Some(name.Trim()))
+    | _ -> Error(sprintf "destination must be a place name of at most %d characters" maxDestinationLength)
+
+let parseDestinationChoice (body: string) : Result<string option, string> =
+    match parse body with
+    | Ok(JObject fields as json) when fields |> List.exists (fst >> (=) "destination") -> destinationIn json
+    | Ok _ -> Error "destination is required, as a place name or null"
+    | Error _ -> Error "body is not JSON"
+
 type NewShipment =
     { Carrier: Carrier
       TrackingNumber: string
-      Label: string option }
+      Label: string option
+      Destination: string option }
 
 let parseNewShipment (body: string) : Result<NewShipment, string> =
     match parse body with
@@ -77,15 +93,17 @@ let parseNewShipment (body: string) : Result<NewShipment, string> =
         let number =
             text (field "tracking_number" json)
             |> Option.map (fun n -> n.Replace(" ", "").ToUpperInvariant())
-        match text (field "carrier" json) |> Option.bind parseCarrier, number with
-        | None, _ -> Error "carrier must be ups, fedex, usps, amazon or lasership"
-        | _, None -> Error "tracking_number is required"
-        | Some carrier, Some number ->
-            Ok { Carrier = carrier; TrackingNumber = number; Label = text (field "label" json) }
+        match text (field "carrier" json) |> Option.bind parseCarrier, number, destinationIn json with
+        | None, _, _ -> Error "carrier must be ups, fedex, usps, amazon or lasership"
+        | _, None, _ -> Error "tracking_number is required"
+        | _, _, Error message -> Error message
+        | Some carrier, Some number, Ok destination ->
+            Ok { Carrier = carrier; TrackingNumber = number; Label = text (field "label" json); Destination = destination }
 
 type DeviceUpdate =
     { Status: Status option
       EstimatedDelivery: string option
+      Destination: string option
       Events: Event list }
 
 let parseDeviceUpdate (body: string) : Result<DeviceUpdate, string> =
@@ -104,15 +122,17 @@ let parseDeviceUpdate (body: string) : Result<DeviceUpdate, string> =
                         Some(Display.event { OccurredAt = occurredAt; Status = status; Summary = summary; Location = text (field "location" e) })
                     | _ -> None)
             let status = text (field "status" json)
-            match status |> Option.map parseStatus with
-            | Some None -> Error "status is not a known status"
+            match status |> Option.map parseStatus, destinationIn json with
+            | Some None, _ -> Error "status is not a known status"
             | _ when List.contains None events -> Error "events must each have occurred_at, a known status and summary"
-            | parsed ->
+            | _, Error message -> Error message
+            | parsed, Ok destination ->
                 let events = events |> List.choose id |> List.sortByDescending (fun e -> e.OccurredAt)
                 let newest = events |> List.tryHead |> Option.map (fun e -> e.Status)
                 Ok
                     { Status = newest |> Option.orElse (Option.flatten parsed)
                       EstimatedDelivery = text (field "estimated_delivery" json)
+                      Destination = destination
                       Events = events }
 
 type RelayOutcome =
@@ -137,28 +157,34 @@ let parseRelayResults (body: string) : Result<RelayResult list, string> =
         else Ok(List.choose id results)
 
 type Poll =
-    | Tracked of events: Event list
+    | Tracked of events: Event list * destinationCity: string option
     | Unreadable of reason: string
 
+let private deliveredCity (events: Event list) =
+    events |> List.tryPick (fun e -> if e.Status = Delivered then e.Location else None)
+
 let ingest (carrier: Carrier) (outcome: RelayOutcome) : Poll =
-    let parser =
+    let parser, destination =
         match carrier with
-        | Ups -> ups
-        | Fedex -> fedex
-        | Usps -> usps
-        | Amazon -> fun _ -> Error "Amazon shipments are tracked by the phone"
-        | Lasership -> fun _ -> Error "LaserShip shipments are not read from a tracking page"
+        | Ups -> ups, upsDestination
+        | Fedex -> fedex, fedexDestination
+        | Usps -> usps, (fun _ -> None)
+        | Amazon -> (fun _ -> Error "Amazon shipments are tracked by the phone"), (fun _ -> None)
+        | Lasership -> (fun _ -> Error "LaserShip shipments are not read from a tracking page"), (fun _ -> None)
     match outcome with
     | Failed reason -> Unreadable reason
     | Fetched page ->
         match parser page with
-        | Ok events -> Tracked(List.map Display.event events)
+        | Ok events ->
+            let events = List.map Display.event events
+            let city = destination page |> Option.bind Display.location |> Option.orElse (deliveredCity events)
+            Tracked(events, city)
         | Error reason -> Unreadable reason
 
 let latestStatus (poll: Poll) : Status option =
     match poll with
-    | Tracked(newest :: _) -> Some newest.Status
-    | Tracked []
+    | Tracked(newest :: _, _) -> Some newest.Status
+    | Tracked([], _)
     | Unreadable _ -> None
 
 let authorized (expected: string) (header: string option) : bool =
@@ -191,6 +217,9 @@ type StoredShipment =
       LastPolledAt: string option
       LastError: string option
       ArchivedAt: string option
+      Destination: string option
+      DestinationCity: string option
+      DestinationManual: bool
       Events: StoredEvent list }
 
 let shipmentJson (s: StoredShipment) : Json =
@@ -207,6 +236,9 @@ let shipmentJson (s: StoredShipment) : Json =
           "last_polled_at", optional s.LastPolledAt
           "last_error", optional s.LastError
           "archived_at", optional s.ArchivedAt
+          "destination", optional s.Destination
+          "destination_city", optional s.DestinationCity
+          "destination_manual", JBool s.DestinationManual
           "events",
           JArray(
               s.Events

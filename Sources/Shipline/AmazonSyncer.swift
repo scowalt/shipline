@@ -12,6 +12,7 @@ final class AmazonSyncer {
         var at: Date
         var lines: [String]
         var failure: String?
+        var unmatched: [PostalAddress] = []
     }
 
     enum State: Hashable {
@@ -54,6 +55,8 @@ final class AmazonSyncer {
             webView = nil
         }
         var lines: [String] = []
+        var unmatched: [PostalAddress] = []
+        let places = PlacesModel.shared.places
         do {
             let existing = try await service.shipments().shipments
             let history = try await load(AmazonPage.orderHistory.url)
@@ -64,9 +67,13 @@ final class AmazonSyncer {
                 try await Task.sleep(for: Self.pause)
                 let name = AmazonOrders.label(for: delivery.titles) ?? delivery.headline
                 do {
-                    let package = AmazonOrders.package(inTrackPage: try await load(delivery.trackURL))
-                    let result = try await apply(AmazonSync.step(for: package, delivery: delivery, existing: existing))
-                    lines.append("\(name): \(result)")
+                    let page = try await load(delivery.trackURL)
+                    let package = AmazonOrders.package(inTrackPage: page)
+                    let shipTo = try await shipTo(onTrackPage: page, delivery: delivery)
+                    let place = shipTo.flatMap { PlaceMatcher.place(for: $0, in: places) }
+                    if let shipTo, place == nil, !unmatched.contains(shipTo) { unmatched.append(shipTo) }
+                    let result = try await apply(AmazonSync.step(for: package, delivery: delivery, existing: existing, destination: place?.name))
+                    lines.append("\(name): \(result)\(place.map { " · \($0.name)" } ?? "")")
                 } catch let error as SyncError {
                     if case .signedOut = error { throw error }
                     lines.append("\(name): \(describe(error))")
@@ -74,9 +81,9 @@ final class AmazonSyncer {
                     lines.append("\(name): \(describe(error))")
                 }
             }
-            finish(Outcome(at: .now, lines: lines))
+            finish(Outcome(at: .now, lines: lines, unmatched: unmatched))
         } catch {
-            finish(Outcome(at: .now, lines: lines, failure: describe(error)))
+            finish(Outcome(at: .now, lines: lines, failure: describe(error), unmatched: unmatched))
         }
     }
 
@@ -106,6 +113,9 @@ final class AmazonSyncer {
             return "\(carrier.displayName) isn't supported"
         case .alreadyTracked:
             return "already tracked"
+        case .placeKnown(let id, let update):
+            _ = try await service.report(shipmentID: id, update)
+            return "already tracked"
         case .add(let request):
             _ = try await service.add(request)
             return "added \(request.carrier.displayName) \(request.trackingNumber)"
@@ -119,6 +129,14 @@ final class AmazonSyncer {
             _ = try await service.report(shipmentID: shipmentID, update)
             return "\(update.events.count) update\(update.events.count == 1 ? "" : "s") from Amazon"
         }
+    }
+
+    private func shipTo(onTrackPage page: String, delivery: AmazonDelivery) async throws -> PostalAddress? {
+        if let found = AmazonOrders.shipTo(inPage: page) { return found }
+        guard let orderID = delivery.orderID,
+              let url = URL(string: "https://www.amazon.com/gp/your-account/order-details?orderID=\(orderID)") else { return nil }
+        try await Task.sleep(for: Self.pause)
+        return AmazonOrders.shipTo(inPage: try await load(url))
     }
 
     private enum SyncError: Error {

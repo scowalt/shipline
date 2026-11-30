@@ -131,3 +131,36 @@ let usps (markup: string) : Result<Event list, string> =
                       Location = paragraph "tb-location" block })
             | _ -> None)
     if List.isEmpty blocks then Error "no tracking steps" else Ok(sortNewestFirst events)
+
+let private cityState city state =
+    match city, state with
+    | Some c, Some s -> Some(c + ", " + s)
+    | _ -> None
+
+let private firstOf (candidates: (unit -> string option) list) =
+    candidates |> List.tryPick (fun candidate -> candidate ())
+
+let private jsonDestination read (source: string) =
+    match parse source with
+    | Ok json -> read json
+    | Error _ -> None
+
+let upsDestination =
+    jsonDestination (fun json ->
+        json
+        |> field "trackDetails"
+        |> items
+        |> List.tryPick (fun d ->
+            let address = field "shipToAddress" d
+            cityState (text (field "city" address)) (text (field "state" address))))
+
+let fedexDestination =
+    jsonDestination (fun json ->
+        json
+        |> field "output"
+        |> field "packages"
+        |> items
+        |> List.tryPick (fun p ->
+            firstOf
+                [ fun () -> cityState (text (field "destLocationCity" p)) (text (field "destLocationStateCD" p))
+                  fun () -> cityState (text (field "recipientCity" p)) (text (field "recipientStateCD" p)) ]))

@@ -144,3 +144,22 @@ private func fixtureShipments() throws -> [TrackedShipment] {
     #expect(ShipmentsResponse.unreadableNotice(1) == "1 shipment couldn't be read")
     #expect(ShipmentsResponse.unreadableNotice(2) == "2 shipments couldn't be read")
 }
+
+@Test func shipmentsDecodeTheirDestination() throws {
+    let shipments = try Fixtures.decode(ShipmentsResponse.self, "api/shipments.json").shipments
+    #expect(shipments[0].destination == "Office")
+    #expect(shipments[0].destinationCity == "Springfield, IL")
+    #expect(shipments[0].destinationManual)
+    #expect(shipments[1].destination == nil)
+    #expect(!shipments[1].destinationManual)
+}
+
+@Test func choosingADestinationIsAPatchThatCanClearIt() throws {
+    let api = ShiplineAPI(token: "t")
+    let chosen = api.setDestination(shipmentID: "s1", "Home")
+    #expect(chosen.method == .patch)
+    #expect(chosen.url.absoluteString == "https://shipline.scowalt.com/v1/shipments/s1")
+    #expect(try JSONSerialization.jsonObject(with: try #require(chosen.body)) as? [String: String] == ["destination": "Home"])
+    let cleared = try #require(api.setDestination(shipmentID: "s1", nil).body)
+    #expect(String(decoding: cleared, as: UTF8.self) == #"{"destination":null}"#)
+}

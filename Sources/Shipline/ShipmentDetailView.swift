@@ -2,9 +2,40 @@ import ShiplineCore
 import SwiftUI
 
 struct ShipmentDetailView: View {
-    let shipment: TrackedShipment
+    let store: ShipmentStore
+    let shipmentID: String
+    @State private var places = PlacesModel.shared
+    @State private var saving = false
+    @State private var failure: String?
 
     var body: some View {
+        if let shipment = store.shipments.first(where: { $0.id == shipmentID }) {
+            details(shipment)
+        } else {
+            ContentUnavailableView("Delivery Not Found", systemImage: "shippingbox")
+        }
+    }
+
+    private func destinationChoices(_ shipment: TrackedShipment) -> [String] {
+        var names = places.places.map(\.name)
+        if let current = shipment.destination, !names.contains(current) { names.append(current) }
+        return names
+    }
+
+    private func choose(_ destination: String?) {
+        saving = true
+        Task {
+            do {
+                try await store.setDestination(destination, for: shipmentID)
+                failure = nil
+            } catch {
+                failure = (error as? ShiplineAPIError)?.message ?? error.localizedDescription
+            }
+            saving = false
+        }
+    }
+
+    private func details(_ shipment: TrackedShipment) -> some View {
         List {
             Section {
                 StatusBadge(status: shipment.status).font(.title3)
@@ -14,6 +45,22 @@ struct ShipmentDetailView: View {
                 }
                 if let error = shipment.lastError {
                     Label(error, systemImage: "exclamationmark.triangle").foregroundStyle(.orange)
+                }
+            }
+            Section {
+                Picker("Destination", selection: Binding(get: { shipment.destination }, set: { choose($0) })) {
+                    Text("None").tag(String?.none)
+                    ForEach(destinationChoices(shipment), id: \.self) { Text($0).tag(Optional($0)) }
+                }
+                .disabled(saving)
+                if let city = shipment.destinationCity {
+                    LabeledContent("Carrier destination", value: city)
+                }
+            } footer: {
+                if let failure {
+                    Text(failure).foregroundStyle(.red)
+                } else if shipment.destinationManual {
+                    Text("Chosen by hand. Amazon sync won't change it.")
                 }
             }
             Section("Timeline") {

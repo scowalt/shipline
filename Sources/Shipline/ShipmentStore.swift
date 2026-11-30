@@ -30,6 +30,11 @@ final class ShipmentStore {
         }
     }
 
+    func setDestination(_ destination: String?, for id: String) async throws(ShiplineAPIError) {
+        let updated = try await service.setDestination(shipmentID: id, destination)
+        if let index = shipments.firstIndex(where: { $0.id == id }) { shipments[index] = updated }
+    }
+
     func add(_ request: AddShipmentRequest) async throws(ShiplineAPIError) {
         let added = try await service.add(request)
         shipments.removeAll { $0.id == added.id }

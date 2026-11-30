@@ -31,7 +31,7 @@ let ``FedEx is never polled more often than every 30 minutes`` () =
 [<Fact>]
 let ``a new shipment needs a known carrier and a tracking number`` () =
     Assert.Equal(
-        Ok { Carrier = Ups; TrackingNumber = "1Z2EE9400306563242"; Label = Some "Shoes" },
+        Ok { Carrier = Ups; TrackingNumber = "1Z2EE9400306563242"; Label = Some "Shoes"; Destination = None },
         parseNewShipment """{"carrier":"UPS","tracking_number":"1z2ee 9400306563242","label":"Shoes"}"""
     )
     Assert.True(Result.isError (parseNewShipment """{"carrier":"pigeon","tracking_number":"1"}"""))
@@ -50,11 +50,12 @@ let ``relay results carry a page or an error`` () =
 [<Fact>]
 let ``ingest parses with the carrier's parser and cleans for display`` () =
     match ingest Ups (Fetched(fixture "ups/delivered.json")) with
-    | Tracked events ->
+    | Tracked(events, city) ->
         Assert.Equal(7, events.Length)
+        Assert.Equal(Some "New York, NY", city)
         Assert.Equal({ Event.OccurredAt = "2026-11-14T15:10:00-05:00"; Status = Delivered; Summary = "Delivered"; Location = Some "New York, NY" }, events.Head)
         Assert.Equal(None, (List.last events).Location)
-        Assert.Equal(Some Delivered, latestStatus (Tracked events))
+        Assert.Equal(Some Delivered, latestStatus (Tracked(events, city)))
     | Unreadable reason -> failwith reason
 
 [<Fact>]
@@ -110,7 +111,7 @@ let ``a device update carries events and the newest status wins`` () =
 
 [<Fact>]
 let ``a device update without events keeps its own status`` () =
-    Assert.Equal(Ok { Status = Some PreTransit; EstimatedDelivery = None; Events = [] }, parseDeviceUpdate """{"status":"PreTransit"}""")
+    Assert.Equal(Ok { Status = Some PreTransit; EstimatedDelivery = None; Destination = None; Events = [] }, parseDeviceUpdate """{"status":"PreTransit"}""")
 
 [<Fact>]
 let ``a bad device update is refused`` () =
@@ -118,3 +119,39 @@ let ``a bad device update is refused`` () =
     Assert.True(Result.isError (parseDeviceUpdate """{"status":"Teleported"}"""))
     Assert.True(Result.isError (parseDeviceUpdate """{"events":[{"status":"InTransit"}]}"""))
     Assert.True(Result.isError (parseDeviceUpdate "nope"))
+
+[<Fact>]
+let ``a shipment can name its destination place`` () =
+    Assert.Equal(Ok(Some "Office"), parseNewShipment """{"carrier":"ups","tracking_number":"1Z1","destination":" Office "}""" |> Result.map (fun s -> s.Destination))
+    Assert.Equal(Ok None, parseNewShipment """{"carrier":"ups","tracking_number":"1Z1","destination":""}""" |> Result.map (fun s -> s.Destination))
+    Assert.Equal(Ok(Some "Home"), parseDeviceUpdate """{"destination":"Home"}""" |> Result.map (fun u -> u.Destination))
+    Assert.True(Result.isError (parseNewShipment """{"carrier":"ups","tracking_number":"1Z1","destination":7}"""))
+    Assert.True(Result.isError (parseDeviceUpdate (sprintf "{\"destination\":\"%s\"}" (String.replicate 61 "x"))))
+
+[<Fact>]
+let ``a destination choice is a place name or null`` () =
+    Assert.Equal(Ok(Some "Home"), parseDestinationChoice """{"destination":"Home"}""")
+    Assert.Equal(Ok None, parseDestinationChoice """{"destination":null}""")
+    Assert.True(Result.isError (parseDestinationChoice """{}"""))
+    Assert.True(Result.isError (parseDestinationChoice "nope"))
+
+let private upsPage = """{"trackDetails":[{"shipToAddress":{"city":"SPRINGFIELD","state":"IL","country":"US"},"shipmentProgressActivities":[
+  {"date":"11/12/2026","time":"9:00 A.M.","location":"LOUISVILLE, KY, US","activityScan":"Departed from Facility","gmtOffset":"-05:00"}]}]}"""
+
+let private fedexPage = """{"output":{"packages":[{"destLocationCity":"SPRINGFIELD","destLocationStateCD":"IL","scanEventList":[
+  {"date":"2026-11-12","time":"09:00:00","gmtOffset":"-05:00","status":"In transit","statusCD":"IT","scanLocation":"MEMPHIS, TN"}]}]}}"""
+
+[<Fact>]
+let ``ingest reads the destination city the carrier page shows`` () =
+    for carrier, page in [ Ups, upsPage; Fedex, fedexPage ] do
+        match ingest carrier (Fetched page) with
+        | Tracked(_, city) -> Assert.Equal(Some "Springfield, IL", city)
+        | Unreadable reason -> failwith reason
+
+[<Fact>]
+let ``an in-transit page without a destination has no city`` () =
+    let page = """{"trackDetails":[{"shipmentProgressActivities":[
+      {"date":"11/12/2026","time":"9:00 A.M.","location":"LOUISVILLE, KY, US","activityScan":"Departed from Facility","gmtOffset":"-05:00"}]}]}"""
+    match ingest Ups (Fetched page) with
+    | Tracked(_, city) -> Assert.Equal(None, city)
+    | Unreadable reason -> failwith reason

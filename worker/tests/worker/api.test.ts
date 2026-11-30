@@ -42,6 +42,9 @@ type Shipment = {
   status: string;
   next_poll_at: string | null;
   last_error: string | null;
+  destination: string | null;
+  destination_city: string | null;
+  destination_manual: boolean;
   events: { occurred_at: string; status: string; summary: string; location: string | null }[];
 };
 
@@ -76,6 +79,7 @@ test("a new UPS shipment goes to the relay and comes back as a clean timeline", 
   expect(stored.events.length).toBe(7);
   expect(stored.events[0]).toEqual({ occurred_at: "2026-11-14T15:10:00-05:00", status: "Delivered", summary: "Delivered", location: "New York, NY" });
   expect(stored.events.at(-1)!.location).toBeNull();
+  expect(stored.destination_city).toBe("New York, NY");
 
   await report([{ id, body: fixture("ups/delivered.json") }]);
   expect((await shipment(id)).events.length).toBe(7);
@@ -196,4 +200,31 @@ test("a shipment can be deleted with its events", async () => {
   expect((await api(`/v1/shipments/${id}`, { method: "DELETE" })).status).toBe(404);
   const re = await add("amazon", "113-0000000-0000099");
   expect((await shipment(re.id)).events).toEqual([]);
+});
+
+test("a destination comes from the device until a manual choice overrides it", async () => {
+  const created = await api("/v1/shipments", {
+    method: "POST",
+    body: JSON.stringify({ carrier: "amazon", tracking_number: "113-0000000-0000055", destination: "Office" }),
+  });
+  const { id } = (await created.json()) as { id: string };
+  expect((await shipment(id)).destination).toBe("Office");
+
+  const put = (destination: string) =>
+    api(`/v1/shipments/${id}/events`, { method: "PUT", body: JSON.stringify({ source: "device", destination, events: [] }) });
+  await put("Cabin");
+  expect((await shipment(id)).destination).toBe("Cabin");
+
+  const patched = await api(`/v1/shipments/${id}`, { method: "PATCH", body: JSON.stringify({ destination: "Home" }) });
+  expect(patched.status).toBe(200);
+  expect(((await patched.json()) as Shipment).destination_manual).toBe(true);
+  await put("Cabin");
+  expect((await shipment(id)).destination).toBe("Home");
+
+  await api(`/v1/shipments/${id}`, { method: "PATCH", body: JSON.stringify({ destination: null }) });
+  await put("Cabin");
+  expect((await shipment(id)).destination).toBeNull();
+
+  expect((await api(`/v1/shipments/${id}`, { method: "PATCH", body: "{}" })).status).toBe(400);
+  expect((await api("/v1/shipments/missing", { method: "PATCH", body: JSON.stringify({ destination: "Home" }) })).status).toBe(404);
 });

@@ -14,6 +14,7 @@ type Route =
     | DeleteCapture of id: string
     | PutShipmentEvents of id: string
     | DeleteShipment of id: string
+    | PatchShipment of id: string
     | MethodNotAllowed of allowed: string
     | NotFound
 
@@ -53,7 +54,8 @@ let route (method: string) (path: string) : Route =
     | ShipmentEvents id, "PUT" -> PutShipmentEvents id
     | ShipmentEvents _, _ -> MethodNotAllowed "PUT"
     | ShipmentId id, "DELETE" -> DeleteShipment id
-    | ShipmentId _, _ -> MethodNotAllowed "DELETE"
+    | ShipmentId id, "PATCH" -> PatchShipment id
+    | ShipmentId _, _ -> MethodNotAllowed "PATCH, DELETE"
     | "/v1/relay/requests", "GET" -> RelayRequests
     | "/v1/relay/requests", _ -> MethodNotAllowed "GET"
     | "/v1/relay/results", "POST" -> RelayResults
@@ -77,7 +79,8 @@ let needsToken (route: Route) : bool =
     | GetCapture _
     | DeleteCapture _
     | PutShipmentEvents _
-    | DeleteShipment _ -> true
+    | DeleteShipment _
+    | PatchShipment _ -> true
     | Health
     | MethodNotAllowed _
     | NotFound -> false
@@ -102,4 +105,5 @@ let reply (version: string option) (route: Route) : Reply =
     | DeleteCapture _
     | PutShipmentEvents _
     | DeleteShipment _
+    | PatchShipment _
     | NotFound -> error 404 "NOT_FOUND" "Not Found"

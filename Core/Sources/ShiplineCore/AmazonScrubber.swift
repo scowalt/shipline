@@ -38,6 +38,21 @@ public enum AmazonScrubber {
         return found
     }
 
+    public static func addressBlocks(in html: String) -> [[String]] {
+        let page = replacing(hiddenBlocks, in: html, with: "")
+        let text = page as NSString
+        var blocks: [[String]] = []
+        var covered = 0
+        for match in personalOpeningTag.matches(in: page, range: NSRange(location: 0, length: text.length)) where match.range.location >= covered {
+            let element = elementRange(in: text, opening: match)
+            covered = NSMaxRange(element)
+            let inner = text.substring(with: NSRange(location: NSMaxRange(match.range), length: max(0, NSMaxRange(element) - NSMaxRange(match.range))))
+            let lines = segments(of: inner).filter { !labels.contains($0.lowercased().trimmingCharacters(in: CharacterSet(charactersIn: ":"))) }
+            if !lines.isEmpty { blocks.append(lines) }
+        }
+        return blocks
+    }
+
     private static func isIdentifying(_ part: String) -> Bool {
         part.count >= 4 && !labels.contains(part.lowercased()) && !labelWords.contains(part.lowercased())
     }
