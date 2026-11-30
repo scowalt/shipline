@@ -50,8 +50,8 @@ residential relay.
 ```text
 ScoBot (email index) ─┐
 Email forward ────────┤  Bearer token
-iOS app ◄─────────────┼──► Cloudflare Worker ──► carrier APIs (USPS, UPS, FedEx, DHL)
-  (later macOS app)   │      ├─ D1               ──► relay on beegent ──► carrier sites with no API
+iOS app ◄─────────────┼──► Cloudflare Worker ──► relay on beegent ──► public carrier tracking pages
+  (later macOS app)   │      ├─ D1
                       │      ├─ Cron poller
                       │      └─ APNs sender
 Amazon (on device) ───┘
@@ -96,23 +96,19 @@ Adaptive, like Skyline's cron:
 | `Delivered`, `Expired` | stop; archive after 3 days |
 
 The cron runs every 5 minutes and polls rows where `next_poll_at <= now`.
-Carrier webhooks (UPS, FedEx offer them) replace polling where available, in
-phase 2.
+Polls go through the relay, so adapters stay polite: one page load per shipment
+per poll, spaced by `sitepace`.
 
 ### Data sources
 
 | Source | Approach | Risk |
 | --- | --- | --- |
-| USPS | USPS APIs (`apis.usps.com`, OAuth). Web Tools was being retired in 2026; confirm. | Registration; rate limits |
-| UPS | UPS Developer Track API, OAuth client credentials | Low |
-| FedEx | FedEx Developer Track API | Low |
-| DHL | DHL Shipment Tracking – Unified API key | Low |
-| OnTrac, LaserShip, Apple | Public tracking pages through the beegent relay | Pages change |
+| USPS, UPS, FedEx, DHL, OnTrac, LaserShip, Apple | Public tracking pages read by the beegent relay with `stealthfox`, with no sign-in. Each adapter has recorded page fixtures. | Pages change; bot blocks |
 | Amazon | No buyer API. Parcel signs in on the device and reads order pages. Do the same in a `WKWebView` on the phone; credentials and cookies never leave it. Also parse Amazon shipping emails as a fallback. | Amazon page changes, bot checks |
 | Email | Each shipping email in Scott's synced mail (`email_index` in ScoBot's `knowledge.db`) is scanned for tracking numbers and posted to the Worker, like ScoBot does for Skyline. A forwarding address via Cloudflare Email Routing covers mail from other accounts. | Parsing quality |
 
-Carrier API keys live in Infisical project `shipline` (`prod`) and sync to Worker
-secrets.
+The relay token and APNs key live in Infisical project `shipline` (`prod`) and
+sync to Worker secrets.
 
 ## Phases
 
@@ -126,7 +122,9 @@ Each step ends in something runnable.
 3. Scaffold from Skyline: `Core`, `xtool.yml`, `scripts/sim`, `scripts/appstore`,
    `scripts/testflight`, Worker skeleton with `/health`, lefthook + gitleaks,
    comment policy.
-4. Register developer accounts and keys: USPS, UPS, FedEx, DHL.
+4. No carrier developer accounts. Official APIs were tried on 2026-11-29: UPS and
+   FedEx require a billed shipping account, USPS's identity check failed and DHL
+   rejected the request.
 5. `monitor`: add a `/health` check. Alerts router: heartbeat for the poller.
 
 Check: `swift test --package-path Core`, Worker tests, simulator boots the empty
@@ -135,7 +133,7 @@ app, `/health` returns 200 in production.
 ### Phase 1: Parcel parity
 
 1. Domain + carrier detection in `Core`, with fixtures.
-2. Worker: shipments CRUD, carrier adapters (USPS, UPS, FedEx, DHL first), poller,
+2. Worker: shipments CRUD, relay adapters (USPS, UPS, FedEx, DHL first), poller,
    D1 schema.
 3. App: list, detail timeline, add by number, barcode scan, map, day counter,
    `-demo` mode with sample shipments in every status.
@@ -167,9 +165,10 @@ does. Menu bar extra plus a main window. Push via the same APNs key.
 2. Backend: **F# compiled by Fable** on Cloudflare Workers, per the workspace
    standard (RNGWars and Ignite run it). Port Skyline's APNs, relay and poller
    logic from TypeScript rather than copying it.
-3. Carrier data: **direct carrier APIs** for USPS, UPS, FedEx, DHL; relay for
-   the rest. An aggregator is considered only in phase 2.
+3. Carrier data: **public tracking pages through the beegent relay** for every
+   carrier. No official carrier APIs (2026-11-29). An aggregator is considered
+   only in phase 2.
 4. Amazon: **on-device sign-in in phase 1**, like Parcel. Email parsing stays as
    a fallback when Amazon's bot checks break the sign-in.
 5. Repository: **public source**, like Dayline and Skyline. Amazon cookies and
-   carrier keys never enter the repository.
+   relay tokens never enter the repository.
