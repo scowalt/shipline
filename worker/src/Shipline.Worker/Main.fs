@@ -97,6 +97,7 @@ let private await (promise: JS.Promise<'a>) = Async.AwaitPromise promise
 
 let private shipmentsSql =
     """SELECT id, carrier, tracking_number, label, status, source, estimated_delivery, updated_at, archived_at, last_error,
+       destination, destination_city, destination_manual,
        strftime('%Y-%m-%dT%H:%M:%SZ', next_poll_at, 'unixepoch') AS next_poll_at,
        strftime('%Y-%m-%dT%H:%M:%SZ', last_polled_at, 'unixepoch') AS last_polled_at
        FROM shipments WHERE (?1 IS NULL OR id = ?1) ORDER BY created_at DESC, id"""
@@ -131,6 +132,9 @@ let private loadShipments (db: Database) (onlyId: string option) : Async<StoredS
                   LastPolledAt = text row "last_polled_at"
                   LastError = text row "last_error"
                   ArchivedAt = text row "archived_at"
+                  Destination = text row "destination"
+                  DestinationCity = text row "destination_city"
+                  DestinationManual = text row "destination_manual" = Some "1"
                   Events =
                     byShipment.TryFind id
                     |> Option.defaultValue []
@@ -156,15 +160,17 @@ let private addShipment (db: Database) (body: string) =
             let! row =
                 db
                     .prepare(
-                        """INSERT INTO shipments (id, carrier, tracking_number, label, next_poll_at, poll_requested_at)
-                           VALUES (?1, ?2, ?3, ?4, ?5, ?5)
+                        """INSERT INTO shipments (id, carrier, tracking_number, label, next_poll_at, poll_requested_at, destination)
+                           VALUES (?1, ?2, ?3, ?4, ?5, ?5, ?6)
                            ON CONFLICT (carrier, tracking_number) DO UPDATE SET
                              label = COALESCE(excluded.label, shipments.label),
+                             destination = CASE WHEN shipments.destination_manual = 1 THEN shipments.destination
+                                           ELSE COALESCE(excluded.destination, shipments.destination) END,
                              archived_at = NULL,
                              poll_requested_at = COALESCE(shipments.poll_requested_at, excluded.poll_requested_at)
                            RETURNING id"""
                     )
-                    .bind(box (newId ()), box (carrierName shipment.Carrier), box shipment.TrackingNumber, nullable shipment.Label, nullable now)
+                    .bind(box (newId ()), box (carrierName shipment.Carrier), box shipment.TrackingNumber, nullable shipment.Label, nullable now, nullable shipment.Destination)
                     .first ()
                 |> await
             let! stored = loadShipments db (Some(required row "id"))
@@ -294,8 +300,12 @@ let private record (db: Database) (result: RelayResult) =
                 | Tracked _ -> None
             let events =
                 match poll with
-                | Tracked events -> events
+                | Tracked(events, _) -> events
                 | Unreadable _ -> []
+            let city =
+                match poll with
+                | Tracked(_, city) -> city
+                | Unreadable _ -> None
             let inserts =
                 events
                 |> List.map (fun e ->
@@ -315,10 +325,11 @@ let private record (db: Database) (result: RelayResult) =
                     .prepare(
                         """UPDATE shipments SET status = COALESCE(?2, status), last_error = ?3, next_poll_at = ?4,
                              last_polled_at = ?5, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now'),
-                             poll_requested_at = NULL, poll_claimed_at = NULL
+                             poll_requested_at = NULL, poll_claimed_at = NULL,
+                             destination_city = COALESCE(?6, destination_city)
                            WHERE id = ?1"""
                     )
-                    .bind(box result.Id, nullable (status |> Option.map statusName), nullable error, nullable nextPoll, box now)
+                    .bind(box result.Id, nullable (status |> Option.map statusName), nullable error, nullable nextPoll, box now, nullable city)
             let! _ = db.batch (List.toArray (dropDeviceEvents @ inserts @ [ update ])) |> await
             return true
     }
@@ -351,10 +362,11 @@ let private putShipmentEvents (db: Database) (id: string) (body: string) =
                         .prepare(
                             """UPDATE shipments SET status = COALESCE(?2, status), estimated_delivery = COALESCE(?3, estimated_delivery),
                                  source = CASE WHEN carrier IN ('ups', 'fedex', 'usps') THEN source ELSE 'device' END, last_error = NULL,
+                                 destination = CASE WHEN destination_manual = 1 THEN destination ELSE COALESCE(?4, destination) END,
                                  updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
                                WHERE id = ?1"""
                         )
-                        .bind(box id, nullable (update.Status |> Option.map statusName), nullable update.EstimatedDelivery)
+                        .bind(box id, nullable (update.Status |> Option.map statusName), nullable update.EstimatedDelivery, nullable update.Destination)
                 let! _ = db.batch (List.toArray (inserts @ [ update ])) |> await
                 let! stored = loadShipments db (Some id)
                 return Reply.json 200 (stored |> List.head |> shipmentJson |> Json.serialize)
@@ -369,6 +381,23 @@ let private deleteShipment (db: Database) (id: string) =
             |> await
         let deleted: Rows = (results :?> Rows array).[1]
         return if Array.isEmpty deleted.results then notFound else { Reply.Status = 204; Reply.Headers = []; Reply.Body = None }
+    }
+
+let private patchShipment (db: Database) (id: string) (body: string) =
+    async {
+        match parseDestinationChoice body with
+        | Error message -> return Routing.badRequest message
+        | Ok destination ->
+            let! row =
+                db.prepare("UPDATE shipments SET destination = ?2, destination_manual = 1 WHERE id = ?1 RETURNING id")
+                    .bind(box id, nullable destination)
+                    .first ()
+                |> await
+            if isNull row then
+                return notFound
+            else
+                let! stored = loadShipments db (Some id)
+                return Reply.json 200 (stored |> List.head |> shipmentJson |> Json.serialize)
     }
 
 let private relayResults (db: Database) (body: string) =
@@ -404,6 +433,9 @@ let private handle (request: Request) (env: Env) (route: Routing.Route) =
             let! body = request.text () |> await
             return! putShipmentEvents env.db id body
         | Routing.DeleteShipment id -> return! deleteShipment env.db id
+        | Routing.PatchShipment id ->
+            let! body = request.text () |> await
+            return! patchShipment env.db id body
         | other ->
             let version = env.versionMetadata |> Option.map (fun metadata -> metadata.id)
             return Routing.reply version other

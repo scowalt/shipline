@@ -5,8 +5,9 @@ project `shipline`, `prod`). `/health` is public.
 
 | Route | Body | Answer |
 | --- | --- | --- |
-| `POST /v1/shipments` | `{"carrier":"ups"\|"fedex"\|"usps"\|"amazon"\|"lasership","tracking_number":"…","label":"…"?}` | `201` with the shipment. Adding a known number again un-archives it. |
-| `PUT /v1/shipments/{id}/events` | `{"source":"device","status":"…"?,"estimated_delivery":"YYYY-MM-DD"?,"events":[{"occurred_at","status","summary","location"?}]}` | `200` with the shipment. Events merge with the stored ones. An Amazon or LaserShip shipment becomes `source: "device"`. A UPS, FedEx or USPS shipment keeps `source: "relay"`, and its device events are dropped once its carrier page shows events. `404` when there is no such shipment. |
+| `POST /v1/shipments` | `{"carrier":"ups"\|"fedex"\|"usps"\|"amazon"\|"lasership","tracking_number":"…","label":"…"?,"destination":"…"?}` | `201` with the shipment. Adding a known number again un-archives it. |
+| `PUT /v1/shipments/{id}/events` | `{"source":"device","status":"…"?,"estimated_delivery":"YYYY-MM-DD"?,"destination":"…"?,"events":[{"occurred_at","status","summary","location"?}]}` | `200` with the shipment. Events merge with the stored ones. An Amazon or LaserShip shipment becomes `source: "device"`. A UPS, FedEx or USPS shipment keeps `source: "relay"`, and its device events are dropped once its carrier page shows events. `404` when there is no such shipment. |
+| `PATCH /v1/shipments/{id}` | `{"destination":"…"\|null}` | `200` with the shipment. Sets the destination by hand; later `POST` and `PUT` destinations no longer change it. `404` when there is no such shipment. |
 | `DELETE /v1/shipments/{id}` | | `204`, deleting the shipment and its events. `404` when there is no such shipment. |
 | `GET /v1/shipments` | | `{"shipments":[…]}`, newest first, each with `events` newest first |
 | `GET /v1/relay/requests?wait=20` | | `{"requests":[{"id","carrier","tracking_number"}]}`. Waits up to `wait` seconds (max 20) for work and claims it for 10 minutes. |
@@ -27,6 +28,19 @@ shipment has events, that shipment's device events are deleted and later
 device events for it are ignored, so an imported scan never shows next to the
 carrier's own copy of it. Until then, for example while FedEx blocks the
 relay, the device events stay.
+
+## Destinations
+
+Places live on the phone. The worker only ever sees a place's name, at most
+60 characters, in `destination`. The phone sends it on `POST` and `PUT` when
+an Amazon ship-to matches one of its places. `destination_manual` is `true`
+once `PATCH` set it, and then only another `PATCH` changes it. A `PATCH` with
+`null` means "no place" and also wins over auto-matching.
+
+`destination_city` is the city and state the carrier page names as the
+destination, such as `Springfield, IL`: UPS `shipToAddress`, FedEx
+`destLocationCity`, or else the location of the delivered scan. It stays
+`null` until a page shows one.
 
 Event summaries and locations are cleaned when stored: `DELIVERED` reads
 `Delivered`, and `NEW YORK, NY, US` reads `New York, NY`. Every `occurred_at`

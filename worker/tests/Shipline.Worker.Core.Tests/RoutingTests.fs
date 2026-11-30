@@ -51,6 +51,7 @@ let ``device events route by shipment id and need the token`` () =
 [<Fact>]
 let ``a shipment is deleted by id with the token`` () =
     Assert.Equal(DeleteShipment "abc", route "DELETE" "/v1/shipments/abc")
-    Assert.Equal(MethodNotAllowed "DELETE", route "GET" "/v1/shipments/abc")
+    Assert.Equal(PatchShipment "abc", route "PATCH" "/v1/shipments/abc")
+    Assert.Equal(MethodNotAllowed "PATCH, DELETE", route "GET" "/v1/shipments/abc")
     Assert.Equal(NotFound, route "DELETE" "/v1/shipments/a/b")
     Assert.True(needsToken (DeleteShipment "abc"))
