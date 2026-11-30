@@ -1,0 +1,548 @@
+<div class="track-bar-container">
+					<div class="container-fluid">
+					<a class="remove-span" href="#">Remove <i class="icon-cancel"></i></a>
+						<div class="row">
+						<div class="col-sm-10 col-sm-offset-1">
+						<div class="product_summary">
+							<div class="row">
+								<div class="col-md-12 col-sm-12 col-xs-12 tracking-number-wrapper">
+                                    
+									
+									<p class="tracking-label">Tracking Number:</p>
+									<div class="tracking-wrapper">
+										<span class="tracking-number" id="trackingNum" value="">9274897642143734639626</span>
+									</div>
+									<input type="hidden" id="9274897642143734639626-token" value="7x7r3xojEKpDnOxUBIX0tXjZ3ve8OPdHH82rjF9cWGfI=">
+									<div class="tn-tools-wrapper">
+										<a href="#" class="copy-tracking-number" tabindex="0" data-copy-tn="9274897642143734639626">Copy</a>  <a href="https://informeddelivery.usps.com/" class="add-informed-delivery" target="_blank" tabindex="0">Add
+											to Informed Delivery</a>
+									</div>
+								</div>
+							</div>
+							<div class="row row-wrapper">
+								<div class="col-md-12 col-sm-12 col-xs-12 update-banner-wrapper banner-9">
+									<div class="container-fluid">
+										<div class="row">
+											<div class="col-md-10 col-sm-10 col-xs-12 latest-update-banner-wrapper red-banner">
+												<h3 class="banner-header">Tracking Not Available</h3>
+												<p class="banner-content">Tracking is not available for this item. This may be because the tracking number is invalid; USPS has not yet received payment; USPS has not yet received the item; the item does not include tracking; or other reasons.</p>
+											</div>
+                                            
+                                            
+                                             
+                                            
+											
+											
+											
+											
+											
+											
+                                            
+											
+
+
+
+
+											<div class="col-md-6 col-sm-6 col-xs-12 current-tracking-status-wrapper">
+												<div class="container-fluid">
+													<div class="row">
+														
+														
+														
+														
+														
+														
+														
+														
+														
+                                                        
+														
+														
+														
+														
+														
+														
+														
+														
+														
+														
+														
+                                                        
+													</div>
+												</div>
+											</div>
+										</div>
+									</div>
+								</div>
+
+							</div>
+						</div>
+
+						
+                        
+				
+
+			</div>
+					</div>
+				</div>
+		</div>
+                
+                </div>
+            </div>
+	
+	<div class="container-fluid">
+		<div class="track-another-package-wrapper">
+			<div class="row">
+				<div class="col-xs-12 col-sm-12 col-md-11 col-md-offset-1">
+						<div class="form-group">
+							<div class="input-group">
+								<label>Track Another Package</label> <input type="text" class="form-control" id="tracking-input" data-redelivery="true" placeholder="Enter tracking or barcode numbers" required="" pattern="[A-Za-z0-9, ]+" data-pattern-error="Please enter a valid tracking number" data-required-error="Please enter a tracking number."> <span class="input-group-btn">
+									<button class="btn btn-default search tracking-btn-srch" type="submit"></button>
+								</span>
+							</div>
+							<div class="help-block with-errors maxTrackingReached"></div>
+						</div>
+				</div>
+			</div>
+		</div>
+	</div>
+            
+            <div class="container-fluid find-FAQs">
+		
+		<div class="row">
+			<div class="col-sm-12">
+				<h2>Need More Help?</h2>
+				<p>Contact USPS Tracking support for further assistance.</p>
+				<a href="#" id="idxsFAQBtn" class="button">FAQs</a>
+			</div>
+		</div>
+        </div></div>
+	
+	<div id="loadingTracking" class="white-spinner-wrapper" style="display: none;">
+		<div class="white-spinner-container">
+			<div class="spinner-content">
+				<h5>Loading</h5>
+				<div class="white-spinner-progress">
+					<span class="white-spinner">
+						<div class="spinner">
+							<div class="bar-1"></div>
+							<div class="bar-2"></div>
+							<div class="bar-3"></div>
+							<div class="bar-4"></div>
+							<div class="bar-5"></div>
+						</div>
+					</span>
+				</div>
+				<p>Please wait while we process your request.</p>
+			</div>
+			<div class="gray-overlay"></div>
+		</div>
+	</div>
+    
+    
+	<div class="modal fade" id="modalTextUpdatesTerms" tabindex="-1" role="dialog" aria-labelledby="modalLabel3">
+		<div class="modal-dialog textEmailModalDialog" role="document">
+			<div class="modal-content">
+				<div id="modalLabel3" style="display: none;"></div>
+
+				<div class="modal-body tool_tip_text">
+					<h4 class="modal-header modalHeaderTC">Terms and Conditions
+						for the Receipt of Email Updates</h4>
+					<div class="modal-body modalBodyTC">
+						<p style="font-size: 14px;">
+							Your access to and use of USPS Email Tracking is subject to our
+							website <a href="http://about.usps.com/termsofuse.htm" target="_new">Terms of Use</a> and all applicable laws and
+							regulations of the United States Postal Service. By agreeing to
+							these terms and conditions, you are consenting to allow the USPS
+							to email you updates, and you consent to receiving additional
+							emails from the USPS, which may include customer experience
+							surveys regarding your delivery experience.
+						</p>
+						<br>
+						<p style="font-size: 14px;">USPS Email Tracking provides you
+							with email updates that may include the date and time of delivery
+							and information regarding the status of your package as it moves
+							through the USPS network.</p>
+
+					</div>
+					<h4 class="modal-header modalHeaderTC">Terms and Conditions of
+						Use for Text Updates</h4>
+					<div class="modal-body modalBodyTC">
+						<p style="font-size: 14px;">
+							Your access to, and use of, USPS Text Tracking is subject to our
+							website <a href="http://about.usps.com/termsofuse.htm" target="_new">Terms of Use</a> and all applicable laws and
+							regulations. By agreeing to these terms and conditions, you are
+							consenting to allow the USPS to text you updates, and you consent
+							to receive additional texts, which may include customer
+							experience surveys regarding your delivery experience.
+						</p>
+						<br>
+						<p style="font-size: 14px;">USPS Text Tracking provides you
+							with text message updates that may include the date and time of
+							delivery and information regarding the status of your package as
+							it moves through the USPS network.</p>
+						<br>
+						<p style="font-weight: bold; font-size: 14px;">Your
+							telecommunications carrier may charge data usage fees (including
+							additional charges when roaming) to receive TEXT messages. Please
+							contact your wireless carrier for complete pricing details.</p>
+					</div>
+					
+					
+				</div>
+				<a tabindex="0" href="#" class="closeX" role="button" aria-label="Close modal" data-dismiss="modal"><span class="icon-cancel" aria-hidden="true"></span></a>
+			</div>
+		</div>
+	</div>
+                    
+    
+    
+<div class="modal fade in" id="sentPremiumTrackingArchivemodal" data-backdrop="static" data-keyboard="false" role="dialog" tabindex="-1" style="display: none; padding-right: 17px;">
+    <div class="modal-dialog medium">
+        <div class="modal-content modal-container">
+            <div class="modal-header">
+            </div>
+            <div class="modal-body">
+                <div class="body-content">
+                    <h3 class="modal-title sendReportTitle">Archive Statement of Tracking Activity sent to: <span id="reportSentEmailAddr">user@domain.com</span></h3>
+                </div>
+            </div>
+            <div class="modal-buttons">
+                <div class="button-container closeReport">
+                    <button id="reportClose" class="button report-close-btn" data-dismiss="modal" tabindex="0">Close</button>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+    
+    
+			<div class="modal fade" id="modal-start-end" role="dialog">
+				<div class="dialog-start-end modal-dialog">
+					<div class="modal-content modal-container redlivModalContent">
+						<div class="modal-header redlivModalHeader">
+							<h3 class="modal-title redlivModalTitle">Select Date</h3>
+						</div>
+						<div class="modal-body redlivModalBody">
+							<div class="body-content">
+								<div class="row">
+									<div class="col-md-12 col-sm-12 col-xs-12" style="margin-top: -16px;">
+										<p class="normal select-date-subheader">Available dates
+											are based on the package selected.</p>
+									</div>
+								</div>
+								<div class="row start-end-dates-cal-container">
+									<div class="col-md-12 col-sm-12 col-xs-12 resume-date-cal">
+										<div id="resume-start-cal"></div>
+									</div>
+								</div>
+								<div class="row">
+									<div class="col-md-12 col-sm-12 col-xs-12 required-field">
+										<p class="normal date-selected">
+											<strong>Date Selected:</strong><input type="text" id="modal-resume-date" disabled="">
+										</p>
+									</div>
+								</div>
+								<div class="row">
+									<div class="col-md-12 col-sm-12 col-xs-12 button-wrapper">
+										<div class="button-container redlivbtnContainer">
+											<a href="#" role="button" class="btn-primary saveDate" id="save-resume-date" data-dismiss="modal" tabindex="0">Select</a>
+										</div>
+									</div>
+									<div class="col-md-12 col-sm-12 col-xs-12 button-wrapper">
+										<div class="button-container redlivbtnContainer">
+											<a href="#" role="button" class="btn-primary button--white clearDates" id="clear-resume-dates" data-dismiss="modal" tabindex="0">Cancel</a>
+										</div>
+									</div>
+								</div>
+							</div>
+						</div>
+					</div>
+				</div>
+			</div>
+			
+    	
+	<div class="modal fade" id="checkAvailabilityModal" role="dialog" style="display: none;">
+		<div class="modal-dialog">
+			<div class="modal-content modal-container checkAvailabilityModal">
+				<div class="modal-header">
+					<button type="button" class="step-one-close close" data-dismiss="modal"></button>
+					<h4 class="step-one-modal-title modal-title">Please choose a
+						valid USPS address that matches the one you entered.</h4>
+				</div>
+				<div class="step-one-modal-body modal-body">
+					<div class="row">
+						<div class="col-md-12 col-sm-12 col-xs-12 form-group">
+							<p class="step-one-modal-sub sub-header">
+								<strong>Your address as you entered it:</strong>
+							</p>
+						</div>
+						<div class="col-md-12 col-sm-12 col-xs-12 form-group street-num-name street-num-name">
+							<p id="enteredAddress">123 BROAD ST</p>
+							<p id="enteredCityStateZip">BROOKLYN NY 00000</p>
+						</div>
+						<div class="col-md-12 col-sm-12 col-xs-12 mobile-modal step-one-modal-line horizontal-line-container">
+							<hr class="horizontal-line">
+						</div>
+						<div class="col-md-12 col-sm-12 col-xs-12 form-group sub-header-container">
+							<p class="step-one-modal-sub sub-header">
+								<strong>Choose one of the addresses we found:</strong>
+							</p>
+						</div>
+						<div class="found-addresses required-field">
+							<div class="pick-valid-address step-one-radio-wrap radio-wrap mobile-modal" id="pickaPlace"></div>
+							<span class="error-message selectAddressError" style="display: none;">Please select one of the addresses
+								found.</span>
+						</div>
+						<div class="col-md-12 col-sm-12 col-xs-12 buttons-holder">
+							<div class="button-container">
+								<a role="button" class="btn-primary use-selected-address">Use
+									Selected Address</a>
+							</div>
+						</div>
+					</div>
+				</div>
+			</div>
+		</div>
+	</div>
+	
+    
+    	
+	<div class="modal fade in" id="track-package-modal" data-backdrop="static" data-keyboard="false" role="dialog" tabindex="-1" style="display: none;">
+		<div class="modal-dialog medium">
+			<div class="modal-content modal-container">
+				<div class="modal-header">
+					<a href="#" type="button" class="close" data-dismiss="modal" tabindex="0"><span class="visuallyhidden">Close Modal</span></a>
+					<h3 class="modal-title">Track Your Packages Automatically</h3>
+				</div>
+				<div class="modal-body">
+					<div class="body-content">
+						<p>
+							Get the free Informed Delivery<sup>®</sup> feature to track
+							all your incoming packages automatically with email alerts. You
+							can also add and manage packages you've shipped using the online
+							dashboard or app. Learn more about <a href="https://informeddelivery.usps.com/box/pages/intro/start.action" class="inline-link right-chevron">Informed Delivery</a>
+						</p>
+						<div class="radio-wrap required-field">
+							<span role="alert" class="error-message">Please make a
+								selection before continuing.</span>
+							<div class="radio-container signup-confirm">
+								<input id="trackradio1" type="radio" class="radio-button" name="track-package-rb" tabindex="0"> <label for=""><strong>Yes,
+										I would like to sign up.</strong></label>
+								<p class="signup-txt">Mail and packages will begin to
+									populate your dashboard and daily notifications in 2 to 5
+									business days. You may unsubscribe at any time.</p>
+							</div>
+							<div class="radio-container col-sm-12 col-xs-12" style="margin-left: -15px; padding-bottom: 47px;">
+								<input id="trackradio2" type="radio" class="radio-button" name="track-package-rb" tabindex="0"> <label for=""><strong>No,
+										I am not interested at this time.</strong></label>
+							</div>
+						</div>
+					</div>
+				</div>
+				<div class="modal-buttons">
+					<div class="button-container">
+						<button id="crossSellSubmit" class="button submit-btn" type="" tabindex="0">Submit</button>
+					</div>
+				</div>
+			</div>
+		</div>
+	</div>
+
+
+	
+	
+	
+	
+
+	
+	
+    
+    
+	
+	
+    
+    
+
+       
+
+<div id="global-footer--wrap" class="global-footer--wrap">
+<link type="text/css" rel="stylesheet" href="https://tools.usps.com/global-elements/footer/css/main-sb.css">
+<link type="text/css" rel="stylesheet" href="https://tools.usps.com/global-elements/footer/css/footer-sb.css">
+		
+		
+<footer class="global-footer">
+<a href="https://www.usps.com/" class="global-footer--logo-link"></a>
+<nav aria-label="footer" class="global-footer--navigation">
+<ol>
+<li style="color:#333366;" class="global-footer--navigation-category">
+						Helpful Links
+						<ol class="global-footer--navigation-options">
+<li>
+<a href="https://www.usps.com/help/contact-us.htm">Contact Us</a>
+</li>
+<li>
+<a href="https://www.usps.com/globals/site-index.htm">Site Index</a>
+</li>
+<li>
+<a href="https://faq.usps.com/s/">FAQs</a></li>
+<li style="margin-top: 15px;width: 100%;color:#333366;" class="global-footer--navigation-category">
+									USPS Jobs
+									<ol class="global-footer--navigation-options">
+<li>
+<a href="https://about.usps.com/careers/">Careers</a>
+</li>
+</ol>
+</li>
+</ol>
+</li>
+</ol>
+<ol style="display:inline;">	
+<li style="color:#333366;" class="global-footer--navigation-category">
+						On About.USPS.com
+						<ol class="global-footer--navigation-options">
+<li>
+<a href="https://about.usps.com/">About USPS Home</a>
+</li>
+<li>
+<a href="https://about.usps.com/newsroom/">Newsroom</a>
+</li>
+<li>
+<a href="https://about.usps.com/newsroom/service-alerts/">USPS Service Updates</a>
+</li>
+<li>
+<a href="https://about.usps.com/resources/">Forms &amp; Publications</a>
+</li>
+<li>
+<a href="https://about.usps.com/what/government-services/">Government Services</a>
+</li>
+<li>
+<a href="https://about.usps.com/what/business-services/rights-permissions/">Rights &amp; Permissions</a>
+</li>
+</ol>
+</li>
+<li style="color:#333366;" class="global-footer--navigation-category">
+						Other USPS Sites
+						<ol class="global-footer--navigation-options">
+<li>
+<a href="https://gateway.usps.com/">Business Customer Gateway</a>
+</li>
+<li>
+<a href="https://www.uspis.gov/">Postal Inspectors</a>
+</li>
+<li>
+<a href="https://www.uspsoig.gov/">Inspector General</a>
+</li>
+<li>
+<a href="https://pe.usps.com">Postal Explorer</a>
+</li>
+<li>
+<a href="https://postalmuseum.si.edu/">National Postal Museum</a>
+</li>
+<li>
+<a href="https://www.usps.com/business/web-tools-apis/">Resources for Developers</a>
+</li>
+<li>
+<a href="https://postalpro.usps.com/">PostalPro</a>
+</li>
+</ol>
+</li>
+<li style="color:#333366;" class="global-footer--navigation-category">
+						Legal Information
+						<ol class="global-footer--navigation-options">
+<li>
+<a href="https://about.usps.com/who/legal/privacy-policy/">Privacy Policy</a>
+</li>
+<li>
+<a href="https://about.usps.com/who/legal/terms-of-use.htm">Terms of Use</a>
+</li>
+<li>
+<a href="https://about.usps.com/who/legal/foia/">FOIA</a>
+</li>
+<li>
+<a href="https://about.usps.com/who/legal/no-fear-act/">No FEAR Act/EEO Contacts</a>
+</li>
+<li>
+<a href="https://about.usps.com/who/legal/fair-chance-act/">Fair Chance Act</a>
+</li>
+<li>
+<a href="https://about.usps.com/who/legal/accessibility-statement/">Accessibility Statement</a>
+</li>
+</ol>
+</li>
+</ol>
+</nav>
+		
+			<div class="global-footer--copyright">Copyright © 2026 USPS.  All Rights Reserved.</div>
+		
+<ul class="global-footer--social">
+<li>
+    <a target="_blank" style="text-decoration: none;" href="https://www.facebook.com/USPS?rf=108501355848630">
+        <img alt="Facebook" src="https://www.usps.com/global-elements/footer/images/facebook_logo.png">
+    </a>
+</li>
+<li>
+	<a target="_blank" style="text-decoration: none;" href="https://www.instagram.com/uspostalservice/?hl=en">
+        <img alt="Instagram" src="https://www.usps.com/global-elements/footer/images/instagram_logo.png">
+    </a>
+</li>
+<li>
+	<a target="_blank" style="text-decoration: none;" href="http://www.pinterest.com/uspsstamps/">
+        <img alt="Pinterest" src="https://www.usps.com/global-elements/footer/images/pinterest_logo.png">
+    </a>
+</li>
+<li>
+    <a target="_blank" style="text-decoration: none;" href="https://www.threads.net/@uspostalservice?hl=en">
+	  <img alt="Threads" src="https://www.usps.com/global-elements/footer/images/threads_logo.png">
+    </a>
+</li>
+<li>
+    <a target="_blank" style="text-decoration: none;" href="https://twitter.com/usps">
+	  <img alt="X" src="https://www.usps.com/global-elements/footer/images/x_logo.png">
+    </a>
+</li>
+
+<li>
+    <a target="_blank" style="text-decoration: none;" href="https://www.youtube.com/usps">
+     <img alt="Image of Youtube social media icon." src="https://www.usps.com/global-elements/footer/images/youtube_logo.png">
+    </a> 
+</li>
+</ul>
+
+</footer>
+</div>
+<style type="text/css">
+footer.global-footer ol {
+  display: inline;
+}
+.global-footer--social li {
+    display: inline-block;
+    padding: 0 24px 0 0;
+    height: 19px;
+	line-height: 19px;
+	text-align: center;
+	
+}
+.global-footer--social li a img {
+    width: 19px;
+  	vertical-align: middle;
+    padding-bottom: 20px;
+}
+.global-footer--social li:nth-of-type(6) a img {
+    margin-top: 3px;
+}
+</style>
+
+
+	
+
+<noscript><iframe src="https://www.googletagmanager.com/ns.html?id=GTM-MVCC8H"
+height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
+
+
+
+
+
+
+</body></html>

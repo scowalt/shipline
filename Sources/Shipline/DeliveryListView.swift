@@ -189,6 +189,13 @@ struct ArrivalBadge: View {
             case .overdue:
                 Image(systemName: "exclamationmark").font(.title2.weight(.bold))
                 Text("late").font(.caption2.weight(.semibold))
+            case .unknown where status == .awaitingCarrier:
+                Text("waiting on carrier")
+                    .font(.system(size: 10, weight: .semibold))
+                    .multilineTextAlignment(.center)
+                    .lineLimit(3)
+                    .minimumScaleFactor(0.8)
+                    .padding(.horizontal, 3)
             case .unknown:
                 Image(systemName: status.symbol).font(.title2)
             }

@@ -172,3 +172,16 @@ let ``ingest reads the estimated delivery day each carrier page shows`` () =
         match ingest carrier (Fetched page) with
         | Tracked tracked -> Assert.Equal(expected, tracked.EstimatedDelivery)
         | Unreadable reason -> failwith reason
+
+[<Fact>]
+let ``a USPS page without tracking yet is waiting on the carrier, not an error`` () =
+    match ingest Usps (Fetched(fixture "usps/not-available.html")) with
+    | Tracked page ->
+        Assert.Empty(page.Events)
+        Assert.Equal(None, latestStatus (Tracked page))
+    | Unreadable reason -> failwith reason
+    Assert.True(
+        match ingest Usps (Fetched "<html>blocked</html>") with
+        | Unreadable _ -> true
+        | Tracked _ -> false
+    )

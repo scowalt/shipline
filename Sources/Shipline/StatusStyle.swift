@@ -4,7 +4,7 @@ import SwiftUI
 extension DeliveryStatus {
     var title: String {
         switch self {
-        case .awaitingCarrier: "Awaiting carrier"
+        case .awaitingCarrier: "Waiting on carrier"
         case .preTransit: "Label created"
         case .inTransit: "In transit"
         case .outForDelivery: "Out for delivery"
