@@ -4,8 +4,14 @@ open System.IO
 open Xunit
 open Shipline.Worker.Core.Tracking
 
+let private fixtures =
+    let rec up (dir: DirectoryInfo) =
+        let candidate = Path.Combine(dir.FullName, "fixtures", "tracking")
+        if Directory.Exists candidate then candidate else up dir.Parent
+    up (DirectoryInfo System.AppContext.BaseDirectory)
+
 let private fixture path =
-    File.ReadAllText(Path.Combine(__SOURCE_DIRECTORY__, "../../../fixtures/tracking", path))
+    File.ReadAllText(Path.Combine(fixtures, path))
 
 let private parsed result =
     match result with
