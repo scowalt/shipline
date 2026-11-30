@@ -160,7 +160,7 @@ struct ShipmentRow: View {
                 Text(event.occurredAt, format: .relative(presentation: .named))
                     .font(.caption)
                     .foregroundStyle(.tertiary)
-            } else {
+            } else if shipment.status != .awaitingCarrier {
                 Text(shipment.status.title)
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
