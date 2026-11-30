@@ -5,9 +5,12 @@ open Xunit
 open Shipline.Worker.Core.Tracking
 
 let private fixtures =
-    let rec up (dir: DirectoryInfo) =
-        let candidate = Path.Combine(dir.FullName, "fixtures", "tracking")
-        if Directory.Exists candidate then candidate else up dir.Parent
+    let rec up (dir: DirectoryInfo | null) =
+        match dir with
+        | null -> failwith "fixtures/tracking not found above the test binary"
+        | dir ->
+            let candidate = Path.Combine(dir.FullName, "fixtures", "tracking")
+            if Directory.Exists candidate then candidate else up dir.Parent
     up (DirectoryInfo System.AppContext.BaseDirectory)
 
 let private fixture path =
