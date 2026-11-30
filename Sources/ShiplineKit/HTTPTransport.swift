@@ -1,0 +1,47 @@
+import Foundation
+import ShiplineCore
+
+public struct HTTPTransport: Sendable {
+    private static let session: URLSession = {
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.timeoutIntervalForRequest = 20
+        return URLSession(configuration: configuration)
+    }()
+
+    private static let offlineCodes: Set<URLError.Code> = [
+        .notConnectedToInternet,
+        .networkConnectionLost,
+        .timedOut,
+        .cannotFindHost,
+        .cannotConnectToHost,
+        .dnsLookupFailed,
+        .dataNotAllowed,
+        .internationalRoamingOff,
+    ]
+
+    private let userAgent: String
+
+    public init(bundle: Bundle = .main) {
+        let version = bundle.infoDictionary?["CFBundleShortVersionString"] as? String
+        userAgent = version.map { "Shipline/\($0)" } ?? "Shipline"
+    }
+
+    public func send(_ request: HTTPRequest) async throws(ShiplineAPIError) -> HTTPResponse {
+        var urlRequest = URLRequest(url: request.url)
+        urlRequest.httpMethod = request.method.rawValue
+        urlRequest.httpBody = request.body
+        for (name, value) in request.headers {
+            urlRequest.setValue(value, forHTTPHeaderField: name)
+        }
+        urlRequest.setValue(userAgent, forHTTPHeaderField: "User-Agent")
+        do {
+            let (data, response) = try await Self.session.data(for: urlRequest)
+            guard let response = response as? HTTPURLResponse else { throw URLError(.badServerResponse) }
+            return HTTPResponse(status: response.statusCode, body: data)
+        } catch let error as URLError where Self.offlineCodes.contains(error.code) {
+            throw .offline
+        } catch {
+            throw .transport(error.localizedDescription)
+        }
+    }
+}

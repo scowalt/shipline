@@ -1,0 +1,34 @@
+{
+  "shipments": [
+    {
+      "id": "0b6f2a0e-1111-4c5e-9f1a-000000000001",
+      "carrier": "ups",
+      "tracking_number": "1Z999AA10123456784",
+      "label": "Headphones",
+      "status": "Delivered",
+      "updated_at": "2026-11-30T15:04:00.654Z",
+      "next_poll_at": null,
+      "last_polled_at": "2026-11-30T15:04:00Z",
+      "last_error": null,
+      "archived_at": null,
+      "events": [
+        { "occurred_at": "2026-11-14T15:10:00-05:00", "status": "Delivered", "summary": "Delivered", "location": "Springfield, IL" },
+        { "occurred_at": "2026-11-14T09:45:00-05:00", "status": "OutForDelivery", "summary": "Out For Delivery Today", "location": "Springfield, IL" },
+        { "occurred_at": "2026-11-13T13:48:00-05:00", "status": "PreTransit", "summary": "Shipper created a label", "location": null }
+      ]
+    },
+    {
+      "id": "0b6f2a0e-1111-4c5e-9f1a-000000000002",
+      "carrier": "usps",
+      "tracking_number": "9205590164917312751089",
+      "label": null,
+      "status": "unknown",
+      "updated_at": "2026-11-30T16:00:00Z",
+      "next_poll_at": "2026-11-30T17:00:00Z",
+      "last_polled_at": null,
+      "last_error": "page unreadable",
+      "archived_at": null,
+      "events": []
+    }
+  ]
+}

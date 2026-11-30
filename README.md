@@ -19,7 +19,7 @@ changes and the [comment-free source](.comment-policy/README.md) check.
 | Path | Contents |
 | --- | --- |
 | `Core/` | `ShiplineCore`: domain and DTOs. Builds and tests on Linux and macOS. |
-| `Sources/ShiplineKit/` | Platform-neutral app services: App Group, later the API client and Keychain. |
+| `Sources/ShiplineKit/` | Platform-neutral app services: App Group, HTTP transport and the shipments service. |
 | `Sources/Shipline/` | The SwiftUI iOS app. |
 | `Sources/ShiplineWidget/` | WidgetKit widgets and, later, the Live Activity. |
 | `worker/` | Cloudflare Worker in F# compiled by Fable. See [worker/README.md](worker/README.md). |
@@ -47,6 +47,15 @@ scripts/sim smoke
 `smoke` passes when the app process is running. `install` removes
 `aps-environment` before installing, because the simulator refuses to launch an
 ad hoc build that has it.
+
+## API token
+
+The app reads its bearer token from the `ShiplineAPIToken` key in
+`Support/Shipline-Info.plist`. The key is empty in the repository, so local and
+CI builds show "This build has no Shipline API token". The TestFlight workflow
+fills it from the `SHIPLINE_API_TOKEN` secret of the `testflight` environment,
+which mirrors Infisical project `shipline` (`prod`). Never commit a filled-in
+value.
 
 ## Releasing
 
