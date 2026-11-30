@@ -37,6 +37,8 @@ const report = async (results: unknown[]) => {
 
 type Shipment = {
   id: string;
+  carrier: string;
+  tracking_number: string;
   status: string;
   next_poll_at: string | null;
   last_error: string | null;
@@ -100,6 +102,26 @@ test("the cron sends due shipments back to the relay", async () => {
   await worker.sql("UPDATE shipments SET next_poll_at = 0 WHERE tracking_number = '9400100000000000000000'");
   expect((await fetch(`${worker.url}/__scheduled?cron=*/5+*+*+*+*`)).status).toBe(200);
   expect((await claimed()).map((r) => r.id)).toEqual([id]);
+});
+
+test("a LaserShip shipment and an Amazon order-number shipment take device events and are never polled", async () => {
+  const laser = await add("lasership", "1LSCYM0000000000", "Air filters");
+  const order = await add("amazon", "113-0000000-0000000", "Desk lamp");
+  expect((await shipment(order.id)).tracking_number).toBe("113-0000000-0000000");
+  await worker.sql(`UPDATE shipments SET next_poll_at = 0 WHERE id IN ('${laser.id}', '${order.id}')`);
+  expect((await fetch(`${worker.url}/__scheduled?cron=*/5+*+*+*+*`)).status).toBe(200);
+  const ids = (await claimed()).map((r) => r.id);
+  expect(ids).not.toContain(laser.id);
+  expect(ids).not.toContain(order.id);
+
+  const response = await api(`/v1/shipments/${laser.id}/events`, {
+    method: "PUT",
+    body: JSON.stringify({ source: "device", events: [{ occurred_at: "2026-11-20T14:02:00-05:00", status: "Delivered", summary: "Delivered", location: null }] }),
+  });
+  expect(response.status).toBe(200);
+  const stored = (await response.json()) as Shipment;
+  expect(stored.carrier).toBe("lasership");
+  expect(stored.status).toBe("Delivered");
 });
 
 test("an Amazon shipment is never sent to the relay and takes events from the device", async () => {

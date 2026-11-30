@@ -5,7 +5,7 @@ project `shipline`, `prod`). `/health` is public.
 
 | Route | Body | Answer |
 | --- | --- | --- |
-| `POST /v1/shipments` | `{"carrier":"ups"\|"fedex"\|"usps"\|"amazon","tracking_number":"…","label":"…"?}` | `201` with the shipment. Adding a known number again un-archives it. |
+| `POST /v1/shipments` | `{"carrier":"ups"\|"fedex"\|"usps"\|"amazon"\|"lasership","tracking_number":"…","label":"…"?}` | `201` with the shipment. Adding a known number again un-archives it. |
 | `PUT /v1/shipments/{id}/events` | `{"source":"device","status":"…"?,"estimated_delivery":"YYYY-MM-DD"?,"events":[{"occurred_at","status","summary","location"?}]}` | `200` with the shipment, now `source: "device"`. Events merge with the stored ones. `404` when there is no such shipment. |
 | `GET /v1/shipments` | | `{"shipments":[…]}`, newest first, each with `events` newest first |
 | `GET /v1/relay/requests?wait=20` | | `{"requests":[{"id","carrier","tracking_number"}]}`. Waits up to `wait` seconds (max 20) for work and claims it for 10 minutes. |
