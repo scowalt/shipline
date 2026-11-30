@@ -51,18 +51,21 @@ public struct AddShipmentRequest: Encodable, Hashable, Sendable {
     public var trackingNumber: TrackingNumber
     public var label: String?
     public var destination: String?
+    public var orderID: String?
 
-    public init(carrier: Carrier, trackingNumber: TrackingNumber, label: String? = nil, destination: String? = nil) {
+    public init(carrier: Carrier, trackingNumber: TrackingNumber, label: String? = nil, destination: String? = nil, orderID: String? = nil) {
         self.carrier = carrier
         self.trackingNumber = trackingNumber
         let trimmed = label?.trimmingCharacters(in: .whitespacesAndNewlines)
         self.label = trimmed?.isEmpty == false ? trimmed : nil
         self.destination = destination
+        self.orderID = orderID
     }
 
     enum CodingKeys: String, CodingKey {
         case carrier, label, destination
         case trackingNumber = "tracking_number"
+        case orderID = "order_id"
     }
 }
 
@@ -71,13 +74,15 @@ public struct DeviceUpdate: Encodable, Hashable, Sendable {
     public var estimatedDelivery: Date?
     public var events: [TrackingEvent]
     public var destination: String?
+    public var orderID: String?
     public var timeZone: TimeZone
 
-    public init(status: DeliveryStatus, estimatedDelivery: Date?, events: [TrackingEvent], destination: String? = nil, timeZone: TimeZone = .current) {
+    public init(status: DeliveryStatus, estimatedDelivery: Date?, events: [TrackingEvent], destination: String? = nil, orderID: String? = nil, timeZone: TimeZone = .current) {
         self.status = status
         self.estimatedDelivery = estimatedDelivery
         self.events = events
         self.destination = destination
+        self.orderID = orderID
         self.timeZone = timeZone
     }
 
@@ -106,6 +111,7 @@ public struct DeviceUpdate: Encodable, Hashable, Sendable {
         var status: String?
         var estimated_delivery: String?
         var destination: String?
+        var order_id: String?
         var events: [WireEvent]
     }
 
@@ -116,6 +122,7 @@ public struct DeviceUpdate: Encodable, Hashable, Sendable {
             status: Self.statusName(status),
             estimated_delivery: estimatedDelivery.map { $0.formatted(day) },
             destination: destination,
+            order_id: orderID,
             events: events.compactMap { event in
                 Self.statusName(event.status).map { WireEvent(occurred_at: event.occurredAt.formatted(stamp), status: $0, summary: event.summary, location: event.location) }
             }

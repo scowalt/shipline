@@ -93,7 +93,11 @@ type NewShipment =
     { Carrier: Carrier
       TrackingNumber: string
       Label: string option
-      Destination: string option }
+      Destination: string option
+      OrderId: string option }
+
+let private orderIdIn json =
+    text (field "order_id" json) |> Option.map (fun n -> n.Trim()) |> Option.filter (fun n -> n <> "")
 
 let parseNewShipment (body: string) : Result<NewShipment, string> =
     match parse body with
@@ -107,12 +111,13 @@ let parseNewShipment (body: string) : Result<NewShipment, string> =
         | _, None, _ -> Error "tracking_number is required"
         | _, _, Error message -> Error message
         | Some carrier, Some number, Ok destination ->
-            Ok { Carrier = carrier; TrackingNumber = number; Label = text (field "label" json); Destination = destination }
+            Ok { Carrier = carrier; TrackingNumber = number; Label = text (field "label" json); Destination = destination; OrderId = orderIdIn json }
 
 type DeviceUpdate =
     { Status: Status option
       EstimatedDelivery: string option
       Destination: string option
+      OrderId: string option
       Events: Event list }
 
 let parseDeviceUpdate (body: string) : Result<DeviceUpdate, string> =
@@ -142,6 +147,7 @@ let parseDeviceUpdate (body: string) : Result<DeviceUpdate, string> =
                     { Status = newest |> Option.orElse (Option.flatten parsed)
                       EstimatedDelivery = text (field "estimated_delivery" json)
                       Destination = destination
+                      OrderId = orderIdIn json
                       Events = events }
 
 type RelayOutcome =
@@ -238,6 +244,7 @@ type StoredShipment =
       Destination: string option
       DestinationCity: string option
       DestinationManual: bool
+      OrderId: string option
       Events: StoredEvent list }
 
 let shipmentJson (s: StoredShipment) : Json =
@@ -257,6 +264,7 @@ let shipmentJson (s: StoredShipment) : Json =
           "destination", optional s.Destination
           "destination_city", optional s.DestinationCity
           "destination_manual", JBool s.DestinationManual
+          "order_id", optional s.OrderId
           "events",
           JArray(
               s.Events

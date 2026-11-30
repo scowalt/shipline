@@ -9,6 +9,7 @@ public struct TrackedShipment: Decodable, Hashable, Identifiable, Sendable {
     public var destinationCity: String?
     public var destinationManual: Bool
     public var archivedAt: Date?
+    public var orderID: String?
 
     public var carrier: Carrier { shipment.carrier }
     public var trackingNumber: TrackingNumber { shipment.trackingNumber }
@@ -18,7 +19,7 @@ public struct TrackedShipment: Decodable, Hashable, Identifiable, Sendable {
     public var isArchived: Bool { archivedAt != nil }
     public var title: String { label ?? "\(carrier.displayName) \(trackingNumber)" }
 
-    public init(id: String, shipment: Shipment, updatedAt: Date, lastError: String? = nil, destination: String? = nil, destinationCity: String? = nil, destinationManual: Bool = false, archivedAt: Date? = nil) {
+    public init(id: String, shipment: Shipment, updatedAt: Date, lastError: String? = nil, destination: String? = nil, destinationCity: String? = nil, destinationManual: Bool = false, archivedAt: Date? = nil, orderID: String? = nil) {
         self.id = id
         self.shipment = shipment
         self.updatedAt = updatedAt
@@ -27,6 +28,7 @@ public struct TrackedShipment: Decodable, Hashable, Identifiable, Sendable {
         self.destinationCity = destinationCity
         self.destinationManual = destinationManual
         self.archivedAt = archivedAt
+        self.orderID = orderID
     }
 
     enum CodingKeys: String, CodingKey {
@@ -39,6 +41,7 @@ public struct TrackedShipment: Decodable, Hashable, Identifiable, Sendable {
         case destinationManual = "destination_manual"
         case estimatedDelivery = "estimated_delivery"
         case archivedAt = "archived_at"
+        case orderID = "order_id"
     }
 
     public init(from decoder: any Decoder) throws {
@@ -50,6 +53,7 @@ public struct TrackedShipment: Decodable, Hashable, Identifiable, Sendable {
         destination = try container.decodeIfPresent(String.self, forKey: .destination)
         destinationCity = try container.decodeIfPresent(String.self, forKey: .destinationCity)
         destinationManual = try container.decodeIfPresent(Bool.self, forKey: .destinationManual) ?? false
+        orderID = try container.decodeIfPresent(String.self, forKey: .orderID)
         archivedAt = try container.decodeIfPresent(String.self, forKey: .archivedAt).map { try WireDate.decode($0, at: container.codingPath) }
         shipment = Shipment(
             trackingNumber: try container.decode(TrackingNumber.self, forKey: .trackingNumber),

@@ -46,6 +46,7 @@ type Shipment = {
   destination: string | null;
   destination_city: string | null;
   destination_manual: boolean;
+  order_id: string | null;
   events: { occurred_at: string; status: string; summary: string; location: string | null }[];
 };
 
@@ -242,4 +243,22 @@ test("a destination comes from the device until a manual choice overrides it", a
 
   expect((await api(`/v1/shipments/${id}`, { method: "PATCH", body: "{}" })).status).toBe(400);
   expect((await api("/v1/shipments/missing", { method: "PATCH", body: JSON.stringify({ destination: "Home" }) })).status).toBe(404);
+});
+
+test("a shipment keeps the order number it was sent", async () => {
+  const created = await api("/v1/shipments", {
+    method: "POST",
+    body: JSON.stringify({ carrier: "amazon", tracking_number: "TBA000000000077", order_id: "114-0000000-0000077" }),
+  });
+  const { id } = (await created.json()) as { id: string };
+  expect((await shipment(id)).order_id).toBe("114-0000000-0000077");
+
+  await api(`/v1/shipments/${id}/events`, { method: "PUT", body: JSON.stringify({ source: "device", events: [] }) });
+  expect((await shipment(id)).order_id).toBe("114-0000000-0000077");
+
+  await api(`/v1/shipments/${id}/events`, { method: "PUT", body: JSON.stringify({ source: "device", order_id: "114-0000000-0000078", events: [] }) });
+  expect((await shipment(id)).order_id).toBe("114-0000000-0000078");
+
+  const { id: plain } = await add("amazon", "TBA000000000079");
+  expect((await shipment(plain)).order_id).toBeNull();
 });
