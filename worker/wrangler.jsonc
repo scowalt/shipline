@@ -6,5 +6,14 @@
   "workers_dev": false,
   "send_metrics": false,
   "version_metadata": { "binding": "CF_VERSION_METADATA" },
+  "routes": [{ "pattern": "shipline.scowalt.com", "custom_domain": true }],
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "shipline",
+      "database_id": "cc2b91eb-868e-4562-9ef3-dd4a54222e41",
+      "migrations_dir": "migrations"
+    }
+  ],
   "observability": { "logs": { "enabled": true, "invocation_logs": true } }
 }
