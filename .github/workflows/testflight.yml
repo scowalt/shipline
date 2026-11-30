@@ -35,6 +35,12 @@ jobs:
           for plist in Support/Shipline-Info.plist Support/ShiplineWidget-Info.plist; do
             plutil -replace CFBundleVersion -string "$GITHUB_RUN_NUMBER.$GITHUB_RUN_ATTEMPT" "$plist"
           done
+      - name: Write the API token into the app's Info.plist
+        env:
+          SHIPLINE_API_TOKEN: ${{ secrets.SHIPLINE_API_TOKEN }}
+        run: |
+          [[ -n $SHIPLINE_API_TOKEN ]] || { echo "SHIPLINE_API_TOKEN is not set in the testflight environment" >&2; exit 1; }
+          plutil -replace ShiplineAPIToken -string "$SHIPLINE_API_TOKEN" Support/Shipline-Info.plist
       - name: Build the device IPA
         run: xtool dev build --configuration release --ipa
       - name: Write the signing files

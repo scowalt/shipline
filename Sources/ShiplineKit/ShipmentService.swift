@@ -1,0 +1,25 @@
+import Foundation
+import ShiplineCore
+
+public struct ShipmentService: Sendable {
+    public static let tokenInfoKey = "ShiplineAPIToken"
+
+    private let api: ShiplineAPI?
+    private let transport: HTTPTransport
+
+    public init(bundle: Bundle = .main, transport: HTTPTransport = HTTPTransport()) {
+        let token = (bundle.object(forInfoDictionaryKey: Self.tokenInfoKey) as? String) ?? ""
+        api = token.isEmpty ? nil : ShiplineAPI(token: token)
+        self.transport = transport
+    }
+
+    public func shipments() async throws(ShiplineAPIError) -> [TrackedShipment] {
+        guard let api else { throw .notConfigured }
+        return try ShiplineAPI.decode(ShipmentsResponse.self, from: await transport.send(api.listShipments())).shipments
+    }
+
+    public func add(_ request: AddShipmentRequest) async throws(ShiplineAPIError) -> TrackedShipment {
+        guard let api else { throw .notConfigured }
+        return try ShiplineAPI.decode(TrackedShipment.self, from: await transport.send(api.addShipment(request)))
+    }
+}

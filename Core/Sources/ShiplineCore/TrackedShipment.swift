@@ -1,0 +1,88 @@
+import Foundation
+
+public struct TrackedShipment: Decodable, Hashable, Identifiable, Sendable {
+    public var id: String
+    public var shipment: Shipment
+    public var updatedAt: Date
+    public var lastError: String?
+
+    public var carrier: Carrier { shipment.carrier }
+    public var trackingNumber: TrackingNumber { shipment.trackingNumber }
+    public var label: String? { shipment.label }
+    public var status: DeliveryStatus { shipment.status }
+    public var latestEvent: TrackingEvent? { shipment.timeline.first }
+    public var title: String { label ?? "\(carrier.displayName) \(trackingNumber)" }
+
+    public init(id: String, shipment: Shipment, updatedAt: Date, lastError: String? = nil) {
+        self.id = id
+        self.shipment = shipment
+        self.updatedAt = updatedAt
+        self.lastError = lastError
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case id, carrier, label, events
+        case trackingNumber = "tracking_number"
+        case updatedAt = "updated_at"
+        case lastError = "last_error"
+    }
+
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        let events = try container.decode([WireEvent].self, forKey: .events)
+        id = try container.decode(String.self, forKey: .id)
+        updatedAt = try WireDate.decode(container.decode(String.self, forKey: .updatedAt), at: container.codingPath)
+        lastError = try container.decodeIfPresent(String.self, forKey: .lastError)
+        shipment = Shipment(
+            trackingNumber: try container.decode(TrackingNumber.self, forKey: .trackingNumber),
+            carrier: try container.decode(Carrier.self, forKey: .carrier),
+            label: try container.decodeIfPresent(String.self, forKey: .label),
+            events: events.map(\.event)
+        )
+    }
+}
+
+public struct ShipmentsResponse: Decodable, Hashable, Sendable {
+    public var shipments: [TrackedShipment]
+}
+
+private struct WireEvent: Decodable {
+    var event: TrackingEvent
+
+    enum CodingKeys: String, CodingKey {
+        case status, summary, location
+        case occurredAt = "occurred_at"
+    }
+
+    init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        let occurredAt = try WireDate.decode(container.decode(String.self, forKey: .occurredAt), at: container.codingPath)
+        let summary = try container.decode(String.self, forKey: .summary)
+        let name = try container.decode(String.self, forKey: .status)
+        guard let status = Self.status(name, at: occurredAt, summary: summary) else {
+            throw DecodingError.dataCorruptedError(forKey: .status, in: container, debugDescription: "Unknown status \(name)")
+        }
+        event = TrackingEvent(occurredAt: occurredAt, status: status, summary: summary, location: try container.decodeIfPresent(String.self, forKey: .location))
+    }
+
+    static func status(_ name: String, at date: Date, summary: String) -> DeliveryStatus? {
+        switch name {
+        case "PreTransit": .preTransit
+        case "InTransit": .inTransit
+        case "OutForDelivery": .outForDelivery
+        case "Delivered": .delivered(at: date)
+        case "AttemptFailed": .attemptFailed(reason: summary)
+        case "Exception": .exception(reason: summary)
+        case "ReturnedToSender": .returnedToSender
+        default: nil
+        }
+    }
+}
+
+enum WireDate {
+    static func decode(_ text: String, at path: [any CodingKey]) throws -> Date {
+        if let date = try? Date(text, strategy: .iso8601) { return date }
+        if let date = try? Date(text, strategy: Date.ISO8601FormatStyle(includingFractionalSeconds: true)) { return date }
+        throw DecodingError.dataCorrupted(.init(codingPath: path, debugDescription: "Not an ISO 8601 date: \(text)"))
+    }
+}
