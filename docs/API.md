@@ -9,6 +9,10 @@ project `shipline`, `prod`). `/health` is public.
 | `GET /v1/shipments` | | `{"shipments":[…]}`, newest first, each with `events` newest first |
 | `GET /v1/relay/requests?wait=20` | | `{"requests":[{"id","carrier","tracking_number"}]}`. Waits up to `wait` seconds (max 20) for work and claims it for 10 minutes. |
 | `POST /v1/relay/results` | `{"results":[{"id","body"} or {"id","error"}]}` | `{"recorded":n}` |
+| `POST /v1/captures?kind=…&url=…` | The scrubbed page HTML, at most 1,900,000 bytes | `201` with `{"id"}`. `413` when too large. |
+| `GET /v1/captures` | | `{"captures":[{"id","kind","url","bytes","created_at"}]}`, newest first |
+| `GET /v1/captures/{id}` | | The HTML as `text/plain`, with `x-capture-kind` and `x-capture-url` headers |
+| `DELETE /v1/captures/{id}` | | `204`, or `404` when there is no such capture |
 
 A shipment's `status` is `unknown` until its first readable page, then the
 status of its newest event: `PreTransit`, `InTransit`, `OutForDelivery`,
@@ -40,3 +44,21 @@ It long-polls for requests and loads each page with `stealthfox` through
 `scripts/record_tracking.py`, one page at a time. Install or update it with
 `relay/install`, which also writes `~/.config/shipline/relay.env` from
 Infisical. Logs: `journalctl --user -u shipline-relay`.
+
+## Amazon captures
+
+Captures are sample Amazon pages for building the Amazon parser. In the app,
+the gear button opens an Amazon sign-in in a `WKWebView` that keeps its
+cookies on the phone. **More → Capture pages** loads the order history and up
+to three track-package and three order-details pages linked from it, scrubs
+each page on the phone with `AmazonScrubber`, then uploads it here.
+
+The scrubber drops scripts, styles, SVG, comments and form fields, and removes
+the ship-to, recipient and nav location elements. It then redacts email
+addresses, phone numbers, and every name, street, apartment and ZIP it read
+from those elements on any captured page.
+
+```sh
+curl -H "Authorization: Bearer $SHIPLINE_API_TOKEN" https://shipline.scowalt.com/v1/captures
+curl -H "Authorization: Bearer $SHIPLINE_API_TOKEN" https://shipline.scowalt.com/v1/captures/<id> > page.html
+```

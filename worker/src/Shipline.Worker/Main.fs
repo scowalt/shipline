@@ -169,6 +169,67 @@ let private addShipment (db: Database) (body: string) =
             return Reply.json 201 (stored |> List.head |> shipmentJson |> Json.serialize)
     }
 
+[<Emit("new TextEncoder().encode($0).length")>]
+let private utf8Length (text: string) : int = jsNative
+
+let private addCapture (db: Database) (url: string) (body: string) =
+    async {
+        match Captures.parseNewCapture (queryParam url "kind") (queryParam url "url") body (utf8Length body) with
+        | Error Captures.TooLarge -> return Reply.error 413 "TOO_LARGE" (sprintf "captures are limited to %d bytes" Captures.maxBytes)
+        | Error(Captures.Invalid message) -> return Routing.badRequest message
+        | Ok capture ->
+            let id = newId ()
+            let! _ =
+                db.prepare("INSERT INTO amazon_captures (id, kind, url, html) VALUES (?1, ?2, ?3, ?4)")
+                    .bind(box id, box capture.Kind, box capture.Url, box capture.Html)
+                    .run ()
+                |> await
+            return Reply.json 201 (Json.JObject [ "id", Json.JString id ] |> Json.serialize)
+    }
+
+let private captureSummary (row: objnull) : Captures.CaptureSummary =
+    { Id = required row "id"
+      Kind = required row "kind"
+      Url = required row "url"
+      Bytes = int (required row "bytes")
+      CreatedAt = required row "created_at" }
+
+let private listCaptures (db: Database) =
+    async {
+        let! rows =
+            db.prepare("SELECT id, kind, url, length(CAST(html AS BLOB)) AS bytes, created_at FROM amazon_captures ORDER BY created_at DESC, id")
+                .all ()
+            |> await
+        let captures =
+            rows.results
+            |> List.ofArray
+            |> List.map captureSummary
+        return Reply.json 200 (Captures.listJson captures)
+    }
+
+let private notFound = Reply.error 404 "NOT_FOUND" "Not Found"
+
+let private getCapture (db: Database) (id: string) =
+    async {
+        let! row = db.prepare("SELECT kind, url, html FROM amazon_captures WHERE id = ?1").bind(box id).first () |> await
+        match text row "html" with
+        | None -> return notFound
+        | Some html ->
+            return
+                { Reply.Status = 200
+                  Reply.Headers =
+                    [ "content-type", "text/plain; charset=utf-8"
+                      "x-capture-kind", required row "kind"
+                      "x-capture-url", required row "url" ]
+                  Reply.Body = Some html }
+    }
+
+let private deleteCapture (db: Database) (id: string) =
+    async {
+        let! row = db.prepare("DELETE FROM amazon_captures WHERE id = ?1 RETURNING id").bind(box id).first () |> await
+        return if isNull row then notFound else { Reply.Status = 204; Reply.Headers = []; Reply.Body = None }
+    }
+
 let private claimTimeout = 600
 let private longPollCap = 20
 let private longPollStep = 2000
@@ -280,6 +341,12 @@ let private handle (request: Request) (env: Env) (route: Routing.Route) =
         | Routing.RelayResults ->
             let! body = request.text () |> await
             return! relayResults env.db body
+        | Routing.ListCaptures -> return! listCaptures env.db
+        | Routing.AddCapture ->
+            let! body = request.text () |> await
+            return! addCapture env.db request.url body
+        | Routing.GetCapture id -> return! getCapture env.db id
+        | Routing.DeleteCapture id -> return! deleteCapture env.db id
         | other ->
             let version = env.versionMetadata |> Option.map (fun metadata -> metadata.id)
             return Routing.reply version other

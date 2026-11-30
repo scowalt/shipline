@@ -11,6 +11,9 @@ struct DeliveryListView: View {
                 .navigationTitle("Deliveries")
                 .navigationDestination(for: TrackedShipment.self) { ShipmentDetailView(shipment: $0) }
                 .toolbar {
+                    ToolbarItem(placement: .topBarLeading) {
+                        NavigationLink { AmazonView() } label: { Label("Amazon", systemImage: "gearshape") }
+                    }
                     ToolbarItem(placement: .primaryAction) {
                         Button("Add", systemImage: "plus") { adding = true }
                     }

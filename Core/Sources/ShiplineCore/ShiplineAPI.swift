@@ -88,6 +88,17 @@ public struct ShiplineAPI: Sendable {
         return built
     }
 
+    public func uploadCapture(_ page: AmazonPage, html: String) -> HTTPRequest {
+        var built = request(.post, "v1/captures")
+        var components = URLComponents(url: built.url, resolvingAgainstBaseURL: false)!
+        components.queryItems = [URLQueryItem(name: "kind", value: page.kind.rawValue), URLQueryItem(name: "url", value: page.url.absoluteString)]
+        components.percentEncodedQuery = components.percentEncodedQuery?.replacingOccurrences(of: "+", with: "%2B")
+        built.url = components.url!
+        built.headers["Content-Type"] = "text/html; charset=utf-8"
+        built.body = Data(html.utf8)
+        return built
+    }
+
     private func request(_ method: HTTPMethod, _ path: String) -> HTTPRequest {
         HTTPRequest(method: method, url: baseURL.appending(path: path), headers: ["Authorization": "Bearer \(token)", "Accept": "application/json"])
     }

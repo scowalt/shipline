@@ -7,6 +7,7 @@
     <Compile Include="Tracking.fs" />
     <Compile Include="Display.fs" />
     <Compile Include="Shipments.fs" />
+    <Compile Include="Captures.fs" />
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="FSharp.Core" />
