@@ -1,19 +1,37 @@
 module Shipline.Worker.Main
 
+open System
 open Fable.Core
 open Fable.Core.JsInterop
 open Shipline.Worker.Core
+open Shipline.Worker.Core.Shipments
 
 type Headers =
     abstract set: name: string * value: string -> unit
+    abstract get: name: string -> string option
 
 type Request =
     abstract url: string
     abstract method: string
+    abstract headers: Headers
+    abstract text: unit -> JS.Promise<string>
 
 type Response =
     interface
     end
+
+type Rows =
+    abstract results: objnull array
+
+type Statement =
+    abstract bind: [<ParamArray>] values: objnull array -> Statement
+    abstract all: unit -> JS.Promise<Rows>
+    abstract first: unit -> JS.Promise<objnull>
+    abstract run: unit -> JS.Promise<obj>
+
+type Database =
+    abstract prepare: sql: string -> Statement
+    abstract batch: statements: Statement array -> JS.Promise<obj>
 
 type VersionMetadata =
     abstract id: string
@@ -22,11 +40,26 @@ type Env =
     [<Emit("$0.CF_VERSION_METADATA")>]
     abstract versionMetadata: VersionMetadata option
 
+    [<Emit("$0.DB")>]
+    abstract db: Database
+
+    [<Emit("$0.SHIPLINE_API_TOKEN")>]
+    abstract apiToken: string option
+
+type Context =
+    abstract waitUntil: JS.Promise<unit> -> unit
+
 [<Emit("new URL($0).pathname")>]
 let private pathname (url: string) : string = jsNative
 
-[<Emit("Promise.resolve($0)")>]
-let private resolved (response: Response) : JS.Promise<Response> = jsNative
+[<Emit("new URL($0).searchParams.get($1)")>]
+let private queryParam (url: string) (name: string) : string option = jsNative
+
+[<Emit("Math.floor(Date.now() / 1000)")>]
+let private nowSeconds () : int = jsNative
+
+[<Emit("crypto.randomUUID()")>]
+let private newId () : string = jsNative
 
 [<Emit("new Headers()")>]
 let private createHeaders () : Headers = jsNative
@@ -45,12 +78,251 @@ let private toResponse (withBody: bool) (reply: Reply.Reply) : Response =
 
     createResponse body (createObj [ "status" ==> reply.Status; "headers" ==> headers ])
 
+let private nullable (value: 'a option) : objnull =
+    match value with
+    | Some v -> box v
+    | None -> null
+
+let private text (row: objnull) (name: string) : string option =
+    let value: objnull =
+        match row with
+        | null -> null
+        | present -> present?(name)
+    if isNull value then None else Some(string value)
+
+let private required (row: objnull) (name: string) : string =
+    text row name |> Option.defaultValue ""
+
+let private await (promise: JS.Promise<'a>) = Async.AwaitPromise promise
+
+let private shipmentsSql =
+    """SELECT id, carrier, tracking_number, label, status, updated_at, archived_at, last_error,
+       strftime('%Y-%m-%dT%H:%M:%SZ', next_poll_at, 'unixepoch') AS next_poll_at,
+       strftime('%Y-%m-%dT%H:%M:%SZ', last_polled_at, 'unixepoch') AS last_polled_at
+       FROM shipments WHERE (?1 IS NULL OR id = ?1) ORDER BY created_at DESC, id"""
+
+let private eventsSql =
+    """SELECT shipment_id, occurred_at, status, description, location FROM tracking_events
+       WHERE (?1 IS NULL OR shipment_id = ?1) ORDER BY occurred_at DESC"""
+
+let private loadShipments (db: Database) (onlyId: string option) : Async<StoredShipment list> =
+    async {
+        let! shipments = db.prepare(shipmentsSql).bind([| nullable onlyId |]).all () |> await
+        let! events = db.prepare(eventsSql).bind([| nullable onlyId |]).all () |> await
+        let byShipment =
+            events.results
+            |> List.ofArray
+            |> List.groupBy (fun row -> required row "shipment_id")
+            |> Map.ofList
+        return
+            shipments.results
+            |> List.ofArray
+            |> List.map (fun row ->
+                let id = required row "id"
+                { Id = id
+                  Carrier = required row "carrier"
+                  TrackingNumber = required row "tracking_number"
+                  Label = text row "label"
+                  Status = required row "status"
+                  UpdatedAt = required row "updated_at"
+                  NextPollAt = text row "next_poll_at"
+                  LastPolledAt = text row "last_polled_at"
+                  LastError = text row "last_error"
+                  ArchivedAt = text row "archived_at"
+                  Events =
+                    byShipment.TryFind id
+                    |> Option.defaultValue []
+                    |> List.map (fun e ->
+                        { OccurredAt = required e "occurred_at"
+                          Status = required e "status"
+                          Summary = required e "description"
+                          Location = text e "location" }) })
+    }
+
+let private listShipments (db: Database) =
+    async {
+        let! shipments = loadShipments db None
+        return Reply.json 200 (Json.JObject [ "shipments", Json.JArray(List.map shipmentJson shipments) ] |> Json.serialize)
+    }
+
+let private addShipment (db: Database) (body: string) =
+    async {
+        match parseNewShipment body with
+        | Error message -> return Routing.badRequest message
+        | Ok shipment ->
+            let now = nowSeconds ()
+            let! row =
+                db
+                    .prepare(
+                        """INSERT INTO shipments (id, carrier, tracking_number, label, next_poll_at, poll_requested_at)
+                           VALUES (?1, ?2, ?3, ?4, ?5, ?5)
+                           ON CONFLICT (carrier, tracking_number) DO UPDATE SET
+                             label = COALESCE(excluded.label, shipments.label),
+                             archived_at = NULL,
+                             poll_requested_at = COALESCE(shipments.poll_requested_at, excluded.poll_requested_at)
+                           RETURNING id"""
+                    )
+                    .bind(box (newId ()), box (carrierName shipment.Carrier), box shipment.TrackingNumber, nullable shipment.Label, box now)
+                    .first ()
+                |> await
+            let! stored = loadShipments db (Some(required row "id"))
+            return Reply.json 201 (stored |> List.head |> shipmentJson |> Json.serialize)
+    }
+
+let private claimTimeout = 600
+let private longPollCap = 20
+let private longPollStep = 2000
+
+let private claim (db: Database) =
+    async {
+        let! rows =
+            db
+                .prepare(
+                    """UPDATE shipments SET poll_claimed_at = ?1
+                       WHERE archived_at IS NULL AND poll_requested_at IS NOT NULL
+                         AND (poll_claimed_at IS NULL OR poll_claimed_at <= ?1 - ?2)
+                       RETURNING id, carrier, tracking_number"""
+                )
+                .bind(box (nowSeconds ()), box claimTimeout)
+                .all ()
+            |> await
+        return
+            rows.results
+            |> List.ofArray
+            |> List.map (fun row ->
+                { RelayRequest.Id = required row "id"
+                  Carrier = required row "carrier"
+                  TrackingNumber = required row "tracking_number" })
+    }
+
+let private relayRequests (db: Database) (url: string) =
+    async {
+        let wait =
+            queryParam url "wait"
+            |> Option.bind (fun w ->
+                match Int32.TryParse w with
+                | true, n -> Some(max 0 (min longPollCap n))
+                | _ -> None)
+            |> Option.defaultValue 0
+        let deadline = nowSeconds () + wait
+        let mutable requests = []
+        let! first = claim db
+        requests <- first
+        while List.isEmpty requests && nowSeconds () < deadline do
+            do! Async.Sleep longPollStep
+            let! next = claim db
+            requests <- next
+        return Reply.json 200 (relayRequestsJson requests)
+    }
+
+let private record (db: Database) (result: RelayResult) =
+    async {
+        let! row = db.prepare("SELECT carrier, status FROM shipments WHERE id = ?1").bind(box result.Id).first () |> await
+        match (if isNull row then None else text row "carrier" |> Option.bind parseCarrier) with
+        | None -> return false
+        | Some carrier ->
+            let now = nowSeconds ()
+            let poll = ingest carrier result.Outcome
+            let status = latestStatus poll |> Option.orElse (text row "status" |> Option.bind parseStatus)
+            let nextPoll = pollInterval carrier status |> Option.map ((+) now)
+            let error =
+                match poll with
+                | Unreadable reason -> Some reason
+                | Tracked _ -> None
+            let events =
+                match poll with
+                | Tracked events -> events
+                | Unreadable _ -> []
+            let inserts =
+                events
+                |> List.map (fun e ->
+                    db
+                        .prepare(
+                            """INSERT INTO tracking_events (shipment_id, occurred_at, status, description, location)
+                               VALUES (?1, ?2, ?3, ?4, ?5)
+                               ON CONFLICT (shipment_id, occurred_at, description) DO UPDATE SET
+                                 status = excluded.status, location = excluded.location"""
+                        )
+                        .bind(box result.Id, box e.OccurredAt, box (statusName e.Status), box e.Summary, nullable e.Location))
+            let update =
+                db
+                    .prepare(
+                        """UPDATE shipments SET status = COALESCE(?2, status), last_error = ?3, next_poll_at = ?4,
+                             last_polled_at = ?5, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now'),
+                             poll_requested_at = NULL, poll_claimed_at = NULL
+                           WHERE id = ?1"""
+                    )
+                    .bind(box result.Id, nullable (status |> Option.map statusName), nullable error, nullable nextPoll, box now)
+            let! _ = db.batch (List.toArray (inserts @ [ update ])) |> await
+            return true
+    }
+
+let private relayResults (db: Database) (body: string) =
+    async {
+        match parseRelayResults body with
+        | Error message -> return Routing.badRequest message
+        | Ok results ->
+            let mutable recorded = 0
+            for result in results do
+                let! known = record db result
+                if known then recorded <- recorded + 1
+            return Reply.json 200 (Json.JObject [ "recorded", Json.JNumber(float recorded) ] |> Json.serialize)
+    }
+
+let private handle (request: Request) (env: Env) (route: Routing.Route) =
+    async {
+        match route with
+        | Routing.ListShipments -> return! listShipments env.db
+        | Routing.AddShipment ->
+            let! body = request.text () |> await
+            return! addShipment env.db body
+        | Routing.RelayRequests -> return! relayRequests env.db request.url
+        | Routing.RelayResults ->
+            let! body = request.text () |> await
+            return! relayResults env.db body
+        | other ->
+            let version = env.versionMetadata |> Option.map (fun metadata -> metadata.id)
+            return Routing.reply version other
+    }
+
 let fetch (request: Request) (env: Env) : JS.Promise<Response> =
-    let version = env.versionMetadata |> Option.map (fun metadata -> metadata.id)
+    let route = Routing.route request.method (pathname request.url)
+    async {
+        let token = env.apiToken |> Option.defaultValue ""
+        let! reply =
+            if Routing.needsToken route && not (authorized token (request.headers.get "authorization")) then
+                async { return Routing.unauthorized }
+            else
+                async {
+                    try
+                        return! handle request env route
+                    with ex ->
+                        JS.console.error ("request failed", ex)
+                        return Reply.error 500 "INTERNAL" "Internal Server Error"
+                }
+        return toResponse (request.method <> "HEAD") reply
+    }
+    |> Async.StartAsPromise
 
-    Routing.route request.method (pathname request.url)
-    |> Routing.reply version
-    |> toResponse (request.method <> "HEAD")
-    |> resolved
+let scheduled (_controller: obj) (env: Env) (context: Context) : unit =
+    let now = nowSeconds ()
+    let work =
+        env.db.batch
+            [| env.db
+                   .prepare(
+                       """UPDATE shipments SET poll_requested_at = ?1
+                          WHERE archived_at IS NULL AND poll_requested_at IS NULL
+                            AND next_poll_at IS NOT NULL AND next_poll_at <= ?1"""
+                   )
+                   .bind(box now)
+               env.db.prepare(
+                   """UPDATE shipments SET archived_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
+                      WHERE archived_at IS NULL AND status = 'Delivered'
+                        AND updated_at <= strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '-3 days')"""
+               ) |]
+        |> Async.AwaitPromise
+        |> Async.Ignore
+        |> Async.StartAsPromise
+    context.waitUntil work
 
-exportDefault (createObj [ "fetch" ==> fetch ])
+exportDefault (createObj [ "fetch" ==> fetch; "scheduled" ==> scheduled ])

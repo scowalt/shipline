@@ -28,3 +28,13 @@ describe("compiled tracking parsers", () => {
     expect(events[0].Summary).toBe("Delivered, Front Desk/Reception/Mail Room");
   });
 });
+
+describe("compiled display cleanup", () => {
+  test("matches the .NET output", async () => {
+    const { summary, location } = await import("../../dist/Shipline.Worker.Core/Display.js");
+    expect(summary("DELIVERED ")).toBe("Delivered");
+    expect(location("NEW YORK, NY, US")).toBe("New York, NY");
+    expect(location("New York, NY, United States")).toBe("New York, NY");
+    expect(location("United States")).toBeUndefined();
+  });
+});

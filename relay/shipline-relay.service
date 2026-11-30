@@ -1,0 +1,13 @@
+[Unit]
+Description=Shipline relay (reads public carrier tracking pages for the Shipline Worker)
+After=network-online.target
+
+[Service]
+EnvironmentFile=%h/.config/shipline/relay.env
+Environment=PATH=%h/.local/bin:%h/.local/share/mise/shims:%h/.bun/bin:/usr/local/bin:/usr/bin:/bin
+ExecStart=%h/.bun/bin/bun %h/.local/share/shipline-relay/relay/relay.ts
+Restart=always
+RestartSec=10
+
+[Install]
+WantedBy=default.target

@@ -1,0 +1,103 @@
+import { afterAll, beforeAll, expect, test } from "bun:test";
+import { readFileSync } from "node:fs";
+import { apiToken, startWorker, type RunningWorker } from "./support/worker";
+
+let worker: RunningWorker;
+
+beforeAll(async () => {
+  worker = await startWorker();
+}, 90_000);
+
+afterAll(async () => {
+  await worker.stop();
+});
+
+const fixture = (path: string) => readFileSync(new URL(`../../../fixtures/tracking/${path}`, import.meta.url), "utf8");
+
+const api = (path: string, init: RequestInit = {}) =>
+  fetch(`${worker.url}${path}`, { ...init, headers: { authorization: `Bearer ${apiToken}`, ...init.headers } });
+
+const add = async (carrier: string, tracking_number: string, label?: string) => {
+  const response = await api("/v1/shipments", { method: "POST", body: JSON.stringify({ carrier, tracking_number, label }) });
+  expect(response.status).toBe(201);
+  return (await response.json()) as { id: string; status: string };
+};
+
+const claimed = async () => {
+  const response = await api("/v1/relay/requests");
+  expect(response.status).toBe(200);
+  return ((await response.json()) as { requests: { id: string; carrier: string; tracking_number: string }[] }).requests;
+};
+
+const report = async (results: unknown[]) => {
+  const response = await api("/v1/relay/results", { method: "POST", body: JSON.stringify({ results }) });
+  expect(response.status).toBe(200);
+  return response.json();
+};
+
+type Shipment = {
+  id: string;
+  status: string;
+  next_poll_at: string | null;
+  last_error: string | null;
+  events: { occurred_at: string; status: string; summary: string; location: string | null }[];
+};
+
+const shipment = async (id: string) => {
+  const { shipments } = (await (await api("/v1/shipments")).json()) as { shipments: Shipment[] };
+  return shipments.find((s) => s.id === id)!;
+};
+
+test("the API refuses requests without the token", async () => {
+  expect((await fetch(`${worker.url}/v1/shipments`)).status).toBe(401);
+  expect((await fetch(`${worker.url}/v1/relay/requests`, { headers: { authorization: "Bearer wrong" } })).status).toBe(401);
+});
+
+test("a bad shipment is a 400", async () => {
+  const response = await api("/v1/shipments", { method: "POST", body: JSON.stringify({ carrier: "pigeon", tracking_number: "1" }) });
+  expect(response.status).toBe(400);
+});
+
+test("a new UPS shipment goes to the relay and comes back as a clean timeline", async () => {
+  const { id, status } = await add("ups", "1Z2EE9400306563242", "Test parcel");
+  expect(status).toBe("unknown");
+
+  const requests = await claimed();
+  expect(requests).toContainEqual({ id, carrier: "ups", tracking_number: "1Z2EE9400306563242" });
+  expect(await claimed()).toEqual([]);
+
+  expect(await report([{ id, body: fixture("ups/delivered.json") }])).toEqual({ recorded: 1 });
+  const stored = await shipment(id);
+  expect(stored.status).toBe("Delivered");
+  expect(stored.next_poll_at).toBeNull();
+  expect(stored.last_error).toBeNull();
+  expect(stored.events.length).toBe(7);
+  expect(stored.events[0]).toEqual({ occurred_at: "2026-11-14T15:10:00-05:00", status: "Delivered", summary: "Delivered", location: "New York, NY" });
+  expect(stored.events.at(-1)!.location).toBeNull();
+
+  await report([{ id, body: fixture("ups/delivered.json") }]);
+  expect((await shipment(id)).events.length).toBe(7);
+});
+
+test("an unreadable FedEx page is recorded and retried no sooner than 30 minutes", async () => {
+  const { id } = await add("fedex", "123456789012");
+  await claimed();
+  const before = Date.now();
+  expect(await report([{ id, body: "<html>blocked</html>" }])).toEqual({ recorded: 1 });
+
+  const stored = await shipment(id);
+  expect(stored.status).toBe("unknown");
+  expect(stored.last_error).not.toBeNull();
+  expect(Date.parse(stored.next_poll_at!) - before).toBeGreaterThanOrEqual(30 * 60 * 1000 - 2000);
+});
+
+test("the cron sends due shipments back to the relay", async () => {
+  const { id } = await add("usps", "9400100000000000000000");
+  await claimed();
+  await report([{ id, error: "timeout" }]);
+  expect(await claimed()).toEqual([]);
+
+  await worker.sql("UPDATE shipments SET next_poll_at = 0 WHERE tracking_number = '9400100000000000000000'");
+  expect((await fetch(`${worker.url}/__scheduled?cron=*/5+*+*+*+*`)).status).toBe(200);
+  expect((await claimed()).map((r) => r.id)).toEqual([id]);
+});

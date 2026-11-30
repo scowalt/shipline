@@ -10,7 +10,7 @@ let json (status: int) (body: string) : Reply =
       Headers = [ "content-type", "application/json; charset=utf-8" ]
       Body = Some body }
 
-let private quoted (text: string) : string =
+let quoted (text: string) : string =
     let escaped =
         text
         |> Seq.map (fun c ->

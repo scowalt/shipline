@@ -19,3 +19,14 @@ let ``other methods on the health path are not allowed`` () =
 let ``unknown paths are not found`` () =
     Assert.Equal(NotFound, route "GET" "/nope")
     Assert.Equal(404, (reply None NotFound).Status)
+
+[<Fact>]
+let ``API routes need the token and health does not`` () =
+    Assert.Equal(ListShipments, route "GET" "/v1/shipments")
+    Assert.Equal(AddShipment, route "POST" "/v1/shipments")
+    Assert.Equal(RelayRequests, route "GET" "/v1/relay/requests")
+    Assert.Equal(RelayResults, route "POST" "/v1/relay/results")
+    Assert.Equal(MethodNotAllowed "GET, POST", route "DELETE" "/v1/shipments")
+    Assert.True(needsToken ListShipments)
+    Assert.False(needsToken Health)
+    Assert.False(needsToken NotFound)
