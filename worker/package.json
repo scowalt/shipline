@@ -1,0 +1,13 @@
+{
+  "name": "shipline-worker",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "dotnet fable src/Shipline.Worker -o dist --silent",
+    "test": "bun test tests/worker"
+  },
+  "devDependencies": {
+    "wrangler": "4.162.0"
+  },
+  "trustedDependencies": []
+}
