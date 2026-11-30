@@ -29,7 +29,7 @@ struct ShipmentDetailView: View {
                 try await store.setDestination(destination, for: shipmentID)
                 failure = nil
             } catch {
-                failure = error.message
+                failure = (error as? ShiplineAPIError)?.message ?? error.localizedDescription
             }
             saving = false
         }
