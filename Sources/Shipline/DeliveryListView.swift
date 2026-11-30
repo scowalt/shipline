@@ -4,15 +4,16 @@ import SwiftUI
 struct DeliveryListView: View {
     @State private var store = ShipmentStore()
     @State private var adding = false
+    @State private var places = PlacesModel.shared
 
     var body: some View {
         NavigationStack {
             content
                 .navigationTitle("Deliveries")
-                .navigationDestination(for: TrackedShipment.self) { ShipmentDetailView(shipment: $0) }
+                .navigationDestination(for: TrackedShipment.self) { ShipmentDetailView(store: store, shipmentID: $0.id) }
                 .toolbar {
                     ToolbarItem(placement: .topBarLeading) {
-                        NavigationLink { AmazonView() } label: { Label("Amazon", systemImage: "gearshape") }
+                        NavigationLink { SettingsView() } label: { Label("Settings", systemImage: "gearshape") }
                     }
                     ToolbarItem(placement: .primaryAction) {
                         Button("Add", systemImage: "plus") { adding = true }
@@ -58,14 +59,19 @@ struct DeliveryListView: View {
                     Button("Add Delivery") { adding = true }
                 }
             } else {
+                let sections = DeliveryGroups.sections(store.shipments, places: places.places)
                 List {
-                    Section {
-                        ForEach(store.shipments) { shipment in
-                            NavigationLink(value: shipment) { ShipmentRow(shipment: shipment) }
-                        }
-                    } footer: {
-                        if store.unreadable > 0 {
-                            Text(ShipmentsResponse.unreadableNotice(store.unreadable))
+                    ForEach(sections) { section in
+                        Section {
+                            ForEach(section.shipments) { shipment in
+                                NavigationLink(value: shipment) { ShipmentRow(shipment: shipment) }
+                            }
+                        } header: {
+                            Label(section.title, systemImage: section.kind.symbol)
+                        } footer: {
+                            if section.id == sections.last?.id, store.unreadable > 0 {
+                                Text(ShipmentsResponse.unreadableNotice(store.unreadable))
+                            }
                         }
                     }
                 }
@@ -96,5 +102,15 @@ struct ShipmentRow: View {
             }
         }
         .padding(.vertical, 2)
+    }
+}
+
+extension DeliverySection.Kind {
+    var symbol: String {
+        switch self {
+        case .place: "house"
+        case .city: "building.2"
+        case .unknown: "questionmark.circle"
+        }
     }
 }

@@ -6,6 +6,7 @@ struct AmazonView: View {
     @State private var capturer = AmazonCapturer()
     @State private var syncer = AmazonSyncer.shared
     @State private var confirmingSignOut = false
+    @State private var newPlace: Place?
 
     var body: some View {
         AmazonWebView(webView: capturer.webView)
@@ -41,6 +42,9 @@ struct AmazonView: View {
             } message: {
                 Text("Shipline stops syncing Amazon orders until you sign in again.")
             }
+            .sheet(item: $newPlace) { place in
+                PlaceEditor(place: place) { PlacesModel.shared.upsert($0) }
+            }
     }
 
     @ViewBuilder private var sync: some View {
@@ -55,6 +59,18 @@ struct AmazonView: View {
                         Label("Synced \(outcome.at.formatted(.relative(presentation: .named)))", systemImage: "checkmark.circle").font(.headline)
                     }
                     ForEach(outcome.lines, id: \.self) { Text($0).font(.caption).foregroundStyle(.secondary).lineLimit(1) }
+                    ForEach(outcome.unmatched, id: \.self) { shipTo in
+                        HStack {
+                            Label("Unmatched ship-to: \(shipTo.cityState ?? "unknown city")", systemImage: "mappin.slash")
+                                .font(.caption)
+                                .foregroundStyle(.orange)
+                                .lineLimit(1)
+                            Spacer()
+                            Button("Add as place") { newPlace = Place(name: "", address: PostalAddress(lines: Self.withoutRecipient(shipTo.lines))) }
+                                .font(.caption)
+                                .buttonStyle(.bordered)
+                        }
+                    }
                 }
             }
         } else if let lastSynced = syncer.lastSynced {
@@ -81,6 +97,11 @@ struct AmazonView: View {
         case .failed(let message):
             banner { Label(message, systemImage: "xmark.octagon").foregroundStyle(.red) }
         }
+    }
+
+    private static func withoutRecipient(_ lines: [String]) -> [String] {
+        guard let street = lines.firstIndex(where: { $0.first?.isNumber == true }) else { return lines }
+        return Array(lines[street...]).filter { !["united states", "usa", "us"].contains($0.lowercased()) }
     }
 
     private func banner(@ViewBuilder _ content: () -> some View) -> some View {

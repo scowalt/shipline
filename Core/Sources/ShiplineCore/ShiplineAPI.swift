@@ -26,6 +26,7 @@ public enum HTTPMethod: String, Sendable {
     case get = "GET"
     case post = "POST"
     case put = "PUT"
+    case patch = "PATCH"
 }
 
 public struct HTTPRequest: Hashable, Sendable {
@@ -49,16 +50,18 @@ public struct AddShipmentRequest: Encodable, Hashable, Sendable {
     public var carrier: Carrier
     public var trackingNumber: TrackingNumber
     public var label: String?
+    public var destination: String?
 
-    public init(carrier: Carrier, trackingNumber: TrackingNumber, label: String? = nil) {
+    public init(carrier: Carrier, trackingNumber: TrackingNumber, label: String? = nil, destination: String? = nil) {
         self.carrier = carrier
         self.trackingNumber = trackingNumber
         let trimmed = label?.trimmingCharacters(in: .whitespacesAndNewlines)
         self.label = trimmed?.isEmpty == false ? trimmed : nil
+        self.destination = destination
     }
 
     enum CodingKeys: String, CodingKey {
-        case carrier, label
+        case carrier, label, destination
         case trackingNumber = "tracking_number"
     }
 }
@@ -67,12 +70,14 @@ public struct DeviceUpdate: Encodable, Hashable, Sendable {
     public var status: DeliveryStatus
     public var estimatedDelivery: Date?
     public var events: [TrackingEvent]
+    public var destination: String?
     public var timeZone: TimeZone
 
-    public init(status: DeliveryStatus, estimatedDelivery: Date?, events: [TrackingEvent], timeZone: TimeZone = .current) {
+    public init(status: DeliveryStatus, estimatedDelivery: Date?, events: [TrackingEvent], destination: String? = nil, timeZone: TimeZone = .current) {
         self.status = status
         self.estimatedDelivery = estimatedDelivery
         self.events = events
+        self.destination = destination
         self.timeZone = timeZone
     }
 
@@ -100,6 +105,7 @@ public struct DeviceUpdate: Encodable, Hashable, Sendable {
         var source = "device"
         var status: String?
         var estimated_delivery: String?
+        var destination: String?
         var events: [WireEvent]
     }
 
@@ -109,6 +115,7 @@ public struct DeviceUpdate: Encodable, Hashable, Sendable {
         let wire = Wire(
             status: Self.statusName(status),
             estimated_delivery: estimatedDelivery.map { $0.formatted(day) },
+            destination: destination,
             events: events.compactMap { event in
                 Self.statusName(event.status).map { WireEvent(occurred_at: event.occurredAt.formatted(stamp), status: $0, summary: event.summary, location: event.location) }
             }
@@ -147,6 +154,13 @@ public struct ShiplineAPI: Sendable {
         var built = request(.put, "v1/shipments/\(shipmentID)/events")
         built.headers["Content-Type"] = "application/json"
         built.body = try? JSONEncoder().encode(update)
+        return built
+    }
+
+    public func setDestination(shipmentID: String, _ destination: String?) -> HTTPRequest {
+        var built = request(.patch, "v1/shipments/\(shipmentID)")
+        built.headers["Content-Type"] = "application/json"
+        built.body = try? JSONSerialization.data(withJSONObject: ["destination": destination.map { $0 as Any } ?? NSNull()])
         return built
     }
 

@@ -11,6 +11,9 @@
       "last_polled_at": "2026-11-30T15:04:00Z",
       "last_error": null,
       "archived_at": null,
+      "destination": "Office",
+      "destination_city": "Springfield, IL",
+      "destination_manual": true,
       "events": [
         { "occurred_at": "2026-11-14T15:10:00-05:00", "status": "Delivered", "summary": "Delivered", "location": "Springfield, IL" },
         { "occurred_at": "2026-11-14T09:45:00-05:00", "status": "OutForDelivery", "summary": "Out For Delivery Today", "location": "Springfield, IL" },

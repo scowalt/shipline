@@ -74,6 +74,29 @@ public enum AmazonOrders {
         }
     }
 
+    public static func shipTo(inPage html: String) -> PostalAddress? {
+        for block in AmazonScrubber.addressBlocks(in: html) {
+            for lines in [block] + joinedCityLines(block) {
+                let address = PostalAddress(lines: lines)
+                if address.zip != nil, address.street != nil { return address }
+            }
+        }
+        return nil
+    }
+
+    private static func joinedCityLines(_ block: [String]) -> [[String]] {
+        var candidates: [[String]] = []
+        for width in 2...3 where block.count >= width {
+            for start in 0...(block.count - width) {
+                let joined = block[start..<(start + width)].joined(separator: " ")
+                if PostalAddress.cityStateZip(joined) != nil {
+                    candidates.append(Array(block[..<start]) + [joined] + Array(block[(start + width)...]))
+                }
+            }
+        }
+        return candidates
+    }
+
     public static func package(inTrackPage html: String, now: Date = .now, calendar: Calendar = .current) -> AmazonPackage {
         let headline = first(#"od-status-message[^>]*>(.*?)</h3>"#, in: html, group: 1).map(clean)
         let milestone = first(#"<[^>]*data-last-reached="true"[^>]*>"#, in: html)
