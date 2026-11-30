@@ -53,13 +53,21 @@ struct DeliveryListView: View {
                 ContentUnavailableView {
                     Label("No Deliveries", systemImage: "shippingbox")
                 } description: {
-                    Text("Add a tracking number to follow a package.")
+                    Text(store.unreadable > 0 ? ShipmentsResponse.unreadableNotice(store.unreadable) : "Add a tracking number to follow a package.")
                 } actions: {
                     Button("Add Delivery") { adding = true }
                 }
             } else {
-                List(store.shipments) { shipment in
-                    NavigationLink(value: shipment) { ShipmentRow(shipment: shipment) }
+                List {
+                    Section {
+                        ForEach(store.shipments) { shipment in
+                            NavigationLink(value: shipment) { ShipmentRow(shipment: shipment) }
+                        }
+                    } footer: {
+                        if store.unreadable > 0 {
+                            Text(ShipmentsResponse.unreadableNotice(store.unreadable))
+                        }
+                    }
                 }
             }
         }

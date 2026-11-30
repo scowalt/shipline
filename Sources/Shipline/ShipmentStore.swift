@@ -11,6 +11,7 @@ final class ShipmentStore {
     }
 
     private(set) var shipments: [TrackedShipment] = []
+    private(set) var unreadable = 0
     private(set) var load: Load = .loading
     private let service: ShipmentService
 
@@ -20,7 +21,9 @@ final class ShipmentStore {
 
     func refresh() async {
         do {
-            shipments = try await service.shipments()
+            let response = try await service.shipments()
+            shipments = response.shipments
+            unreadable = response.unreadable
             load = .loaded
         } catch {
             load = .failed(error)

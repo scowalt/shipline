@@ -59,4 +59,5 @@ let location (text: string) : string option =
     if List.isEmpty cleaned then None else Some(String.Join(", ", cleaned))
 
 let event (e: Event) : Event =
-    { e with Summary = summary e.Summary; Location = e.Location |> Option.bind location }
+    let place = e.Location |> Option.bind location
+    { e with OccurredAt = Zones.anchor place e.OccurredAt; Summary = summary e.Summary; Location = place }

@@ -13,9 +13,9 @@ public struct ShipmentService: Sendable {
         self.transport = transport
     }
 
-    public func shipments() async throws(ShiplineAPIError) -> [TrackedShipment] {
+    public func shipments() async throws(ShiplineAPIError) -> ShipmentsResponse {
         guard let api else { throw .notConfigured }
-        return try ShiplineAPI.decode(ShipmentsResponse.self, from: await transport.send(api.listShipments())).shipments
+        return try ShiplineAPI.decode(ShipmentsResponse.self, from: await transport.send(api.listShipments()))
     }
 
     public func add(_ request: AddShipmentRequest) async throws(ShiplineAPIError) -> TrackedShipment {

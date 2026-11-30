@@ -5,6 +5,7 @@
     <Compile Include="Routing.fs" />
     <Compile Include="Json.fs" />
     <Compile Include="Tracking.fs" />
+    <Compile Include="Zones.fs" />
     <Compile Include="Display.fs" />
     <Compile Include="Shipments.fs" />
     <Compile Include="Captures.fs" />
