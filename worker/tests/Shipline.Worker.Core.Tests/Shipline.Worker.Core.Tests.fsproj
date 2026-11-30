@@ -7,6 +7,7 @@
     <Compile Include="HealthTests.fs" />
     <Compile Include="RoutingTests.fs" />
     <Compile Include="TrackingTests.fs" />
+    <Compile Include="ZonesTests.fs" />
     <Compile Include="DisplayTests.fs" />
     <Compile Include="ShipmentsTests.fs" />
     <Compile Include="CapturesTests.fs" />

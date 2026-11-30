@@ -109,3 +109,38 @@ private func fixtureShipments() throws -> [TrackedShipment] {
         try ShiplineAPI.decode(ShipmentsResponse.self, from: HTTPResponse(status: 200, body: Data("{}".utf8)))
     }
 }
+
+@Test func everyShipmentInAProductionShapedListDecodes() throws {
+    let response = try Fixtures.decode(ShipmentsResponse.self, "api/shipments-production-shape.json")
+    #expect(response.shipments.count == 13)
+    #expect(response.unreadable == 0)
+    #expect(Set(response.shipments.map(\.carrier)) == [.usps, .ups, .fedex, .amazon, .lasership])
+}
+
+@Test func aTimeWithoutAnOffsetIsReadAsEasternTime() throws {
+    let body = """
+    {"shipments":[{"id":"a","carrier":"usps","tracking_number":"9400100000000000000001","label":null,"updated_at":"2026-11-30T12:00:00Z",
+      "events":[{"occurred_at":"2026-11-29T20:27:00","status":"InTransit","summary":"Arrived at Facility","location":null},
+                {"occurred_at":"2026-07-04T09:00:00","status":"PreTransit","summary":"Shipping Label Created","location":null}]}]}
+    """
+    let response = try ShiplineAPI.decode(ShipmentsResponse.self, from: HTTPResponse(status: 200, body: Data(body.utf8)))
+    let events = try #require(response.shipments.first).shipment.timeline
+    #expect(events.map(\.occurredAt) == [
+        try Date("2026-11-30T01:27:00Z", strategy: .iso8601),
+        try Date("2026-07-04T13:00:00Z", strategy: .iso8601),
+    ])
+}
+
+@Test func unreadableShipmentsAreCountedNotHidden() throws {
+    let body = """
+    {"shipments":[
+      {"id":"a","carrier":"usps","tracking_number":"9400100000000000000001","label":null,"updated_at":"yesterday","events":[]},
+      {"id":"b","carrier":"ups","tracking_number":"1Z0000000000000001","label":null,"updated_at":"2026-11-30T12:00:00Z","events":[]}
+    ]}
+    """
+    let response = try ShiplineAPI.decode(ShipmentsResponse.self, from: HTTPResponse(status: 200, body: Data(body.utf8)))
+    #expect(response.shipments.map(\.id) == ["b"])
+    #expect(response.unreadable == 1)
+    #expect(ShipmentsResponse.unreadableNotice(1) == "1 shipment couldn't be read")
+    #expect(ShipmentsResponse.unreadableNotice(2) == "2 shipments couldn't be read")
+}

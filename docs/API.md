@@ -21,7 +21,10 @@ status of its newest event: `PreTransit`, `InTransit`, `OutForDelivery`,
 page sets `last_error` and keeps the old status.
 
 Event summaries and locations are cleaned when stored: `DELIVERED` reads
-`Delivered`, and `NEW YORK, NY, US` reads `New York, NY`.
+`Delivered`, and `NEW YORK, NY, US` reads `New York, NY`. Every `occurred_at`
+is ISO 8601 with a UTC offset. When the carrier shows only a local time, as
+USPS does, the offset comes from the US state at the end of the location, or
+from `America/New_York` when there is none.
 
 ## Polling
 

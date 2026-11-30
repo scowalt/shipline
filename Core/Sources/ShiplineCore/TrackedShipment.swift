@@ -44,18 +44,26 @@ public struct TrackedShipment: Decodable, Hashable, Identifiable, Sendable {
 
 public struct ShipmentsResponse: Decodable, Hashable, Sendable {
     public var shipments: [TrackedShipment]
+    public var unreadable: Int
 
     enum CodingKeys: String, CodingKey {
         case shipments
     }
 
-    public init(shipments: [TrackedShipment]) {
+    public init(shipments: [TrackedShipment], unreadable: Int = 0) {
         self.shipments = shipments
+        self.unreadable = unreadable
     }
 
     public init(from decoder: any Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
-        shipments = try container.decode([Readable].self, forKey: .shipments).compactMap(\.shipment)
+        let rows = try container.decode([Readable].self, forKey: .shipments)
+        shipments = rows.compactMap(\.shipment)
+        unreadable = rows.count - shipments.count
+    }
+
+    public static func unreadableNotice(_ count: Int) -> String {
+        count == 1 ? "1 shipment couldn't be read" : "\(count) shipments couldn't be read"
     }
 
     private struct Readable: Decodable {
@@ -101,9 +109,15 @@ private struct WireEvent: Decodable {
 }
 
 enum WireDate {
+    static let carrierTimeZone = TimeZone(identifier: "America/New_York")!
+
+    private static let easternLocalTime = Date.ISO8601FormatStyle(timeZone: carrierTimeZone)
+        .year().month().day().dateTimeSeparator(.standard).time(includingFractionalSeconds: false)
+
     static func decode(_ text: String, at path: [any CodingKey]) throws -> Date {
         if let date = try? Date(text, strategy: .iso8601) { return date }
         if let date = try? Date(text, strategy: Date.ISO8601FormatStyle(includingFractionalSeconds: true)) { return date }
+        if let date = try? Date(text, strategy: easternLocalTime) { return date }
         throw DecodingError.dataCorrupted(.init(codingPath: path, debugDescription: "Not an ISO 8601 date: \(text)"))
     }
 }

@@ -1,0 +1,423 @@
+{
+ "shipments": [
+  {
+   "id": "00000001-0000-4000-8000-000000000000",
+   "carrier": "usps",
+   "tracking_number": "0000000000000000000001",
+   "label": "Shoes",
+   "status": "unknown",
+   "source": "relay",
+   "estimated_delivery": null,
+   "updated_at": "2026-11-30T18:41:31.604Z",
+   "next_poll_at": "2026-11-30T19:41:31Z",
+   "last_polled_at": "2026-11-30T18:41:31Z",
+   "last_error": "no tracking steps",
+   "archived_at": null,
+   "events": []
+  },
+  {
+   "id": "00000002-0000-4000-8000-000000000000",
+   "carrier": "usps",
+   "tracking_number": "00000000000000000000000002",
+   "label": "Sweater",
+   "status": "unknown",
+   "source": "relay",
+   "estimated_delivery": null,
+   "updated_at": "2026-11-30T18:41:24.646Z",
+   "next_poll_at": "2026-11-30T19:41:24Z",
+   "last_polled_at": "2026-11-30T18:41:24Z",
+   "last_error": "no tracking steps",
+   "archived_at": null,
+   "events": []
+  },
+  {
+   "id": "00000003-0000-4000-8000-000000000000",
+   "carrier": "usps",
+   "tracking_number": "0000000000000000000003",
+   "label": "Thermometer",
+   "status": "InTransit",
+   "source": "device",
+   "estimated_delivery": null,
+   "updated_at": "2026-11-30T18:41:17.518Z",
+   "next_poll_at": "2026-11-30T19:41:17Z",
+   "last_polled_at": "2026-11-30T18:41:17Z",
+   "last_error": null,
+   "archived_at": null,
+   "events": [
+    {
+     "occurred_at": "2026-11-29T20:27:04-05:00",
+     "status": "InTransit",
+     "summary": "Departed Shipping Partner Facility",
+     "location": "Salt Lake City, UT"
+    },
+    {
+     "occurred_at": "2026-11-29T20:27:00",
+     "status": "InTransit",
+     "summary": "Departed Shipping Partner Facility",
+     "location": "Salt Lake City, UT"
+    },
+    {
+     "occurred_at": "2026-11-28T15:56:24-05:00",
+     "status": "InTransit",
+     "summary": "Arrived Shipping Partner Facility",
+     "location": "Salt Lake City, UT"
+    },
+    {
+     "occurred_at": "2026-11-28T15:56:00",
+     "status": "InTransit",
+     "summary": "Arrived Shipping Partner Facility",
+     "location": "Salt Lake City, UT"
+    },
+    {
+     "occurred_at": "2026-11-27T08:11:40-05:00",
+     "status": "PreTransit",
+     "summary": "Shipping Label Created",
+     "location": null
+    },
+    {
+     "occurred_at": "2026-11-27T08:11:00",
+     "status": "PreTransit",
+     "summary": "Shipping Label Created",
+     "location": "Salt Lake City, UT"
+    }
+   ]
+  },
+  {
+   "id": "00000004-0000-4000-8000-000000000000",
+   "carrier": "lasership",
+   "tracking_number": "0XXXXX0000X0004",
+   "label": "Air filters",
+   "status": "Delivered",
+   "source": "device",
+   "estimated_delivery": null,
+   "updated_at": "2026-11-30T17:35:56.857Z",
+   "next_poll_at": null,
+   "last_polled_at": null,
+   "last_error": null,
+   "archived_at": null,
+   "events": [
+    {
+     "occurred_at": "2026-11-29T21:47:00-05:00",
+     "status": "Delivered",
+     "summary": "Your package has been delivered (Left with/at Doorman)",
+     "location": "New York, NY"
+    },
+    {
+     "occurred_at": "2026-11-29T18:18:00-05:00",
+     "status": "OutForDelivery",
+     "summary": "Out for Delivery",
+     "location": "Carlstadt, NJ"
+    },
+    {
+     "occurred_at": "2026-11-29T18:01:00-05:00",
+     "status": "InTransit",
+     "summary": "Your package has been loaded onto a vehicle",
+     "location": "Carlstadt, NJ"
+    },
+    {
+     "occurred_at": "2026-11-29T13:14:00-05:00",
+     "status": "InTransit",
+     "summary": "Your package has been received and is on its way to your OnTrac Facility, see Estimated Delivery Date",
+     "location": "Maspeth, NY"
+    },
+    {
+     "occurred_at": "2026-11-28T18:28:00-05:00",
+     "status": "InTransit",
+     "summary": "Your package has been received and is on its way to your OnTrac Facility, see Estimated Delivery Date",
+     "location": "Bethel, PA"
+    },
+    {
+     "occurred_at": "2026-11-27T21:11:00-05:00",
+     "status": "InTransit",
+     "summary": "Your package has been received and is on its way to your OnTrac Facility, see Estimated Delivery Date",
+     "location": "Lockbourne, OH"
+    },
+    {
+     "occurred_at": "2026-11-27T03:17:00-05:00",
+     "status": "PreTransit",
+     "summary": "The package data was sent to OnTrac, but we have yet to receive the package from the sender. Tracking will update once it arrives. Please contact the sender for more information",
+     "location": null
+    }
+   ]
+  },
+  {
+   "id": "00000005-0000-4000-8000-000000000000",
+   "carrier": "fedex",
+   "tracking_number": "000000000005",
+   "label": "Dress shoes",
+   "status": "InTransit",
+   "source": "device",
+   "estimated_delivery": null,
+   "updated_at": "2026-11-30T18:41:10.364Z",
+   "next_poll_at": "2026-11-30T19:41:10Z",
+   "last_polled_at": "2026-11-30T18:41:10Z",
+   "last_error": "stealthfox exited 1: StopIteration",
+   "archived_at": null,
+   "events": [
+    {
+     "occurred_at": "2026-11-30T11:44:00-05:00",
+     "status": "InTransit",
+     "summary": "Picked up",
+     "location": "Keasbey, NJ"
+    },
+    {
+     "occurred_at": "2026-11-30T09:00:00-05:00",
+     "status": "PreTransit",
+     "summary": "Shipment information sent to FedEx",
+     "location": null
+    }
+   ]
+  },
+  {
+   "id": "00000006-0000-4000-8000-000000000000",
+   "carrier": "amazon",
+   "tracking_number": "000-0000000-0000006",
+   "label": "Brush heads",
+   "status": "Delivered",
+   "source": "device",
+   "estimated_delivery": null,
+   "updated_at": "2026-11-30T17:35:55.989Z",
+   "next_poll_at": null,
+   "last_polled_at": null,
+   "last_error": null,
+   "archived_at": null,
+   "events": [
+    {
+     "occurred_at": "2026-11-29T12:52:00-05:00",
+     "status": "Delivered",
+     "summary": "Package delivered to reception.",
+     "location": "New York"
+    },
+    {
+     "occurred_at": "2026-11-29T10:14:00-05:00",
+     "status": "OutForDelivery",
+     "summary": "Package is out for delivery.",
+     "location": "New York"
+    },
+    {
+     "occurred_at": "2026-11-29T02:40:00-05:00",
+     "status": "InTransit",
+     "summary": "Package being processed at carrier facility.",
+     "location": "Bayonne"
+    },
+    {
+     "occurred_at": "2026-11-29T01:56:00-05:00",
+     "status": "InTransit",
+     "summary": "Package arrived at a carrier facility.",
+     "location": "Bayonne"
+    },
+    {
+     "occurred_at": "2026-11-28T00:00:00-05:00",
+     "status": "InTransit",
+     "summary": "Package left the shipper facility",
+     "location": null
+    }
+   ]
+  },
+  {
+   "id": "00000007-0000-4000-8000-000000000000",
+   "carrier": "amazon",
+   "tracking_number": "000-0000000-0000007",
+   "label": "Mug",
+   "status": "PreTransit",
+   "source": "device",
+   "estimated_delivery": null,
+   "updated_at": "2026-11-30T17:35:55.702Z",
+   "next_poll_at": null,
+   "last_polled_at": null,
+   "last_error": null,
+   "archived_at": null,
+   "events": []
+  },
+  {
+   "id": "00000008-0000-4000-8000-000000000000",
+   "carrier": "amazon",
+   "tracking_number": "000-0000000-0000008",
+   "label": "Pencil",
+   "status": "OutForDelivery",
+   "source": "device",
+   "estimated_delivery": null,
+   "updated_at": "2026-11-30T17:35:55.478Z",
+   "next_poll_at": null,
+   "last_polled_at": null,
+   "last_error": null,
+   "archived_at": null,
+   "events": [
+    {
+     "occurred_at": "2026-11-30T07:44:00-05:00",
+     "status": "OutForDelivery",
+     "summary": "Package is out for delivery.",
+     "location": "West Chicago"
+    },
+    {
+     "occurred_at": "2026-11-29T19:57:00-05:00",
+     "status": "InTransit",
+     "summary": "Package being processed at carrier facility.",
+     "location": "West Chicago"
+    },
+    {
+     "occurred_at": "2026-11-29T19:40:00-05:00",
+     "status": "InTransit",
+     "summary": "Package arrived at a carrier facility.",
+     "location": "West Chicago"
+    },
+    {
+     "occurred_at": "2026-11-29T00:00:00-05:00",
+     "status": "InTransit",
+     "summary": "Package left the shipper facility",
+     "location": null
+    }
+   ]
+  },
+  {
+   "id": "00000009-0000-4000-8000-000000000000",
+   "carrier": "amazon",
+   "tracking_number": "000-0000000-0000009",
+   "label": "Toothpaste",
+   "status": "PreTransit",
+   "source": "device",
+   "estimated_delivery": null,
+   "updated_at": "2026-11-30T17:35:55.231Z",
+   "next_poll_at": null,
+   "last_polled_at": null,
+   "last_error": null,
+   "archived_at": null,
+   "events": []
+  },
+  {
+   "id": "00000010-0000-4000-8000-000000000000",
+   "carrier": "usps",
+   "tracking_number": "0000000000000000000010",
+   "label": "Toothpaste refill",
+   "status": "PreTransit",
+   "source": "relay",
+   "estimated_delivery": null,
+   "updated_at": "2026-11-30T18:30:25.685Z",
+   "next_poll_at": "2026-12-01T00:30:25Z",
+   "last_polled_at": "2026-11-30T18:30:25Z",
+   "last_error": null,
+   "archived_at": null,
+   "events": [
+    {
+     "occurred_at": "2026-11-30T11:25:00",
+     "status": "PreTransit",
+     "summary": "Shipping Label Created",
+     "location": "Tangent, OR"
+    }
+   ]
+  },
+  {
+   "id": "00000011-0000-4000-8000-000000000000",
+   "carrier": "amazon",
+   "tracking_number": "XXX000000000011",
+   "label": "Mug lid",
+   "status": "PreTransit",
+   "source": "device",
+   "estimated_delivery": "2026-12-01",
+   "updated_at": "2026-11-30T17:32:23.254Z",
+   "next_poll_at": null,
+   "last_polled_at": null,
+   "last_error": null,
+   "archived_at": null,
+   "events": []
+  },
+  {
+   "id": "00000012-0000-4000-8000-000000000000",
+   "carrier": "amazon",
+   "tracking_number": "XXX000000000012",
+   "label": "Tablet case",
+   "status": "OutForDelivery",
+   "source": "device",
+   "estimated_delivery": "2026-11-30",
+   "updated_at": "2026-11-30T17:32:18.337Z",
+   "next_poll_at": null,
+   "last_polled_at": null,
+   "last_error": null,
+   "archived_at": null,
+   "events": [
+    {
+     "occurred_at": "2026-11-30T07:44:00-06:00",
+     "status": "OutForDelivery",
+     "summary": "Package is out for delivery.",
+     "location": "West Chicago"
+    },
+    {
+     "occurred_at": "2026-11-29T19:57:00-06:00",
+     "status": "InTransit",
+     "summary": "Package being processed at carrier facility.",
+     "location": "West Chicago"
+    },
+    {
+     "occurred_at": "2026-11-29T19:40:00-06:00",
+     "status": "InTransit",
+     "summary": "Package arrived at a carrier facility.",
+     "location": "West Chicago"
+    },
+    {
+     "occurred_at": "2026-11-29T00:00:00-06:00",
+     "status": "InTransit",
+     "summary": "Package left the shipper facility",
+     "location": null
+    }
+   ]
+  },
+  {
+   "id": "00000013-0000-4000-8000-000000000000",
+   "carrier": "ups",
+   "tracking_number": "0X0XX0000000000013",
+   "label": "E2E",
+   "status": "Delivered",
+   "source": "relay",
+   "estimated_delivery": null,
+   "updated_at": "2026-11-30T15:04:00.654Z",
+   "next_poll_at": null,
+   "last_polled_at": "2026-11-30T15:04:00Z",
+   "last_error": null,
+   "archived_at": null,
+   "events": [
+    {
+     "occurred_at": "2026-11-14T15:10:00-05:00",
+     "status": "Delivered",
+     "summary": "Delivered",
+     "location": "New York, NY"
+    },
+    {
+     "occurred_at": "2026-11-14T09:45:00-05:00",
+     "status": "OutForDelivery",
+     "summary": "Out For Delivery Today",
+     "location": "New York, NY"
+    },
+    {
+     "occurred_at": "2026-11-14T09:32:00-05:00",
+     "status": "InTransit",
+     "summary": "Processing at UPS Facility",
+     "location": "New York, NY"
+    },
+    {
+     "occurred_at": "2026-11-14T00:05:00-05:00",
+     "status": "InTransit",
+     "summary": "Arrived at Facility",
+     "location": "Philadelphia, PA"
+    },
+    {
+     "occurred_at": "2026-11-13T21:46:00-05:00",
+     "status": "InTransit",
+     "summary": "Departed from Facility",
+     "location": "Gaithersburg, MD"
+    },
+    {
+     "occurred_at": "2026-11-13T19:35:00-05:00",
+     "status": "InTransit",
+     "summary": "Arrived at Facility",
+     "location": "Gaithersburg, MD"
+    },
+    {
+     "occurred_at": "2026-11-13T13:48:00-05:00",
+     "status": "PreTransit",
+     "summary": "Shipper created a label, UPS has not received the package yet.",
+     "location": null
+    }
+   ]
+  }
+ ]
+}

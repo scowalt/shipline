@@ -55,7 +55,7 @@ final class AmazonSyncer {
         }
         var lines: [String] = []
         do {
-            let existing = try await service.shipments()
+            let existing = try await service.shipments().shipments
             let history = try await load(AmazonPage.orderHistory.url)
             let deliveries = AmazonSync.active(AmazonOrders.deliveries(inOrderHistory: history))
             if deliveries.isEmpty { lines.append("No active Amazon deliveries.") }

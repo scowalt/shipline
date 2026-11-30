@@ -38,3 +38,21 @@ describe("compiled display cleanup", () => {
     expect(location("United States")).toBeUndefined();
   });
 });
+
+describe("compiled time zones", () => {
+  test("USPS events gain the offset of their place", async () => {
+    const { event } = await import("../../dist/Shipline.Worker.Core/Display.js");
+    const events = timeline(usps(fixture("usps/delivered.html"))).map((e) => event(e) as { OccurredAt: string });
+    expect(events.length).toBe(9);
+    for (const e of events) expect(e.OccurredAt).toMatch(/[+-]\d{2}:\d{2}$/);
+  });
+
+  test("DST and fixed zones", async () => {
+    const { anchor } = await import("../../dist/Shipline.Worker.Core/Zones.js");
+    expect(anchor("Salt Lake City, UT", "2026-11-29T20:27:00")).toBe("2026-11-29T20:27:00-07:00");
+    expect(anchor("Tangent, OR", "2026-07-04T09:00:00")).toBe("2026-07-04T09:00:00-07:00");
+    expect(anchor("Phoenix, AZ", "2026-07-04T09:00:00")).toBe("2026-07-04T09:00:00-07:00");
+    expect(anchor(undefined, "2026-11-01T01:30:00")).toBe("2026-11-01T01:30:00-04:00");
+    expect(anchor(undefined, "2026-11-01T02:30:00")).toBe("2026-11-01T02:30:00-05:00");
+  });
+});
