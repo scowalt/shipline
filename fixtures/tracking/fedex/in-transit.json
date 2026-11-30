@@ -1,0 +1,41 @@
+{
+  "output": {
+    "packages": [
+      {
+        "trackingNbr": "385750291538",
+        "keyStatus": "We have your package",
+        "keyStatusCD": "PU",
+        "mainStatus": "Picked up",
+        "statusWithDetails": "Picked up; KEASBEY, NJ",
+        "estDeliveryDt": "2026-12-01T00:00:00+00:00",
+        "actDeliveryDt": "",
+        "scanEventList": [
+          {
+            "date": "2026-11-30",
+            "time": "11:44:00",
+            "gmtOffset": "-05:00",
+            "status": "Picked up",
+            "statusCD": "PU",
+            "scanLocation": "KEASBEY, NJ",
+            "scanDetails": "",
+            "exception": false,
+            "delException": false,
+            "delivered": false
+          },
+          {
+            "date": "2026-11-30",
+            "time": "09:00:00",
+            "gmtOffset": "-05:00",
+            "status": "Shipment information sent to FedEx",
+            "statusCD": "OC",
+            "scanLocation": "",
+            "scanDetails": "",
+            "exception": false,
+            "delException": false,
+            "delivered": false
+          }
+        ]
+      }
+    ]
+  }
+}

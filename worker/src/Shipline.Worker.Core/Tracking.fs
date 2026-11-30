@@ -164,3 +164,44 @@ let fedexDestination =
             firstOf
                 [ fun () -> cityState (text (field "destLocationCity" p)) (text (field "destLocationStateCD" p))
                   fun () -> cityState (text (field "recipientCity" p)) (text (field "recipientStateCD" p)) ]))
+
+let private isoDay year month day = sprintf "%d-%s-%s" year (pad month) (pad day)
+
+let private jsonEstimate read (source: string) =
+    match parse source with
+    | Ok json -> read json |> Option.filter (fun (s: string) -> s.Trim() <> "")
+    | Error _ -> None
+
+let upsEstimate =
+    jsonEstimate (fun json ->
+        json
+        |> field "trackDetails"
+        |> items
+        |> List.tryPick (fun d -> text (field "scheduledDeliveryDate" d))
+        |> Option.bind (fun d ->
+            let slashed = Regex.Match(d.Trim(), @"^(\d{1,2})/(\d{1,2})/(\d{4})$")
+            let packed = Regex.Match(d.Trim(), @"^(\d{4})(\d{2})(\d{2})$")
+            if slashed.Success then Some(isoDay (int slashed.Groups.[3].Value) (int slashed.Groups.[1].Value) (int slashed.Groups.[2].Value))
+            elif packed.Success then Some(isoDay (int packed.Groups.[1].Value) (int packed.Groups.[2].Value) (int packed.Groups.[3].Value))
+            else None))
+
+let fedexEstimate =
+    jsonEstimate (fun json ->
+        json
+        |> field "output"
+        |> field "packages"
+        |> items
+        |> List.tryPick (fun p -> text (field "estDeliveryDt" p))
+        |> Option.bind (fun d ->
+            let m = Regex.Match(d, @"^(\d{4}-\d{2}-\d{2})")
+            if m.Success then Some m.Groups.[1].Value else None))
+
+let uspsEstimate (markup: string) =
+    let block = Regex.Match(markup, "<div class=\"expected_delivery\">([\\s\\S]*?)class=\"hint\"")
+    if not block.Success then None
+    else
+        let words = Regex.Replace(Regex.Replace(block.Groups.[1].Value, "<[^>]+>", " "), @"\s+", " ")
+        let m = Regex.Match(words, @"\b(\d{1,2}) ([A-Z][a-z]+) (\d{4})\b")
+        if m.Success && List.contains m.Groups.[2].Value months then
+            Some(isoDay (int m.Groups.[3].Value) (List.findIndex ((=) m.Groups.[2].Value) months + 1) (int m.Groups.[1].Value))
+        else None

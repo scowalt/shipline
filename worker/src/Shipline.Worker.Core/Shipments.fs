@@ -165,21 +165,27 @@ let parseRelayResults (body: string) : Result<RelayResult list, string> =
         if List.isEmpty results || List.contains None results then Error "results must each have an id and a body or an error"
         else Ok(List.choose id results)
 
+type TrackedPage =
+    { Events: Event list
+      DestinationCity: string option
+      EstimatedDelivery: string option }
+
 type Poll =
-    | Tracked of events: Event list * destinationCity: string option
+    | Tracked of TrackedPage
     | Unreadable of reason: string
 
 let private deliveredCity (events: Event list) =
     events |> List.tryPick (fun e -> if e.Status = Delivered then e.Location else None)
 
 let ingest (carrier: Carrier) (outcome: RelayOutcome) : Poll =
-    let parser, destination =
+    let none (_: string) : string option = None
+    let parser, destination, estimate =
         match carrier with
-        | Ups -> ups, upsDestination
-        | Fedex -> fedex, fedexDestination
-        | Usps -> usps, (fun _ -> None)
-        | Amazon -> (fun _ -> Error "Amazon shipments are tracked by the phone"), (fun _ -> None)
-        | Lasership -> (fun _ -> Error "LaserShip shipments are not read from a tracking page"), (fun _ -> None)
+        | Ups -> ups, upsDestination, upsEstimate
+        | Fedex -> fedex, fedexDestination, fedexEstimate
+        | Usps -> usps, none, uspsEstimate
+        | Amazon -> (fun _ -> Error "Amazon shipments are tracked by the phone"), none, none
+        | Lasership -> (fun _ -> Error "LaserShip shipments are not read from a tracking page"), none, none
     match outcome with
     | Failed reason -> Unreadable reason
     | Fetched page ->
@@ -187,13 +193,16 @@ let ingest (carrier: Carrier) (outcome: RelayOutcome) : Poll =
         | Ok events ->
             let events = List.map Display.event events
             let city = destination page |> Option.bind Display.location |> Option.orElse (deliveredCity events)
-            Tracked(events, city)
+            Tracked
+                { Events = events
+                  DestinationCity = city
+                  EstimatedDelivery = estimate page }
         | Error reason -> Unreadable reason
 
 let latestStatus (poll: Poll) : Status option =
     match poll with
-    | Tracked(newest :: _, _) -> Some newest.Status
-    | Tracked([], _)
+    | Tracked { Events = newest :: _ } -> Some newest.Status
+    | Tracked { Events = [] }
     | Unreadable _ -> None
 
 let authorized (expected: string) (header: string option) : bool =

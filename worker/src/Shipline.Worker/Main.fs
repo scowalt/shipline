@@ -298,14 +298,12 @@ let private record (db: Database) (result: RelayResult) =
                 match poll with
                 | Unreadable reason -> Some reason
                 | Tracked _ -> None
-            let events =
+            let page =
                 match poll with
-                | Tracked(events, _) -> events
-                | Unreadable _ -> []
-            let city =
-                match poll with
-                | Tracked(_, city) -> city
+                | Tracked page -> Some page
                 | Unreadable _ -> None
+            let events = page |> Option.map _.Events |> Option.defaultValue []
+            let city = page |> Option.bind _.DestinationCity
             let inserts =
                 events
                 |> List.map (fun e ->
@@ -326,10 +324,20 @@ let private record (db: Database) (result: RelayResult) =
                         """UPDATE shipments SET status = COALESCE(?2, status), last_error = ?3, next_poll_at = ?4,
                              last_polled_at = ?5, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now'),
                              poll_requested_at = NULL, poll_claimed_at = NULL,
-                             destination_city = COALESCE(?6, destination_city)
+                             destination_city = COALESCE(?6, destination_city),
+                             estimated_delivery = CASE WHEN ?7 = 1 THEN ?8 ELSE estimated_delivery END
                            WHERE id = ?1"""
                     )
-                    .bind(box result.Id, nullable (status |> Option.map statusName), nullable error, nullable nextPoll, box now, nullable city)
+                    .bind(
+                        box result.Id,
+                        nullable (status |> Option.map statusName),
+                        nullable error,
+                        nullable nextPoll,
+                        box now,
+                        nullable city,
+                        box (if page.IsSome then 1 else 0),
+                        nullable (page |> Option.bind _.EstimatedDelivery)
+                    )
             let! _ = db.batch (List.toArray (dropDeviceEvents @ inserts @ [ update ])) |> await
             return true
     }
