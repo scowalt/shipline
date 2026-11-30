@@ -1,0 +1,9 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/Shipline.Worker.Core/Shipline.Worker.Core.fsproj" />
+    <Project Path="src/Shipline.Worker/Shipline.Worker.fsproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Shipline.Worker.Core.Tests/Shipline.Worker.Core.Tests.fsproj" />
+  </Folder>
+</Solution>

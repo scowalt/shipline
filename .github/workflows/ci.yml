@@ -57,3 +57,23 @@ jobs:
             ${{ runner.temp }}/shipline.png
           if-no-files-found: ignore
           retention-days: 14
+
+  worker:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: worker
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: jdx/mise-action@c2a87611a18de5b3828c5652fe268e992400cb5c
+      - name: Test the Worker core
+        run: |
+          dotnet tool restore
+          dotnet restore Shipline.Worker.slnx --locked-mode
+          dotnet test Shipline.Worker.slnx --no-restore
+      - name: Build and test the Worker
+        run: |
+          bun install --frozen-lockfile
+          bun run build
+          bun run test

@@ -22,6 +22,7 @@ changes and the [comment-free source](.comment-policy/README.md) check.
 | `Sources/ShiplineKit/` | Platform-neutral app services: App Group, later the API client and Keychain. |
 | `Sources/Shipline/` | The SwiftUI iOS app. |
 | `Sources/ShiplineWidget/` | WidgetKit widgets and, later, the Live Activity. |
+| `worker/` | Cloudflare Worker in F# compiled by Fable. See [worker/README.md](worker/README.md). |
 | `Support/` | Info.plist, entitlements and the app icon. |
 
 ## Build and test
@@ -29,6 +30,7 @@ changes and the [comment-free source](.comment-policy/README.md) check.
 ```sh
 swift test --package-path Core
 xtool dev build --triple arm64-apple-ios-simulator
+cd worker && dotnet test Shipline.Worker.slnx && bun install && bun run build && bun run test
 ```
 
 ## Simulator
