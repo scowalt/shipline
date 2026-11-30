@@ -301,12 +301,15 @@ let private record (db: Database) (result: RelayResult) =
                 |> List.map (fun e ->
                     db
                         .prepare(
-                            """INSERT INTO tracking_events (shipment_id, occurred_at, status, description, location)
-                               VALUES (?1, ?2, ?3, ?4, ?5)
+                            """INSERT INTO tracking_events (shipment_id, occurred_at, status, description, location, origin)
+                               VALUES (?1, ?2, ?3, ?4, ?5, 'carrier')
                                ON CONFLICT (shipment_id, occurred_at, description) DO UPDATE SET
-                                 status = excluded.status, location = excluded.location"""
+                                 status = excluded.status, location = excluded.location, origin = 'carrier'"""
                         )
                         .bind(box result.Id, box e.OccurredAt, box (statusName e.Status), box e.Summary, nullable e.Location))
+            let dropDeviceEvents =
+                if List.isEmpty events then []
+                else [ db.prepare("DELETE FROM tracking_events WHERE shipment_id = ?1 AND origin = 'device'").bind(box result.Id) ]
             let update =
                 db
                     .prepare(
@@ -316,7 +319,7 @@ let private record (db: Database) (result: RelayResult) =
                            WHERE id = ?1"""
                     )
                     .bind(box result.Id, nullable (status |> Option.map statusName), nullable error, nullable nextPoll, box now)
-            let! _ = db.batch (List.toArray (inserts @ [ update ])) |> await
+            let! _ = db.batch (List.toArray (dropDeviceEvents @ inserts @ [ update ])) |> await
             return true
     }
 
@@ -334,8 +337,11 @@ let private putShipmentEvents (db: Database) (id: string) (body: string) =
                     |> List.map (fun e ->
                         db
                             .prepare(
-                                """INSERT INTO tracking_events (shipment_id, occurred_at, status, description, location)
-                                   VALUES (?1, ?2, ?3, ?4, ?5)
+                                """INSERT INTO tracking_events (shipment_id, occurred_at, status, description, location, origin)
+                                   SELECT ?1, ?2, ?3, ?4, ?5, 'device'
+                                   WHERE NOT EXISTS (
+                                     SELECT 1 FROM shipments s JOIN tracking_events t ON t.shipment_id = s.id
+                                     WHERE s.id = ?1 AND s.carrier IN ('ups', 'fedex', 'usps') AND t.origin = 'carrier')
                                    ON CONFLICT (shipment_id, occurred_at, description) DO UPDATE SET
                                      status = excluded.status, location = excluded.location"""
                             )
@@ -344,7 +350,7 @@ let private putShipmentEvents (db: Database) (id: string) (body: string) =
                     db
                         .prepare(
                             """UPDATE shipments SET status = COALESCE(?2, status), estimated_delivery = COALESCE(?3, estimated_delivery),
-                                 source = 'device', last_error = NULL,
+                                 source = CASE WHEN carrier IN ('ups', 'fedex', 'usps') THEN source ELSE 'device' END, last_error = NULL,
                                  updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
                                WHERE id = ?1"""
                         )
@@ -352,6 +358,17 @@ let private putShipmentEvents (db: Database) (id: string) (body: string) =
                 let! _ = db.batch (List.toArray (inserts @ [ update ])) |> await
                 let! stored = loadShipments db (Some id)
                 return Reply.json 200 (stored |> List.head |> shipmentJson |> Json.serialize)
+    }
+
+let private deleteShipment (db: Database) (id: string) =
+    async {
+        let! results =
+            db.batch
+                [| db.prepare("DELETE FROM tracking_events WHERE shipment_id = ?1").bind(box id)
+                   db.prepare("DELETE FROM shipments WHERE id = ?1 RETURNING id").bind(box id) |]
+            |> await
+        let deleted: Rows = (results :?> Rows array).[1]
+        return if Array.isEmpty deleted.results then notFound else { Reply.Status = 204; Reply.Headers = []; Reply.Body = None }
     }
 
 let private relayResults (db: Database) (body: string) =
@@ -386,6 +403,7 @@ let private handle (request: Request) (env: Env) (route: Routing.Route) =
         | Routing.PutShipmentEvents id ->
             let! body = request.text () |> await
             return! putShipmentEvents env.db id body
+        | Routing.DeleteShipment id -> return! deleteShipment env.db id
         | other ->
             let version = env.versionMetadata |> Option.map (fun metadata -> metadata.id)
             return Routing.reply version other
