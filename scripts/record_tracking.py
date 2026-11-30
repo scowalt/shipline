@@ -1,5 +1,6 @@
 import html
 import json
+import random
 import re
 
 carrier, number, out = args
@@ -72,6 +73,24 @@ def capture(response):
     if wanted is not None and response.url.split("?")[0].endswith(wanted):
         responses.append((response.url, response.status, json_or_none(response)))
 
+
+def akamai_trusts_browser():
+    sensor = next((c["value"] for c in ctx.cookies("https://www.fedex.com") if c["name"] == "_abck"), "")
+    return "~0~" in sensor
+
+
+def browse_like_a_person(seconds):
+    for _ in range(seconds):
+        page.mouse.move(random.randint(100, 1200), random.randint(100, 800))
+        page.wait_for_timeout(random.randint(400, 1000))
+        if akamai_trusts_browser():
+            return
+        page.mouse.wheel(0, random.randint(-200, 300))
+
+
+if carrier == "fedex" and not akamai_trusts_browser():
+    page.goto("https://www.fedex.com/en-us/home.html", wait_until="domcontentloaded", timeout=60000)
+    browse_like_a_person(40)
 
 page.on("response", capture)
 page.goto(PAGES[carrier], wait_until="domcontentloaded", timeout=60000)
