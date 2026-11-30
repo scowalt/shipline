@@ -3,6 +3,8 @@
     <Compile Include="Reply.fs" />
     <Compile Include="Health.fs" />
     <Compile Include="Routing.fs" />
+    <Compile Include="Json.fs" />
+    <Compile Include="Tracking.fs" />
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="FSharp.Core" />

@@ -1,0 +1,221 @@
+{
+  "output": {
+    "packages": [
+      {
+        "trackingNbr": "384522784115",
+        "keyStatus": "Delivered",
+        "keyStatusCD": "DL",
+        "mainStatus": "",
+        "statusWithDetails": "Delivered: 11/17/2026 10:40 am Signed for by:Signature not required; New York, NY; Left at front door.Signature Service not requested.",
+        "estDeliveryDt": "",
+        "actDeliveryDt": "2026-11-17T10:40:29-05:00",
+        "scanEventList": [
+          {
+            "date": "2026-11-17",
+            "time": "10:40:29",
+            "gmtOffset": "-05:00",
+            "status": "Delivered",
+            "statusCD": "DL",
+            "scanLocation": "New York, NY",
+            "scanDetails": "Left at front door. Signature Service not requested.",
+            "exception": false,
+            "delException": false,
+            "delivered": true
+          },
+          {
+            "date": "2026-11-17",
+            "time": "08:30:00",
+            "gmtOffset": "-05:00",
+            "status": "On FedEx vehicle for delivery",
+            "statusCD": "OD",
+            "scanLocation": "BROOKLYN, NY",
+            "scanDetails": "",
+            "exception": false,
+            "delException": false,
+            "delivered": false
+          },
+          {
+            "date": "2026-11-17",
+            "time": "08:29:24",
+            "gmtOffset": "-05:00",
+            "status": "Address corrected",
+            "statusCD": "AS",
+            "scanLocation": "",
+            "scanDetails": "",
+            "exception": false,
+            "delException": false,
+            "delivered": false
+          },
+          {
+            "date": "2026-11-17",
+            "time": "08:29:18",
+            "gmtOffset": "-05:00",
+            "status": "At local FedEx facility",
+            "statusCD": "AF",
+            "scanLocation": "BROOKLYN, NY",
+            "scanDetails": "Alternate delivery requested",
+            "exception": false,
+            "delException": false,
+            "delivered": false
+          },
+          {
+            "date": "2026-11-17",
+            "time": "04:57:00",
+            "gmtOffset": "-05:00",
+            "status": "At local FedEx facility",
+            "statusCD": "AR",
+            "scanLocation": "BROOKLYN, NY",
+            "scanDetails": "",
+            "exception": false,
+            "delException": false,
+            "delivered": false
+          },
+          {
+            "date": "2026-11-17",
+            "time": "00:00:35",
+            "gmtOffset": "-05:00",
+            "status": "Departed FedEx location",
+            "statusCD": "DP",
+            "scanLocation": "NEWARK, NJ",
+            "scanDetails": "",
+            "exception": false,
+            "delException": false,
+            "delivered": false
+          },
+          {
+            "date": "2026-11-16",
+            "time": "12:40:00",
+            "gmtOffset": "-05:00",
+            "status": "Arrived at FedEx location",
+            "statusCD": "AR",
+            "scanLocation": "NEWARK, NJ",
+            "scanDetails": "",
+            "exception": false,
+            "delException": false,
+            "delivered": false
+          },
+          {
+            "date": "2026-11-16",
+            "time": "10:07:34",
+            "gmtOffset": "-05:00",
+            "status": "On the way",
+            "statusCD": "IT",
+            "scanLocation": "NEWARK, NJ",
+            "scanDetails": "",
+            "exception": false,
+            "delException": false,
+            "delivered": false
+          },
+          {
+            "date": "2026-11-15",
+            "time": "21:37:26",
+            "gmtOffset": "-05:00",
+            "status": "On the way",
+            "statusCD": "IT",
+            "scanLocation": "ELIZABETH, NJ",
+            "scanDetails": "",
+            "exception": false,
+            "delException": false,
+            "delivered": false
+          },
+          {
+            "date": "2026-11-14",
+            "time": "14:57:14",
+            "gmtOffset": "-05:00",
+            "status": "On the way",
+            "statusCD": "IT",
+            "scanLocation": "TILDEN TWP, PA",
+            "scanDetails": "",
+            "exception": false,
+            "delException": false,
+            "delivered": false
+          },
+          {
+            "date": "2026-11-13",
+            "time": "13:46:14",
+            "gmtOffset": "-06:00",
+            "status": "On the way",
+            "statusCD": "IT",
+            "scanLocation": "YUKON, OK",
+            "scanDetails": "",
+            "exception": false,
+            "delException": false,
+            "delivered": false
+          },
+          {
+            "date": "2026-11-12",
+            "time": "23:20:28",
+            "gmtOffset": "-07:00",
+            "status": "On the way",
+            "statusCD": "IT",
+            "scanLocation": "PREWITT, NM",
+            "scanDetails": "",
+            "exception": false,
+            "delException": false,
+            "delivered": false
+          },
+          {
+            "date": "2026-11-12",
+            "time": "10:18:00",
+            "gmtOffset": "-08:00",
+            "status": "Departed FedEx location",
+            "statusCD": "DP",
+            "scanLocation": "BLOOMINGTON, CA",
+            "scanDetails": "",
+            "exception": false,
+            "delException": false,
+            "delivered": false
+          },
+          {
+            "date": "2026-11-11",
+            "time": "22:23:00",
+            "gmtOffset": "-08:00",
+            "status": "Arrived at FedEx location",
+            "statusCD": "AR",
+            "scanLocation": "BLOOMINGTON, CA",
+            "scanDetails": "",
+            "exception": false,
+            "delException": false,
+            "delivered": false
+          },
+          {
+            "date": "2026-11-11",
+            "time": "17:51:00",
+            "gmtOffset": "-08:00",
+            "status": "Picked up",
+            "statusCD": "PU",
+            "scanLocation": "BLOOMINGTON, CA",
+            "scanDetails": "",
+            "exception": false,
+            "delException": false,
+            "delivered": false
+          },
+          {
+            "date": "2026-11-11",
+            "time": "15:21:00",
+            "gmtOffset": "-08:00",
+            "status": "In FedEx possession",
+            "statusCD": "IP",
+            "scanLocation": "CORONA, CA",
+            "scanDetails": "At FedEx location",
+            "exception": false,
+            "delException": false,
+            "delivered": false
+          },
+          {
+            "date": "2026-11-08",
+            "time": "23:36:00",
+            "gmtOffset": "-08:00",
+            "status": "Shipment information sent to FedEx",
+            "statusCD": "OC",
+            "scanLocation": "",
+            "scanDetails": "",
+            "exception": false,
+            "delException": false,
+            "delivered": false
+          }
+        ]
+      }
+    ]
+  }
+}
