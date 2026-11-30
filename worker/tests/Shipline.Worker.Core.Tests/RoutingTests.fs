@@ -40,3 +40,10 @@ let ``capture routes take an id and need the token`` () =
     Assert.Equal(MethodNotAllowed "GET, DELETE", route "POST" "/v1/captures/abc")
     Assert.Equal(NotFound, route "GET" "/v1/captures/a/b")
     Assert.True(needsToken (GetCapture "abc"))
+
+[<Fact>]
+let ``device events route by shipment id and need the token`` () =
+    Assert.Equal(PutShipmentEvents "abc", route "PUT" "/v1/shipments/abc/events")
+    Assert.Equal(MethodNotAllowed "PUT", route "POST" "/v1/shipments/abc/events")
+    Assert.Equal(NotFound, route "PUT" "/v1/shipments//events")
+    Assert.True(needsToken (PutShipmentEvents "abc"))

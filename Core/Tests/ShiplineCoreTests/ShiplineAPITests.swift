@@ -51,10 +51,39 @@ private func fixtureShipments() throws -> [TrackedShipment] {
 }
 
 @Test func carriersTheServerCannotTrackAreRefused() throws {
-    let number = try #require(TrackingNumber("TBA123456789012"))
-    #expect(throws: ShiplineAPIError.invalidRequest("Shipline can't track Amazon yet.")) {
-        try ShiplineAPI(token: "t").addShipment(AddShipmentRequest(carrier: .amazon, trackingNumber: number))
+    let number = try #require(TrackingNumber("1234567890"))
+    #expect(throws: ShiplineAPIError.invalidRequest("Shipline can't track DHL yet.")) {
+        try ShiplineAPI(token: "t").addShipment(AddShipmentRequest(carrier: .dhl, trackingNumber: number))
     }
+}
+
+@Test func amazonShipmentsCanBeAddedForTheDeviceToTrack() throws {
+    let number = try #require(TrackingNumber("TBA123456789012"))
+    let request = try ShiplineAPI(token: "t").addShipment(AddShipmentRequest(carrier: .amazon, trackingNumber: number, label: "Mug"))
+    let body = try JSONSerialization.jsonObject(with: try #require(request.body)) as? [String: String]
+    #expect(body?["carrier"] == "amazon")
+}
+
+@Test func deviceEventsAreAPutWithStatusNames() throws {
+    let zone = TimeZone(identifier: "America/Chicago")!
+    let at = Date(timeIntervalSince1970: 1_796_046_240)
+    let update = DeviceUpdate(
+        status: .outForDelivery,
+        estimatedDelivery: at,
+        events: [TrackingEvent(occurredAt: at, status: .outForDelivery, summary: "Package is out for delivery.", location: "Springfield, US")],
+        timeZone: zone
+    )
+    let request = ShiplineAPI(baseURL: URL(string: "https://example.test")!, token: "t").putEvents(shipmentID: "abc", update)
+    #expect(request.method == .put)
+    #expect(request.url.absoluteString == "https://example.test/v1/shipments/abc/events")
+    let data = try #require(request.body)
+    let body = try #require(try JSONSerialization.jsonObject(with: data) as? [String: Any])
+    #expect(body["source"] as? String == "device")
+    #expect(body["status"] as? String == "OutForDelivery")
+    #expect(body["estimated_delivery"] as? String == "2026-11-30")
+    let event = try #require((body["events"] as? [[String: Any]])?.first)
+    #expect(event["occurred_at"] as? String == "2026-11-30T07:44:00-06:00")
+    #expect(event["status"] as? String == "OutForDelivery")
 }
 
 @Test func responsesMapToErrors() throws {

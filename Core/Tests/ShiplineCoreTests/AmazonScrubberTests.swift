@@ -79,3 +79,19 @@ private let orderHistory = """
     #expect(request.headers["Authorization"] == "Bearer t")
     #expect(request.body == Data("<p>é</p>".utf8))
 }
+
+private let mobileHeader = """
+<div id="nav-progressive-greeting"><span class="nav-greeting-recognized"><a href="/gp/aw/ya?ref_=navm_hdr_hello" id="nav-greeting-name"> <b>Jordan</b> › </a></span></div>
+<a id="mobile-account-menu-header-title" href="/gp/aw/ya?ref_=navm_accountmenu_account"><div id="mobile-account-menu-header-title-line1">Hello, Jordan</div></a>
+<p>Thanks, Jordan</p>
+<a href="/gp/css/order-history">Your Orders</a>
+"""
+
+@Test func scrubbingRemovesTheMobileHeaderGreeting() {
+    let identifiers = AmazonScrubber.identifiers(in: mobileHeader)
+    #expect(identifiers.contains("Jordan"))
+    #expect(!identifiers.contains("Hello"))
+    let scrubbed = AmazonScrubber.scrub(mobileHeader, identifiers: identifiers)
+    #expect(!scrubbed.contains("Jordan"))
+    #expect(scrubbed.contains("Your Orders"))
+}

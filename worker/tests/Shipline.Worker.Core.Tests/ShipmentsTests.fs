@@ -81,3 +81,33 @@ let ``statuses round-trip through their stored names`` () =
     for status in [ PreTransit; InTransit; OutForDelivery; Delivered; AttemptFailed; Exception; ReturnedToSender ] do
         Assert.Equal(Some status, parseStatus (statusName status))
     Assert.Equal(None, parseStatus "unknown")
+
+[<Fact>]
+let ``Amazon shipments are never polled`` () =
+    Assert.Equal(None, pollInterval Amazon None)
+    Assert.Equal(None, pollInterval Amazon (Some OutForDelivery))
+    Assert.Equal(Some Amazon, parseCarrier "Amazon")
+
+[<Fact>]
+let ``a device update carries events and the newest status wins`` () =
+    let body =
+        """{"source":"device","status":"PreTransit","estimated_delivery":"2026-11-30","events":[
+             {"occurred_at":"2026-11-29T19:40:00-06:00","status":"InTransit","summary":"Package arrived at a carrier facility.","location":"Springfield, US"},
+             {"occurred_at":"2026-11-30T07:44:00-06:00","status":"OutForDelivery","summary":"Package is out for delivery.","location":null}]}"""
+    match parseDeviceUpdate body with
+    | Error message -> failwith message
+    | Ok update ->
+        Assert.Equal(Some OutForDelivery, update.Status)
+        Assert.Equal(Some "2026-11-30", update.EstimatedDelivery)
+        Assert.True(([ "Package is out for delivery."; "Package arrived at a carrier facility." ] = (update.Events |> List.map (fun e -> e.Summary))))
+
+[<Fact>]
+let ``a device update without events keeps its own status`` () =
+    Assert.Equal(Ok { Status = Some PreTransit; EstimatedDelivery = None; Events = [] }, parseDeviceUpdate """{"status":"PreTransit"}""")
+
+[<Fact>]
+let ``a bad device update is refused`` () =
+    Assert.True(Result.isError (parseDeviceUpdate """{"source":"relay"}"""))
+    Assert.True(Result.isError (parseDeviceUpdate """{"status":"Teleported"}"""))
+    Assert.True(Result.isError (parseDeviceUpdate """{"events":[{"status":"InTransit"}]}"""))
+    Assert.True(Result.isError (parseDeviceUpdate "nope"))

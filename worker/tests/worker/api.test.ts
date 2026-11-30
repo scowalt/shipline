@@ -101,3 +101,36 @@ test("the cron sends due shipments back to the relay", async () => {
   expect((await fetch(`${worker.url}/__scheduled?cron=*/5+*+*+*+*`)).status).toBe(200);
   expect((await claimed()).map((r) => r.id)).toEqual([id]);
 });
+
+test("an Amazon shipment is never sent to the relay and takes events from the device", async () => {
+  const { id } = await add("amazon", "TBA000000000001", "Travel keyboard");
+  expect((await claimed()).map((r) => r.id)).not.toContain(id);
+
+  const put = (body: unknown) => api(`/v1/shipments/${id}/events`, { method: "PUT", body: JSON.stringify(body) });
+  const response = await put({
+    source: "device",
+    estimated_delivery: "2026-11-30",
+    events: [
+      { occurred_at: "2026-11-29T19:40:00-06:00", status: "InTransit", summary: "Package arrived at a carrier facility.", location: "Springfield, US" },
+      { occurred_at: "2026-11-30T07:44:00-06:00", status: "OutForDelivery", summary: "Package is out for delivery.", location: null },
+    ],
+  });
+  expect(response.status).toBe(200);
+  const stored = (await response.json()) as Shipment & { source: string; estimated_delivery: string | null };
+  expect(stored.status).toBe("OutForDelivery");
+  expect(stored.source).toBe("device");
+  expect(stored.estimated_delivery).toBe("2026-11-30");
+  expect(stored.next_poll_at).toBeNull();
+  expect(stored.events.map((e) => e.summary)).toEqual(["Package is out for delivery.", "Package arrived at a carrier facility."]);
+
+  await put({ source: "device", events: [{ occurred_at: "2026-11-30T07:44:00-06:00", status: "OutForDelivery", summary: "Package is out for delivery.", location: null }] });
+  expect((await shipment(id)).events.length).toBe(2);
+
+  expect((await put({ status: "Teleported" })).status).toBe(400);
+  expect((await api(`/v1/shipments/missing/events`, { method: "PUT", body: "{}" })).status).toBe(404);
+  expect((await fetch(`${worker.url}/v1/shipments/${id}/events`, { method: "PUT", body: "{}" })).status).toBe(401);
+
+  await worker.sql(`UPDATE shipments SET next_poll_at = 0 WHERE id = '${id}'`);
+  expect((await fetch(`${worker.url}/__scheduled?cron=*/5+*+*+*+*`)).status).toBe(200);
+  expect((await claimed()).map((r) => r.id)).not.toContain(id);
+});

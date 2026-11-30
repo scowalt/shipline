@@ -4,21 +4,64 @@ import WebKit
 
 struct AmazonView: View {
     @State private var capturer = AmazonCapturer()
+    @State private var syncer = AmazonSyncer.shared
+    @State private var confirmingSignOut = false
 
     var body: some View {
         AmazonWebView(webView: capturer.webView)
             .ignoresSafeArea(edges: .bottom)
             .navigationTitle("Amazon")
             .navigationBarTitleDisplayMode(.inline)
-            .safeAreaInset(edge: .bottom) { status }
+            .safeAreaInset(edge: .bottom) {
+                VStack(spacing: 0) {
+                    sync
+                    status
+                }
+            }
             .toolbar {
                 ToolbarItem(placement: .primaryAction) {
+                    Button("Sync now", systemImage: "arrow.triangle.2.circlepath") { Task { await syncer.sync() } }
+                        .disabled(syncer.isSyncing)
+                }
+                ToolbarItem(placement: .secondaryAction) {
                     Menu("More", systemImage: "ellipsis.circle") {
                         Button("Capture pages", systemImage: "doc.viewfinder") { Task { await capturer.capture() } }
                             .disabled(capturer.isCapturing)
+                        Button("Sign out of Amazon", systemImage: "rectangle.portrait.and.arrow.right", role: .destructive) { confirmingSignOut = true }
                     }
                 }
             }
+            .confirmationDialog("Sign out of Amazon?", isPresented: $confirmingSignOut, titleVisibility: .visible) {
+                Button("Sign Out", role: .destructive) {
+                    Task {
+                        await syncer.signOut()
+                        capturer.webView.load(URLRequest(url: AmazonPage.orderHistory.url))
+                    }
+                }
+            } message: {
+                Text("Shipline stops syncing Amazon orders until you sign in again.")
+            }
+    }
+
+    @ViewBuilder private var sync: some View {
+        if case .syncing(let page, let total) = syncer.state {
+            banner { ProgressView("Syncing Amazon page \(page) of \(total)…") }
+        } else if let outcome = syncer.outcome {
+            banner {
+                VStack(alignment: .leading, spacing: 4) {
+                    if let failure = outcome.failure {
+                        Label(failure, systemImage: "xmark.octagon").foregroundStyle(.red)
+                    } else {
+                        Label("Synced \(outcome.at.formatted(.relative(presentation: .named)))", systemImage: "checkmark.circle").font(.headline)
+                    }
+                    ForEach(outcome.lines, id: \.self) { Text($0).font(.caption).foregroundStyle(.secondary).lineLimit(1) }
+                }
+            }
+        } else if let lastSynced = syncer.lastSynced {
+            banner { Label("Last synced \(lastSynced.formatted(.relative(presentation: .named)))", systemImage: "clock") }
+        } else {
+            banner { Label("Sign in below, then tap Sync now.", systemImage: "person.crop.circle.badge.questionmark") }
+        }
     }
 
     @ViewBuilder private var status: some View {

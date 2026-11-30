@@ -96,7 +96,7 @@ let private required (row: objnull) (name: string) : string =
 let private await (promise: JS.Promise<'a>) = Async.AwaitPromise promise
 
 let private shipmentsSql =
-    """SELECT id, carrier, tracking_number, label, status, updated_at, archived_at, last_error,
+    """SELECT id, carrier, tracking_number, label, status, source, estimated_delivery, updated_at, archived_at, last_error,
        strftime('%Y-%m-%dT%H:%M:%SZ', next_poll_at, 'unixepoch') AS next_poll_at,
        strftime('%Y-%m-%dT%H:%M:%SZ', last_polled_at, 'unixepoch') AS last_polled_at
        FROM shipments WHERE (?1 IS NULL OR id = ?1) ORDER BY created_at DESC, id"""
@@ -124,6 +124,8 @@ let private loadShipments (db: Database) (onlyId: string option) : Async<StoredS
                   TrackingNumber = required row "tracking_number"
                   Label = text row "label"
                   Status = required row "status"
+                  Source = required row "source"
+                  EstimatedDelivery = text row "estimated_delivery"
                   UpdatedAt = required row "updated_at"
                   NextPollAt = text row "next_poll_at"
                   LastPolledAt = text row "last_polled_at"
@@ -150,7 +152,7 @@ let private addShipment (db: Database) (body: string) =
         match parseNewShipment body with
         | Error message -> return Routing.badRequest message
         | Ok shipment ->
-            let now = nowSeconds ()
+            let now = if pollInterval shipment.Carrier None = None then None else Some(nowSeconds ())
             let! row =
                 db
                     .prepare(
@@ -162,7 +164,7 @@ let private addShipment (db: Database) (body: string) =
                              poll_requested_at = COALESCE(shipments.poll_requested_at, excluded.poll_requested_at)
                            RETURNING id"""
                     )
-                    .bind(box (newId ()), box (carrierName shipment.Carrier), box shipment.TrackingNumber, nullable shipment.Label, box now)
+                    .bind(box (newId ()), box (carrierName shipment.Carrier), box shipment.TrackingNumber, nullable shipment.Label, nullable now)
                     .first ()
                 |> await
             let! stored = loadShipments db (Some(required row "id"))
@@ -240,7 +242,7 @@ let private claim (db: Database) =
             db
                 .prepare(
                     """UPDATE shipments SET poll_claimed_at = ?1
-                       WHERE archived_at IS NULL AND poll_requested_at IS NOT NULL
+                       WHERE archived_at IS NULL AND poll_requested_at IS NOT NULL AND carrier <> 'amazon'
                          AND (poll_claimed_at IS NULL OR poll_claimed_at <= ?1 - ?2)
                        RETURNING id, carrier, tracking_number"""
                 )
@@ -318,6 +320,40 @@ let private record (db: Database) (result: RelayResult) =
             return true
     }
 
+let private putShipmentEvents (db: Database) (id: string) (body: string) =
+    async {
+        match parseDeviceUpdate body with
+        | Error message -> return Routing.badRequest message
+        | Ok update ->
+            let! row = db.prepare("SELECT id FROM shipments WHERE id = ?1").bind(box id).first () |> await
+            if isNull row then
+                return notFound
+            else
+                let inserts =
+                    update.Events
+                    |> List.map (fun e ->
+                        db
+                            .prepare(
+                                """INSERT INTO tracking_events (shipment_id, occurred_at, status, description, location)
+                                   VALUES (?1, ?2, ?3, ?4, ?5)
+                                   ON CONFLICT (shipment_id, occurred_at, description) DO UPDATE SET
+                                     status = excluded.status, location = excluded.location"""
+                            )
+                            .bind(box id, box e.OccurredAt, box (statusName e.Status), box e.Summary, nullable e.Location))
+                let update =
+                    db
+                        .prepare(
+                            """UPDATE shipments SET status = COALESCE(?2, status), estimated_delivery = COALESCE(?3, estimated_delivery),
+                                 source = 'device', last_error = NULL,
+                                 updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
+                               WHERE id = ?1"""
+                        )
+                        .bind(box id, nullable (update.Status |> Option.map statusName), nullable update.EstimatedDelivery)
+                let! _ = db.batch (List.toArray (inserts @ [ update ])) |> await
+                let! stored = loadShipments db (Some id)
+                return Reply.json 200 (stored |> List.head |> shipmentJson |> Json.serialize)
+    }
+
 let private relayResults (db: Database) (body: string) =
     async {
         match parseRelayResults body with
@@ -347,6 +383,9 @@ let private handle (request: Request) (env: Env) (route: Routing.Route) =
             return! addCapture env.db request.url body
         | Routing.GetCapture id -> return! getCapture env.db id
         | Routing.DeleteCapture id -> return! deleteCapture env.db id
+        | Routing.PutShipmentEvents id ->
+            let! body = request.text () |> await
+            return! putShipmentEvents env.db id body
         | other ->
             let version = env.versionMetadata |> Option.map (fun metadata -> metadata.id)
             return Routing.reply version other
@@ -378,7 +417,7 @@ let scheduled (_controller: obj) (env: Env) (context: Context) : unit =
             [| env.db
                    .prepare(
                        """UPDATE shipments SET poll_requested_at = ?1
-                          WHERE archived_at IS NULL AND poll_requested_at IS NULL
+                          WHERE archived_at IS NULL AND poll_requested_at IS NULL AND carrier <> 'amazon'
                             AND next_poll_at IS NOT NULL AND next_poll_at <= ?1"""
                    )
                    .bind(box now)
