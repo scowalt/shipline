@@ -6,6 +6,7 @@
   <ItemGroup>
     <Compile Include="HealthTests.fs" />
     <Compile Include="RoutingTests.fs" />
+    <Compile Include="TrackingTests.fs" />
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="FSharp.Core" />

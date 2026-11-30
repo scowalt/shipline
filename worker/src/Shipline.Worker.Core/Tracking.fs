@@ -1,0 +1,133 @@
+module Shipline.Worker.Core.Tracking
+
+open System
+open System.Text.RegularExpressions
+open Shipline.Worker.Core.Json
+
+type Status =
+    | PreTransit
+    | InTransit
+    | OutForDelivery
+    | Delivered
+    | AttemptFailed
+    | Exception
+    | ReturnedToSender
+
+type Event =
+    { OccurredAt: string
+      Status: Status
+      Summary: string
+      Location: string option }
+
+let classify (summary: string) =
+    let s = summary.ToLowerInvariant()
+    let has (word: string) = s.Contains word
+    if has "return" && has "sender" then ReturnedToSender
+    elif has "attempt" then AttemptFailed
+    elif has "out for delivery" || has "vehicle for delivery" then OutForDelivery
+    elif has "delivered" && not (has "will be delivered") then Delivered
+    elif has "label created" || has "created a label" || has "shipment information sent" || has "pre-shipment" || has "awaiting item" then PreTransit
+    elif has "exception" || has "delay" || has "damaged" then Exception
+    else InTransit
+
+let private pad (n: int) = n.ToString().PadLeft(2, '0')
+
+let private stamp year month day hour minute second offset =
+    sprintf "%d-%s-%sT%s:%s:%s%s" year (pad month) (pad day) (pad hour) (pad minute) (pad second) offset
+
+let private clock (value: string) =
+    let m = Regex.Match(value.Trim(), @"^(\d{1,2}):(\d{2})(?::(\d{2}))?\s*([AaPp])\.?\s*[Mm]\.?$")
+    if not m.Success then None
+    else
+        let hour = int m.Groups.[1].Value % 12 + (if m.Groups.[4].Value.ToUpperInvariant() = "P" then 12 else 0)
+        let second = if m.Groups.[3].Success then int m.Groups.[3].Value else 0
+        Some(hour, int m.Groups.[2].Value, second)
+
+let private sortNewestFirst events =
+    events |> List.sortByDescending (fun e -> e.OccurredAt)
+
+let private parseJsonWith build source =
+    match parse source with
+    | Error e -> Error e
+    | Ok json ->
+        try Ok(build json |> sortNewestFirst) with ex -> Error ex.Message
+
+let ups =
+    parseJsonWith (fun json ->
+        json
+        |> field "trackDetails"
+        |> items
+        |> List.collect (field "shipmentProgressActivities" >> items)
+        |> List.choose (fun a ->
+            let date = text (field "date" a) |> Option.map (fun d -> d.Split '/')
+            match date, text (field "time" a) |> Option.bind clock, text (field "activityScan" a) with
+            | Some [| month; day; year |], Some(h, m, s), Some summary ->
+                let milestone = field "milestoneName" a |> field "name" |> text
+                let status =
+                    match milestone with
+                    | Some "Delivered" -> Delivered
+                    | Some "Out for Delivery" -> OutForDelivery
+                    | Some "Label Created" -> PreTransit
+                    | _ -> classify summary
+                Some
+                    { OccurredAt = stamp (int year) (int month) (int day) h m s (text (field "gmtOffset" a) |> Option.defaultValue "")
+                      Status = status
+                      Summary = summary
+                      Location = text (field "location" a) }
+            | _ -> None))
+
+let fedex =
+    parseJsonWith (fun json ->
+        json
+        |> field "output"
+        |> field "packages"
+        |> items
+        |> List.collect (field "scanEventList" >> items)
+        |> List.choose (fun e ->
+            match text (field "date" e), text (field "time" e), text (field "status" e) with
+            | Some date, Some time, Some summary ->
+                let status =
+                    match text (field "statusCD" e) with
+                    | Some "DL" -> Delivered
+                    | Some "OD" -> OutForDelivery
+                    | Some "OC" -> PreTransit
+                    | Some "DE" -> AttemptFailed
+                    | Some "RS" -> ReturnedToSender
+                    | _ when flag (field "exception" e) || flag (field "delException" e) -> Exception
+                    | _ -> classify summary
+                Some
+                    { OccurredAt = date + "T" + time + (text (field "gmtOffset" e) |> Option.defaultValue "")
+                      Status = status
+                      Summary = summary
+                      Location = text (field "scanLocation" e) }
+            | _ -> None))
+
+let private months =
+    [ "January"; "February"; "March"; "April"; "May"; "June"; "July"; "August"; "September"; "October"; "November"; "December" ]
+
+let private paragraph cls (block: string) =
+    let m = Regex.Match(block, "<p class=\"" + cls + "\">([\\s\\S]*?)</p>")
+    if m.Success then
+        let inner = Regex.Replace(Regex.Replace(m.Groups.[1].Value, "<[^>]+>", " "), @"\s+", " ").Trim()
+        if inner = "" then None else Some inner
+    else None
+
+let usps (markup: string) : Result<Event list, string> =
+    let blocks = Regex.Split(markup, "<div class=\"tb-step") |> Array.skip 1 |> List.ofArray
+    let events =
+        blocks
+        |> List.choose (fun block ->
+            let date =
+                paragraph "tb-date" block
+                |> Option.map (fun d -> Regex.Match(d, @"^([A-Z][a-z]+) (\d{1,2}), (\d{4}),? (\d{1,2}:\d{2} [AP]M)"))
+                |> Option.filter (fun m -> m.Success && List.contains m.Groups.[1].Value months)
+            match date, paragraph "tb-status-detail" block with
+            | Some m, Some summary ->
+                clock m.Groups.[4].Value
+                |> Option.map (fun (h, mi, s) ->
+                    { OccurredAt = stamp (int m.Groups.[3].Value) (List.findIndex ((=) m.Groups.[1].Value) months + 1) (int m.Groups.[2].Value) h mi s ""
+                      Status = classify summary
+                      Summary = summary
+                      Location = paragraph "tb-location" block })
+            | _ -> None)
+    if List.isEmpty blocks then Error "no tracking steps" else Ok(sortNewestFirst events)

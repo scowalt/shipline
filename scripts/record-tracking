@@ -1,0 +1,13 @@
+#!/usr/bin/env bash
+set -euo pipefail
+if [[ $# -ne 3 ]]; then
+  echo "usage: scripts/record-tracking <ups|fedex|usps> <tracking-number> <fixture-name>" >&2
+  exit 64
+fi
+carrier=$1
+number=$2
+name=$3
+root=$(cd "$(dirname "$0")/.." && pwd)
+out="$root/fixtures/tracking/$carrier/$name"
+mkdir -p "$(dirname "$out")"
+exec camofox run --profile "shipline-track-$carrier" "$root/scripts/record_tracking.py" "$carrier" "$number" "$out"
