@@ -35,6 +35,14 @@ final class ShipmentStore {
         if let index = shipments.firstIndex(where: { $0.id == id }) { shipments[index] = updated }
     }
 
+    func setArchived(_ archived: Bool, for id: String) async throws(ShiplineAPIError) {
+        let updated = try await service.setArchived(shipmentID: id, archived)
+        if let index = shipments.firstIndex(where: { $0.id == id }) { shipments[index] = updated }
+    }
+
+    var active: [TrackedShipment] { shipments.filter { !$0.isArchived } }
+    var archived: [TrackedShipment] { shipments.filter(\.isArchived) }
+
     func add(_ request: AddShipmentRequest) async throws(ShiplineAPIError) {
         let added = try await service.add(request)
         shipments.removeAll { $0.id == added.id }

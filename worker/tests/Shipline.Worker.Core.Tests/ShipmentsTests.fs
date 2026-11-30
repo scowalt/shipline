@@ -129,11 +129,14 @@ let ``a shipment can name its destination place`` () =
     Assert.True(Result.isError (parseDeviceUpdate (sprintf "{\"destination\":\"%s\"}" (String.replicate 61 "x"))))
 
 [<Fact>]
-let ``a destination choice is a place name or null`` () =
-    Assert.Equal(Ok(Some "Home"), parseDestinationChoice """{"destination":"Home"}""")
-    Assert.Equal(Ok None, parseDestinationChoice """{"destination":null}""")
-    Assert.True(Result.isError (parseDestinationChoice """{}"""))
-    Assert.True(Result.isError (parseDestinationChoice "nope"))
+let ``a shipment change chooses a destination or archives`` () =
+    Assert.Equal(Ok(ChooseDestination(Some "Home")), parseShipmentChange """{"destination":"Home"}""")
+    Assert.Equal(Ok(ChooseDestination None), parseShipmentChange """{"destination":null}""")
+    Assert.Equal(Ok(SetArchived true), parseShipmentChange """{"archived":true}""")
+    Assert.Equal(Ok(SetArchived false), parseShipmentChange """{"archived":false}""")
+    Assert.True(Result.isError (parseShipmentChange """{"archived":"yes"}"""))
+    Assert.True(Result.isError (parseShipmentChange """{}"""))
+    Assert.True(Result.isError (parseShipmentChange "nope"))
 
 let private upsPage = """{"trackDetails":[{"shipToAddress":{"city":"SPRINGFIELD","state":"IL","country":"US"},"shipmentProgressActivities":[
   {"date":"11/12/2026","time":"9:00 A.M.","location":"LOUISVILLE, KY, US","activityScan":"Departed from Facility","gmtOffset":"-05:00"}]}]}"""

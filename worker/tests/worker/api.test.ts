@@ -42,6 +42,7 @@ type Shipment = {
   status: string;
   next_poll_at: string | null;
   last_error: string | null;
+  archived_at: string | null;
   destination: string | null;
   destination_city: string | null;
   destination_manual: boolean;
@@ -200,6 +201,20 @@ test("a shipment can be deleted with its events", async () => {
   expect((await api(`/v1/shipments/${id}`, { method: "DELETE" })).status).toBe(404);
   const re = await add("amazon", "113-0000000-0000099");
   expect((await shipment(re.id)).events).toEqual([]);
+});
+
+test("a shipment can be archived and restored", async () => {
+  const { id } = await add("ups", "1Z999AA10000000077");
+  const archived = await api(`/v1/shipments/${id}`, { method: "PATCH", body: JSON.stringify({ archived: true }) });
+  expect(archived.status).toBe(200);
+  const archivedAt = ((await archived.json()) as Shipment).archived_at;
+  expect(archivedAt).not.toBeNull();
+  await api(`/v1/shipments/${id}`, { method: "PATCH", body: JSON.stringify({ archived: true }) });
+  expect((await shipment(id)).archived_at).toBe(archivedAt);
+
+  await api(`/v1/shipments/${id}`, { method: "PATCH", body: JSON.stringify({ archived: false }) });
+  expect((await shipment(id)).archived_at).toBeNull();
+  expect((await api(`/v1/shipments/${id}`, { method: "PATCH", body: JSON.stringify({ archived: 1 }) })).status).toBe(400);
 });
 
 test("a destination comes from the device until a manual choice overrides it", async () => {
