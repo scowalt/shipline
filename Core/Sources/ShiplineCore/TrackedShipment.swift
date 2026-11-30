@@ -44,6 +44,27 @@ public struct TrackedShipment: Decodable, Hashable, Identifiable, Sendable {
 
 public struct ShipmentsResponse: Decodable, Hashable, Sendable {
     public var shipments: [TrackedShipment]
+
+    enum CodingKeys: String, CodingKey {
+        case shipments
+    }
+
+    public init(shipments: [TrackedShipment]) {
+        self.shipments = shipments
+    }
+
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        shipments = try container.decode([Readable].self, forKey: .shipments).compactMap(\.shipment)
+    }
+
+    private struct Readable: Decodable {
+        var shipment: TrackedShipment?
+
+        init(from decoder: any Decoder) throws {
+            shipment = try? TrackedShipment(from: decoder)
+        }
+    }
 }
 
 private struct WireEvent: Decodable {

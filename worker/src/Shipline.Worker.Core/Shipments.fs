@@ -8,6 +8,7 @@ type Carrier =
     | Fedex
     | Usps
     | Amazon
+    | Lasership
 
 let carrierName carrier =
     match carrier with
@@ -15,6 +16,7 @@ let carrierName carrier =
     | Fedex -> "fedex"
     | Usps -> "usps"
     | Amazon -> "amazon"
+    | Lasership -> "lasership"
 
 let parseCarrier (name: string) =
     match name.Trim().ToLowerInvariant() with
@@ -22,6 +24,7 @@ let parseCarrier (name: string) =
     | "fedex" -> Some Fedex
     | "usps" -> Some Usps
     | "amazon" -> Some Amazon
+    | "lasership" -> Some Lasership
     | _ -> None
 
 let statusName status =
@@ -56,7 +59,8 @@ let pollInterval (carrier: Carrier) (status: Status option) : int option =
         | Some Exception
         | None -> Some(minutes 60)
     match carrier with
-    | Amazon -> None
+    | Amazon
+    | Lasership -> None
     | Fedex -> interval |> Option.map (max fedexFloor)
     | Ups
     | Usps -> interval
@@ -74,7 +78,7 @@ let parseNewShipment (body: string) : Result<NewShipment, string> =
             text (field "tracking_number" json)
             |> Option.map (fun n -> n.Replace(" ", "").ToUpperInvariant())
         match text (field "carrier" json) |> Option.bind parseCarrier, number with
-        | None, _ -> Error "carrier must be ups, fedex, usps or amazon"
+        | None, _ -> Error "carrier must be ups, fedex, usps, amazon or lasership"
         | _, None -> Error "tracking_number is required"
         | Some carrier, Some number ->
             Ok { Carrier = carrier; TrackingNumber = number; Label = text (field "label" json) }
@@ -143,6 +147,7 @@ let ingest (carrier: Carrier) (outcome: RelayOutcome) : Poll =
         | Fedex -> fedex
         | Usps -> usps
         | Amazon -> fun _ -> Error "Amazon shipments are tracked by the phone"
+        | Lasership -> fun _ -> Error "LaserShip shipments are not read from a tracking page"
     match outcome with
     | Failed reason -> Unreadable reason
     | Fetched page ->

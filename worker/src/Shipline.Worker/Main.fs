@@ -242,7 +242,7 @@ let private claim (db: Database) =
             db
                 .prepare(
                     """UPDATE shipments SET poll_claimed_at = ?1
-                       WHERE archived_at IS NULL AND poll_requested_at IS NOT NULL AND carrier <> 'amazon'
+                       WHERE archived_at IS NULL AND poll_requested_at IS NOT NULL AND carrier IN ('ups', 'fedex', 'usps')
                          AND (poll_claimed_at IS NULL OR poll_claimed_at <= ?1 - ?2)
                        RETURNING id, carrier, tracking_number"""
                 )
@@ -417,7 +417,7 @@ let scheduled (_controller: obj) (env: Env) (context: Context) : unit =
             [| env.db
                    .prepare(
                        """UPDATE shipments SET poll_requested_at = ?1
-                          WHERE archived_at IS NULL AND poll_requested_at IS NULL AND carrier <> 'amazon'
+                          WHERE archived_at IS NULL AND poll_requested_at IS NULL AND carrier IN ('ups', 'fedex', 'usps')
                             AND next_poll_at IS NOT NULL AND next_poll_at <= ?1"""
                    )
                    .bind(box now)

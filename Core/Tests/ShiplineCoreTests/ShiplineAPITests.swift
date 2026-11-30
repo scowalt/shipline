@@ -20,6 +20,19 @@ private func fixtureShipments() throws -> [TrackedShipment] {
     #expect(delivered.updatedAt == Date(timeIntervalSinceReferenceDate: 817_743_840.654))
 }
 
+@Test func aShipmentFromAnUnknownCarrierDoesNotHideTheOthers() throws {
+    let body = """
+    {"shipments":[
+      {"id":"a","carrier":"teleport","tracking_number":"TP0000000001","label":null,"updated_at":"2026-11-30T12:00:00Z","events":[]},
+      {"id":"b","carrier":"lasership","tracking_number":"1LSCYM0000000000","label":"Air filters","updated_at":"2026-11-30T12:00:00Z","events":[]},
+      {"id":"c","carrier":"amazon","tracking_number":"113-0000000-0000000","label":"Desk lamp","updated_at":"2026-11-30T12:00:00Z","events":[]}
+    ]}
+    """
+    let shipments = try ShiplineAPI.decode(ShipmentsResponse.self, from: HTTPResponse(status: 200, body: Data(body.utf8))).shipments
+    #expect(shipments.map(\.id) == ["b", "c"])
+    #expect(shipments.map(\.carrier) == [.lasership, .amazon])
+}
+
 @Test func aShipmentTheCarrierHasNotReportedAwaitsTheCarrier() throws {
     let pending = try fixtureShipments()[1]
     #expect(pending.status == .awaitingCarrier)

@@ -89,6 +89,13 @@ let ``Amazon shipments are never polled`` () =
     Assert.Equal(Some Amazon, parseCarrier "Amazon")
 
 [<Fact>]
+let ``LaserShip shipments are accepted but never polled`` () =
+    Assert.Equal(Some Lasership, parseCarrier "LaserShip")
+    Assert.Equal("lasership", carrierName Lasership)
+    Assert.Equal(None, pollInterval Lasership None)
+    Assert.Equal(None, pollInterval Lasership (Some InTransit))
+
+[<Fact>]
 let ``a device update carries events and the newest status wins`` () =
     let body =
         """{"source":"device","status":"PreTransit","estimated_delivery":"2026-11-30","events":[
