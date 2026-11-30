@@ -18,6 +18,8 @@ private func fixtureShipments() throws -> [TrackedShipment] {
     #expect(delivered.status == .delivered(at: Date(timeIntervalSinceReferenceDate: 816_379_800)))
     #expect(delivered.shipment.timeline.map(\.status).dropFirst() == [.outForDelivery, .preTransit])
     #expect(delivered.updatedAt == Date(timeIntervalSinceReferenceDate: 817_743_840.654))
+    #expect(!delivered.isArchived)
+    #expect(shipments[1].archivedAt == Date(timeIntervalSinceReferenceDate: 816_861_600.123))
 }
 
 @Test func aShipmentFromAnUnknownCarrierDoesNotHideTheOthers() throws {
@@ -162,4 +164,13 @@ private func fixtureShipments() throws -> [TrackedShipment] {
     #expect(try JSONSerialization.jsonObject(with: try #require(chosen.body)) as? [String: String] == ["destination": "Home"])
     let cleared = try #require(api.setDestination(shipmentID: "s1", nil).body)
     #expect(String(decoding: cleared, as: UTF8.self) == #"{"destination":null}"#)
+}
+
+@Test func archivingIsAPatchThatCanBeUndone() throws {
+    let api = ShiplineAPI(token: "t")
+    let archived = api.setArchived(shipmentID: "s1", true)
+    #expect(archived.method == .patch)
+    #expect(archived.url.absoluteString == "https://shipline.scowalt.com/v1/shipments/s1")
+    #expect(String(decoding: try #require(archived.body), as: UTF8.self) == #"{"archived":true}"#)
+    #expect(String(decoding: try #require(api.setArchived(shipmentID: "s1", false).body), as: UTF8.self) == #"{"archived":false}"#)
 }

@@ -30,7 +30,7 @@
       "next_poll_at": "2026-11-30T17:00:00Z",
       "last_polled_at": null,
       "last_error": "page unreadable",
-      "archived_at": null,
+      "archived_at": "2026-11-20T10:00:00.123Z",
       "events": []
     }
   ]

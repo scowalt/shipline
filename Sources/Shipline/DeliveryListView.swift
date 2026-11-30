@@ -50,21 +50,23 @@ struct DeliveryListView: View {
                 Button("Try Again") { Task { await store.refresh() } }
             }
         default:
-            if store.shipments.isEmpty {
+            if store.active.isEmpty {
                 ContentUnavailableView {
                     Label("No Deliveries", systemImage: "shippingbox")
                 } description: {
                     Text(store.unreadable > 0 ? ShipmentsResponse.unreadableNotice(store.unreadable) : "Add a tracking number to follow a package.")
                 } actions: {
                     Button("Add Delivery") { adding = true }
+                    if !store.archived.isEmpty { doneLink }
                 }
             } else {
-                let sections = DeliveryGroups.sections(store.shipments, places: places.places)
+                let sections = DeliveryGroups.sections(store.active, places: places.places)
                 List {
                     ForEach(sections) { section in
                         Section {
                             ForEach(section.shipments) { shipment in
                                 NavigationLink(value: shipment) { ShipmentRow(shipment: shipment) }
+                                    .swipeActions { ArchiveButton(store: store, shipment: shipment) }
                             }
                         } header: {
                             Label(section.title, systemImage: section.kind.symbol)
@@ -74,9 +76,61 @@ struct DeliveryListView: View {
                             }
                         }
                     }
+                    if !store.archived.isEmpty {
+                        Section { doneLink }
+                    }
                 }
             }
         }
+    }
+
+    private var doneLink: some View {
+        NavigationLink {
+            DoneListView(store: store)
+        } label: {
+            LabeledContent {
+                Text(store.archived.count, format: .number)
+            } label: {
+                Label("Done", systemImage: "checkmark.circle")
+            }
+        }
+    }
+}
+
+struct DoneListView: View {
+    let store: ShipmentStore
+
+    var body: some View {
+        List {
+            ForEach(store.archived) { shipment in
+                NavigationLink(value: shipment) { ShipmentRow(shipment: shipment) }
+                    .swipeActions { ArchiveButton(store: store, shipment: shipment) }
+            }
+        }
+        .overlay {
+            if store.archived.isEmpty {
+                ContentUnavailableView("Nothing Done", systemImage: "checkmark.circle")
+            }
+        }
+        .navigationTitle("Done")
+    }
+}
+
+struct ArchiveButton: View {
+    let store: ShipmentStore
+    let shipment: TrackedShipment
+
+    var body: some View {
+        Button {
+            Task { try? await store.setArchived(!shipment.isArchived, for: shipment.id) }
+        } label: {
+            if shipment.isArchived {
+                Label("Restore", systemImage: "arrow.uturn.backward")
+            } else {
+                Label("Done", systemImage: "checkmark")
+            }
+        }
+        .tint(shipment.isArchived ? .blue : .green)
     }
 }
 

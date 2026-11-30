@@ -7,7 +7,7 @@ project `shipline`, `prod`). `/health` is public.
 | --- | --- | --- |
 | `POST /v1/shipments` | `{"carrier":"ups"\|"fedex"\|"usps"\|"amazon"\|"lasership","tracking_number":"…","label":"…"?,"destination":"…"?}` | `201` with the shipment. Adding a known number again un-archives it. |
 | `PUT /v1/shipments/{id}/events` | `{"source":"device","status":"…"?,"estimated_delivery":"YYYY-MM-DD"?,"destination":"…"?,"events":[{"occurred_at","status","summary","location"?}]}` | `200` with the shipment. Events merge with the stored ones. An Amazon or LaserShip shipment becomes `source: "device"`. A UPS, FedEx or USPS shipment keeps `source: "relay"`, and its device events are dropped once its carrier page shows events. `404` when there is no such shipment. |
-| `PATCH /v1/shipments/{id}` | `{"destination":"…"\|null}` | `200` with the shipment. Sets the destination by hand; later `POST` and `PUT` destinations no longer change it. `404` when there is no such shipment. |
+| `PATCH /v1/shipments/{id}` | `{"destination":"…"\|null}` or `{"archived":true\|false}` | `200` with the shipment. `destination` sets the destination by hand; later `POST` and `PUT` destinations no longer change it. `archived: true` marks the shipment done: it sets `archived_at`, which stops polling and hides it from the app's list. `archived: false` clears it. `404` when there is no such shipment. |
 | `DELETE /v1/shipments/{id}` | | `204`, deleting the shipment and its events. `404` when there is no such shipment. |
 | `GET /v1/shipments` | | `{"shipments":[…]}`, newest first, each with `events` newest first |
 | `GET /v1/relay/requests?wait=20` | | `{"requests":[{"id","carrier","tracking_number"}]}`. Waits up to `wait` seconds (max 20) for work and claims it for 10 minutes. |
