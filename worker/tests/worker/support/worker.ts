@@ -6,10 +6,25 @@ const workerRoot = join(import.meta.dir, "..", "..", "..");
 const wrangler = join(workerRoot, "node_modules", "wrangler", "bin", "wrangler.js");
 const startupDeadlineMs = 60_000;
 
+export const apiToken = "test-token";
+
 export type RunningWorker = {
   url: string;
+  sql: (statement: string) => Promise<void>;
   stop: () => Promise<void>;
 };
+
+async function wranglerOnce(args: string[]): Promise<void> {
+  const child = Bun.spawn(["node", wrangler, ...args], {
+    cwd: workerRoot,
+    env: { ...process.env, WRANGLER_SEND_METRICS: "false", CI: "true" },
+    stdin: "ignore",
+    stdout: "pipe",
+    stderr: "pipe",
+  });
+  const [out, err, code] = await Promise.all([new Response(child.stdout).text(), new Response(child.stderr).text(), child.exited]);
+  if (code !== 0) throw new Error(`wrangler ${args.join(" ")} exited ${code}\n${out}${err}`);
+}
 
 function freePort(): number {
   const listener = Bun.listen({ hostname: "127.0.0.1", port: 0, socket: { data() {} } });
@@ -25,6 +40,9 @@ async function drain(stream: ReadableStream<Uint8Array>, into: string[]): Promis
 
 export async function startWorker(): Promise<RunningWorker> {
   const persistTo = mkdtempSync(join(tmpdir(), "shipline-worker-"));
+  const local = ["--local", "--persist-to", persistTo];
+  await wranglerOnce(["d1", "migrations", "apply", "shipline", ...local]);
+  const sql = (statement: string) => wranglerOnce(["d1", "execute", "shipline", ...local, "--command", statement]);
   const port = freePort();
   const child = Bun.spawn(
     [
@@ -40,6 +58,9 @@ export async function startWorker(): Promise<RunningWorker> {
       "--persist-to",
       persistTo,
       "--show-interactive-dev-session=false",
+      "--test-scheduled",
+      "--var",
+      `SHIPLINE_API_TOKEN:${apiToken}`,
     ],
     {
       cwd: workerRoot,
@@ -63,7 +84,7 @@ export async function startWorker(): Promise<RunningWorker> {
   const deadline = Date.now() + startupDeadlineMs;
   while (Date.now() < deadline && child.exitCode === null) {
     try {
-      if ((await fetch(`${url}/health`)).ok) return { url, stop };
+      if ((await fetch(`${url}/health`)).ok) return { url, sql, stop };
     } catch {}
     await Bun.sleep(250);
   }

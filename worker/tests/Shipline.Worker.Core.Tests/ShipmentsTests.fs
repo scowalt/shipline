@@ -1,0 +1,83 @@
+module Shipline.Worker.Core.Tests.ShipmentsTests
+
+open System.IO
+open Xunit
+open Shipline.Worker.Core.Tracking
+open Shipline.Worker.Core.Shipments
+
+let private fixture path =
+    let rec up (dir: DirectoryInfo | null) =
+        match dir with
+        | null -> failwith "fixtures/tracking not found above the test binary"
+        | dir ->
+            let candidate = Path.Combine(dir.FullName, "fixtures", "tracking", path)
+            if File.Exists candidate then candidate else up dir.Parent
+    File.ReadAllText(up (DirectoryInfo System.AppContext.BaseDirectory))
+
+[<Fact>]
+let ``polling follows the adaptive schedule`` () =
+    Assert.Equal(Some(6 * 3600), pollInterval Ups (Some PreTransit))
+    Assert.Equal(Some 3600, pollInterval Ups (Some InTransit))
+    Assert.Equal(Some 600, pollInterval Usps (Some OutForDelivery))
+    Assert.Equal(None, pollInterval Ups (Some Delivered))
+    Assert.Equal(Some 3600, pollInterval Ups None)
+
+[<Fact>]
+let ``FedEx is never polled more often than every 30 minutes`` () =
+    Assert.Equal(Some 1800, pollInterval Fedex (Some OutForDelivery))
+    Assert.Equal(Some(6 * 3600), pollInterval Fedex (Some PreTransit))
+    Assert.Equal(None, pollInterval Fedex (Some Delivered))
+
+[<Fact>]
+let ``a new shipment needs a known carrier and a tracking number`` () =
+    Assert.Equal(
+        Ok { Carrier = Ups; TrackingNumber = "1Z2EE9400306563242"; Label = Some "Shoes" },
+        parseNewShipment """{"carrier":"UPS","tracking_number":"1z2ee 9400306563242","label":"Shoes"}"""
+    )
+    Assert.True(Result.isError (parseNewShipment """{"carrier":"pigeon","tracking_number":"1"}"""))
+    Assert.True(Result.isError (parseNewShipment """{"carrier":"ups"}"""))
+    Assert.True(Result.isError (parseNewShipment "nope"))
+
+[<Fact>]
+let ``relay results carry a page or an error`` () =
+    Assert.Equal(
+        Ok [ { Id = "a"; Outcome = Fetched "{}" }; { Id = "b"; Outcome = Failed "timeout" } ],
+        parseRelayResults """{"results":[{"id":"a","body":"{}"},{"id":"b","error":"timeout"}]}"""
+    )
+    Assert.True(Result.isError (parseRelayResults """{"results":[{"id":"a"}]}"""))
+    Assert.True(Result.isError (parseRelayResults """{"results":[]}"""))
+
+[<Fact>]
+let ``ingest parses with the carrier's parser and cleans for display`` () =
+    match ingest Ups (Fetched(fixture "ups/delivered.json")) with
+    | Tracked events ->
+        Assert.Equal(7, events.Length)
+        Assert.Equal({ Event.OccurredAt = "2026-11-14T15:10:00-05:00"; Status = Delivered; Summary = "Delivered"; Location = Some "New York, NY" }, events.Head)
+        Assert.Equal(None, (List.last events).Location)
+        Assert.Equal(Some Delivered, latestStatus (Tracked events))
+    | Unreadable reason -> failwith reason
+
+[<Fact>]
+let ``unreadable pages and relay failures are recorded, not thrown`` () =
+    Assert.True(
+        match ingest Fedex (Fetched "<html>blocked</html>") with
+        | Unreadable _ -> true
+        | Tracked _ -> false
+    )
+    Assert.Equal(Unreadable "timeout", ingest Usps (Failed "timeout"))
+    Assert.Equal(None, latestStatus (Unreadable "timeout"))
+
+[<Fact>]
+let ``only the exact bearer token is authorized`` () =
+    Assert.True(authorized "secret" (Some "Bearer secret"))
+    Assert.False(authorized "secret" (Some "Bearer secreT"))
+    Assert.False(authorized "secret" (Some "Bearer secret2"))
+    Assert.False(authorized "secret" (Some "secret"))
+    Assert.False(authorized "secret" None)
+    Assert.False(authorized "" (Some "Bearer "))
+
+[<Fact>]
+let ``statuses round-trip through their stored names`` () =
+    for status in [ PreTransit; InTransit; OutForDelivery; Delivered; AttemptFailed; Exception; ReturnedToSender ] do
+        Assert.Equal(Some status, parseStatus (statusName status))
+    Assert.Equal(None, parseStatus "unknown")

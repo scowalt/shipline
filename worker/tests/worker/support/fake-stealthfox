@@ -1,0 +1,9 @@
+#!/usr/bin/env bash
+set -euo pipefail
+carrier=$5
+out=$7
+fixtures="$(cd "$(dirname "$0")/../../../.." && pwd)/fixtures/tracking/$carrier"
+case $carrier in
+  usps) cp "$fixtures/delivered.html" "$out.html" ;;
+  *) cp "$fixtures/delivered.json" "$out.json" ;;
+esac

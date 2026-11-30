@@ -119,3 +119,15 @@ let parse (source: string) : Result<Json, string> =
         if i <> source.Length then fail "trailing data"
         Ok result
     with ex -> Error ex.Message
+
+let rec serialize (json: Json) : string =
+    match json with
+    | JNull -> "null"
+    | JBool b -> if b then "true" else "false"
+    | JNumber n -> if not (Double.IsNaN n || Double.IsInfinity n) then (if n = Math.Floor n && abs n < 1e15 then string (int64 n) else string n) else "null"
+    | JString s -> Reply.quoted s
+    | JArray xs -> "[" + (xs |> List.map serialize |> String.concat ",") + "]"
+    | JObject fields -> "{" + (fields |> List.map (fun (k, v) -> Reply.quoted k + ":" + serialize v) |> String.concat ",") + "}"
+
+let optional (value: string option) : Json =
+    value |> Option.map JString |> Option.defaultValue JNull

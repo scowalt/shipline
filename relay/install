@@ -1,0 +1,16 @@
+#!/usr/bin/env bash
+set -euo pipefail
+root=$(cd "$(dirname "$0")/.." && pwd)
+project=942fb869-f931-49e6-acd5-48caecce707f
+dest="$HOME/.local/share/shipline-relay"
+mkdir -p "$dest/relay" "$dest/scripts" "$HOME/.config/shipline" "$HOME/.config/systemd/user"
+install -m 0644 "$root/relay/relay.ts" "$dest/relay/relay.ts"
+install -m 0644 "$root/scripts/record_tracking.py" "$dest/scripts/record_tracking.py"
+install -m 0644 "$root/relay/shipline-relay.service" "$HOME/.config/systemd/user/shipline-relay.service"
+umask 077
+token=$(infisical secrets get SHIPLINE_API_TOKEN --projectId "$project" --env prod --plain --silent)
+printf 'SHIPLINE_API_TOKEN=%s\n' "$token" > "$HOME/.config/shipline/relay.env"
+systemctl --user daemon-reload
+systemctl --user enable shipline-relay.service
+systemctl --user restart shipline-relay.service
+systemctl --user --no-pager status shipline-relay.service | head -5
