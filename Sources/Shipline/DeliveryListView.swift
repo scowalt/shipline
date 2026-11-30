@@ -84,13 +84,20 @@ struct ShipmentRow: View {
     let shipment: TrackedShipment
 
     var body: some View {
+        HStack(alignment: .center, spacing: 14) {
+            ArrivalBadge(arrival: shipment.arrival(), status: shipment.status)
+            details
+        }
+        .padding(.vertical, 2)
+    }
+
+    private var details: some View {
         VStack(alignment: .leading, spacing: 4) {
             HStack {
                 Text(shipment.title).font(.headline).lineLimit(1)
                 Spacer()
                 Text(shipment.carrier.displayName).font(.caption).foregroundStyle(.secondary)
             }
-            StatusBadge(status: shipment.status)
             if let event = shipment.latestEvent {
                 Text([event.summary, event.location].compactMap(\.self).joined(separator: " · "))
                     .font(.subheadline)
@@ -99,9 +106,55 @@ struct ShipmentRow: View {
                 Text(event.occurredAt, format: .relative(presentation: .named))
                     .font(.caption)
                     .foregroundStyle(.tertiary)
+            } else {
+                Text(shipment.status.title)
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
             }
         }
-        .padding(.vertical, 2)
+    }
+}
+
+struct ArrivalBadge: View {
+    let arrival: Arrival
+    let status: DeliveryStatus
+
+    private var tint: Color { status.tint }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            switch arrival {
+            case .inDays(0):
+                Image(systemName: "truck.box.fill").font(.title2)
+                Text("today").font(.caption2.weight(.semibold))
+            case .inDays(let days):
+                Text(days, format: .number).font(.system(.title, design: .rounded, weight: .bold))
+                Text(days == 1 ? "day" : "days").font(.caption2.weight(.semibold))
+            case .delivered:
+                Image(systemName: "checkmark").font(.title2.weight(.bold))
+            case .overdue:
+                Image(systemName: "exclamationmark").font(.title2.weight(.bold))
+                Text("late").font(.caption2.weight(.semibold))
+            case .unknown:
+                Image(systemName: status.symbol).font(.title2)
+            }
+        }
+        .foregroundStyle(tint)
+        .frame(width: 52, height: 52)
+        .background(tint.opacity(0.14), in: .rect(cornerRadius: 12))
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(accessibilityText)
+    }
+
+    private var accessibilityText: String {
+        switch arrival {
+        case .inDays(0): "Arrives today"
+        case .inDays(1): "Arrives in 1 day"
+        case .inDays(let days): "Arrives in \(days) days"
+        case .delivered: "Delivered"
+        case .overdue: "Past its estimated delivery"
+        case .unknown: "\(status.title), no delivery estimate"
+        }
     }
 }
 
