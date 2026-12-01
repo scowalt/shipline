@@ -9,13 +9,18 @@ bundle_id=com.scowalt.shipline
 remote_dir=shipline-sim/$device
 
 remote() {
-  local script
-  script="set -- $(printf '%q ' "$@")"$'\n'"$(cat)"
+  local script errors status
+  script="trap 'echo shipline-exit=\$? >&2' EXIT"$'\n'"set -- $(printf '%q ' "$@")"$'\n'"$(cat)"
+  errors=$(mktemp)
   if [[ -z $host ]]; then
-    bash -s <<<"$script"
+    bash -s <<<"$script" 2>"$errors" || true
   else
-    ssh -o BatchMode=yes -o RemoteCommand=none -o ClearAllForwardings=yes -T "$host" bash -s <<<"$script"
+    ssh -o BatchMode=yes -o RemoteCommand=none -o ClearAllForwardings=yes -T "$host" bash -s <<<"$script" 2>"$errors" || true
   fi
+  status=$(sed -n 's/^shipline-exit=//p' "$errors" | tail -1)
+  grep -v '^shipline-exit=' "$errors" >&2 || true
+  rm -f "$errors"
+  return "${status:-255}"
 }
 
 # shellcheck disable=SC2016
