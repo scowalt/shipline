@@ -12,7 +12,7 @@ struct AmazonView: View {
         AmazonWebView(webView: capturer.webView)
             .ignoresSafeArea(edges: .bottom)
             .navigationTitle("Amazon")
-            .navigationBarTitleDisplayMode(.inline)
+            .inlineNavigationTitle()
             .safeAreaInset(edge: .bottom) {
                 VStack(spacing: 0) {
                     sync
@@ -112,6 +112,15 @@ struct AmazonView: View {
     }
 }
 
+#if os(macOS)
+struct AmazonWebView: NSViewRepresentable {
+    let webView: WKWebView
+
+    func makeNSView(context: Context) -> WKWebView { webView }
+
+    func updateNSView(_ nsView: WKWebView, context: Context) {}
+}
+#else
 struct AmazonWebView: UIViewRepresentable {
     let webView: WKWebView
 
@@ -119,3 +128,4 @@ struct AmazonWebView: UIViewRepresentable {
 
     func updateUIView(_ uiView: WKWebView, context: Context) {}
 }
+#endif

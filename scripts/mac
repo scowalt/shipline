@@ -1,0 +1,125 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+root=$(cd "$(dirname "$0")/.." && pwd)
+host=${SHIPLINE_MAC_HOST-minith}
+remote_dir=shipline-mac
+infisical_project=942fb869-f931-49e6-acd5-48caecce707f
+ssh_opts=(-o BatchMode=yes -o RemoteCommand=none -o ClearAllForwardings=yes -T)
+
+remote() {
+  local script errors status
+  script="trap 'echo shipline-exit=\$? >&2' EXIT"$'\n'"set -- $(printf '%q ' "$@")"$'\n'"$(cat)"
+  errors=$(mktemp)
+  if [[ -z $host ]]; then
+    bash -s <<<"$script" 2>"$errors" || true
+  else
+    ssh "${ssh_opts[@]}" "$host" bash -s <<<"$script" 2>"$errors" || true
+  fi
+  status=$(sed -n 's/^shipline-exit=//p' "$errors" | tail -1)
+  grep -v '^shipline-exit=' "$errors" >&2 || true
+  rm -f "$errors"
+  return "${status:-255}"
+}
+
+# shellcheck disable=SC2016
+prelude='export PATH=/opt/homebrew/bin:/usr/bin:/bin:/usr/sbin:/sbin:$PATH
+set -euo pipefail
+cd ~/'"$remote_dir"'
+app=$PWD/DerivedData/Build/Products/Debug/Shipline.app'
+
+sync() {
+  local excludes=(--exclude .git --exclude .build --exclude xtool --exclude DerivedData --exclude '*.xcodeproj' --exclude worker --exclude relay --exclude fixtures)
+  if [[ -z $host ]]; then
+    mkdir -p "$HOME/$remote_dir"
+    rsync -a --delete "${excludes[@]}" "$root/" "$HOME/$remote_dir/src/"
+  else
+    ssh "${ssh_opts[@]}" "$host" "mkdir -p $remote_dir"
+    rsync -a --delete "${excludes[@]}" -e "ssh ${ssh_opts[*]}" "$root/" "$host:$remote_dir/src/"
+  fi
+}
+
+token() {
+  infisical secrets-manager secrets get SHIPLINE_API_TOKEN --projectId "$infisical_project" --env prod --plain --silent
+}
+
+build() {
+  sync
+  remote "$(token)" <<EOF
+$prelude
+(cd src/Mac && xcodegen generate --quiet)
+xcodebuild -project src/Mac/ShiplineMac.xcodeproj -scheme ShiplineMac -configuration Debug -derivedDataPath DerivedData -quiet build
+/usr/libexec/PlistBuddy -c "Set :ShiplineAPIToken \$1" "\$app/Contents/Info.plist"
+codesign -f -s - --entitlements src/Mac/Support/ShiplineMac.entitlements "\$app" 2>/dev/null
+echo "\$app"
+EOF
+}
+
+launch() {
+  remote "$@" <<EOF
+$prelude
+pkill -x Shipline 2>/dev/null || true
+sleep 1
+open -n "\$app" --args "\$@"
+EOF
+}
+
+screenshot() {
+  local out=${1:?usage: mac screenshot <file.png>}
+  remote <<'EOF' >"$out"
+f=$(mktemp -d)/s.png
+if ! screencapture -x "$f"; then
+  echo "screencapture failed: grant Screen Recording to $(readlink -f /opt/homebrew/opt/tailscale/bin/tailscaled) (Tailscale SSH), again after each Tailscale upgrade" >&2
+  exit 1
+fi
+sips -Z 1600 "$f" >/dev/null
+cat "$f"
+EOF
+  echo "$out"
+}
+
+click() {
+  local x=${1:?usage: mac click <x> <y>} y=${2:?usage: mac click <x> <y>}
+  remote "$x" "$y" <<EOF
+tool=~/shipline-mac/click
+if [[ ! -x \$tool || ~/shipline-mac/src/scripts/mac-tools/click.swift -nt \$tool ]]; then
+  swiftc -O ~/shipline-mac/src/scripts/mac-tools/click.swift -o \$tool
+fi
+\$tool "\$1" "\$2"
+EOF
+}
+
+snapshot() {
+  local out=${1:?usage: mac snapshot <file.png> [args]}
+  shift
+  remote "$@" <<EOF >"$out"
+$prelude
+pkill -x Shipline 2>/dev/null || true
+shot=~/Library/Containers/com.scowalt.shipline/Data/tmp/snapshot.png
+rm -f "\$shot"
+open -W -n "\$app" --args -snapshot snapshot "\$@"
+cat "\$shot"
+EOF
+  echo "$out"
+}
+
+exec_remote() {
+  remote "${1:?usage: mac exec <script>}" <<EOF
+$prelude
+eval "\$1"
+EOF
+}
+
+case ${1:-} in
+  build) build ;;
+  launch) shift; launch "$@" ;;
+  snapshot) shift; snapshot "$@" ;;
+  screenshot) shift; screenshot "$@" ;;
+  click) shift; click "$@" ;;
+  exec) shift; exec_remote "$@" ;;
+  run) shift; build; launch "$@" ;;
+  *)
+    echo "usage: scripts/mac {build|launch [args]|snapshot <png> [args]|screenshot <png>|click <x> <y>|exec <script>|run [args]}" >&2
+    exit 2
+    ;;
+esac

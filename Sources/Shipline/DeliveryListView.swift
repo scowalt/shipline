@@ -2,7 +2,7 @@ import ShiplineCore
 import SwiftUI
 
 struct DeliveryListView: View {
-    @State private var store = ShipmentStore()
+    let store: ShipmentStore
     @State private var adding = false
     @State private var places = PlacesModel.shared
 
@@ -12,7 +12,7 @@ struct DeliveryListView: View {
                 .navigationTitle("Deliveries")
                 .navigationDestination(for: TrackedShipment.self) { ShipmentDetailView(store: store, shipmentID: $0.id) }
                 .toolbar {
-                    ToolbarItem(placement: .topBarLeading) {
+                    ToolbarItem(placement: .leadingBar) {
                         NavigationLink { SettingsView() } label: { Label("Settings", systemImage: "gearshape") }
                     }
                     ToolbarItem(placement: .primaryAction) {

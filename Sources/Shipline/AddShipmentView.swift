@@ -20,7 +20,7 @@ struct AddShipmentView: View {
             Form {
                 Section {
                     TextField("Tracking number", text: $number)
-                        .textInputAutocapitalization(.characters)
+                        .capitalization(.characters)
                         .autocorrectionDisabled()
                         .monospaced()
                         .focused($numberFocused)
@@ -45,7 +45,7 @@ struct AddShipmentView: View {
             }
             .onAppear { numberFocused = true }
             .navigationTitle("Add Delivery")
-            .navigationBarTitleDisplayMode(.inline)
+            .inlineNavigationTitle()
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {

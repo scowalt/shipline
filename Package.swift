@@ -11,10 +11,12 @@ let package = Package(
     name: "Shipline",
     platforms: [
         .iOS(.v26),
+        .macOS(.v26),
     ],
     products: [
         .library(name: "Shipline", targets: ["Shipline"]),
         .library(name: "ShiplineWidget", targets: ["ShiplineWidget"]),
+        .library(name: "ShiplineKit", targets: ["ShiplineKit"]),
     ],
     dependencies: [
         .package(path: "Core"),

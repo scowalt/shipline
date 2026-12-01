@@ -1,0 +1,53 @@
+name: ShiplineMac
+options:
+  bundleIdPrefix: com.scowalt
+  deploymentTarget:
+    macOS: "26.0"
+packages:
+  Shipline:
+    path: ..
+  ShiplineCore:
+    path: ../Core
+settings:
+  base:
+    SWIFT_VERSION: "6.2"
+    SWIFT_DEFAULT_ACTOR_ISOLATION: MainActor
+    SWIFT_APPROACHABLE_CONCURRENCY: YES
+    MARKETING_VERSION: "1.0"
+    CURRENT_PROJECT_VERSION: "1"
+targets:
+  ShiplineMac:
+    type: application
+    platform: macOS
+    sources:
+      - path: Sources
+      - path: ../Sources/Shipline
+        excludes:
+          - ShiplineApp.swift
+      - path: ../Support/Assets.xcassets
+    dependencies:
+      - package: Shipline
+        product: ShiplineKit
+      - package: ShiplineCore
+    info:
+      path: Support/ShiplineMac-Info.plist
+      properties:
+        CFBundleDisplayName: Shipline
+        CFBundleName: Shipline
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        LSApplicationCategoryType: public.app-category.utilities
+        ShiplineAPIToken: ""
+    entitlements:
+      path: Support/ShiplineMac.entitlements
+      properties:
+        com.apple.security.app-sandbox: true
+        com.apple.security.network.client: true
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.scowalt.shipline
+        PRODUCT_NAME: Shipline
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        CODE_SIGN_IDENTITY: "-"
+        CODE_SIGN_STYLE: Manual
+        ENABLE_HARDENED_RUNTIME: YES

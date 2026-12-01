@@ -20,7 +20,8 @@ changes and the [comment-free source](.comment-policy/README.md) check.
 | --- | --- |
 | `Core/` | `ShiplineCore`: domain and DTOs. Builds and tests on Linux and macOS. |
 | `Sources/ShiplineKit/` | Platform-neutral app services: App Group, HTTP transport and the shipments service. |
-| `Sources/Shipline/` | The SwiftUI iOS app. |
+| `Sources/Shipline/` | The SwiftUI app views, shared by iOS and macOS. |
+| `Mac/` | The macOS app: menu bar extra, main window, xcodegen spec. |
 | `Sources/ShiplineWidget/` | WidgetKit widgets and, later, the Live Activity. |
 | `worker/` | Cloudflare Worker in F# compiled by Fable. See [worker/README.md](worker/README.md). |
 | `Support/` | Info.plist, entitlements and the app icon. |
@@ -47,6 +48,25 @@ scripts/sim smoke
 `smoke` passes when the app process is running. `install` removes
 `aps-environment` before installing, because the simulator refuses to launch an
 ad hoc build that has it.
+
+## Mac app
+
+xtool builds iOS only, so `scripts/mac` syncs the source to a Mac over SSH
+(`SHIPLINE_MAC_HOST`, default `minith`; empty runs locally), generates
+`Mac/ShiplineMac.xcodeproj` with xcodegen and builds it with Xcode. It writes
+`SHIPLINE_API_TOKEN` from Infisical into the built app's Info.plist, never into
+the repository.
+
+```sh
+scripts/mac run
+scripts/mac snapshot menu.png
+```
+
+`snapshot` renders the menu bar content to a PNG from inside the app.
+`screenshot <png>` and `click <x> <y>` drive the real screen. SSH to minith is
+Tailscale SSH, so they need `tailscaled` (the Homebrew Cellar path) granted
+Screen Recording and Device Control and Data Access, again after each Tailscale
+upgrade.
 
 ## API token
 
