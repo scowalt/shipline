@@ -47,6 +47,7 @@ type Shipment = {
   destination_city: string | null;
   destination_manual: boolean;
   order_id: string | null;
+  label: string | null;
   events: { occurred_at: string; status: string; summary: string; location: string | null }[];
 };
 
@@ -261,4 +262,41 @@ test("a shipment keeps the order number it was sent", async () => {
 
   const { id: plain } = await add("amazon", "TBA000000000079");
   expect((await shipment(plain)).order_id).toBeNull();
+});
+
+test("the phone's package takes over the entry an Amazon email made for its order", async () => {
+  const order = "114-0000000-0000090";
+  const { id } = await add("amazon", order, "Amazon: Oral Care");
+  await api(`/v1/shipments/${id}/events`, {
+    method: "PUT",
+    body: JSON.stringify({ source: "device", order_id: order, events: [{ occurred_at: "2026-11-30T23:01:51Z", status: "InTransit", summary: "Shipped" }] }),
+  });
+
+  const created = await api("/v1/shipments", {
+    method: "POST",
+    body: JSON.stringify({ carrier: "amazon", tracking_number: "TBA000000000090", label: "CariFree toothpaste", order_id: order }),
+  });
+  const merged = (await created.json()) as { id: string };
+
+  const { shipments } = (await (await api("/v1/shipments")).json()) as { shipments: Shipment[] };
+  const forOrder = shipments.filter((s) => s.order_id === order || s.tracking_number === order);
+  expect(forOrder.map((s) => [s.id, s.tracking_number])).toEqual([[merged.id, "TBA000000000090"]]);
+  expect(forOrder[0]).toMatchObject({ label: "CariFree toothpaste", events: [{ summary: "Shipped" }] });
+});
+
+test("an Amazon email entry folds into the package the phone already tracks once it learns the order", async () => {
+  const order = "114-0000000-0000091";
+  const { id: pkg } = await add("amazon", "TBA000000000091", "Zojirushi mug");
+  const { id: entry } = await add("amazon", order, "Amazon: Kitchen & Dining");
+  await api(`/v1/shipments/${entry}/events`, {
+    method: "PUT",
+    body: JSON.stringify({ source: "device", events: [{ occurred_at: "2026-11-30T23:01:51Z", status: "InTransit", summary: "Shipped" }] }),
+  });
+
+  await api(`/v1/shipments/${pkg}/events`, { method: "PUT", body: JSON.stringify({ source: "device", order_id: order, events: [] }) });
+
+  const { shipments } = (await (await api("/v1/shipments")).json()) as { shipments: Shipment[] };
+  const forOrder = shipments.filter((s) => s.order_id === order || s.tracking_number === order);
+  expect(forOrder.map((s) => s.id)).toEqual([pkg]);
+  expect(forOrder[0]).toMatchObject({ label: "Zojirushi mug", events: [{ summary: "Shipped" }] });
 });
