@@ -60,6 +60,22 @@ struct ShipmentDetailView: View {
                     Label(error, systemImage: "exclamationmark.triangle").foregroundStyle(.orange)
                 }
             }
+            if let pickup = shipment.pickup {
+                Section("Pickup") {
+                    LabeledContent("Room", value: pickup.room)
+                    if let location = pickup.location {
+                        LabeledContent("Location", value: location)
+                    }
+                    if let pin = pickup.pin {
+                        LabeledContent("PIN") {
+                            Text(pin).monospaced().textSelection(.enabled)
+                        }
+                    }
+                    LabeledContent("Ready since") {
+                        Text(pickup.readyAt, format: .dateTime.month().day().hour().minute())
+                    }
+                }
+            }
             Section {
                 Picker("Destination", selection: Binding(get: { shipment.destination }, set: { choose($0) })) {
                     Text("None").tag(String?.none)

@@ -32,13 +32,14 @@ let statusName status =
     | PreTransit -> "PreTransit"
     | InTransit -> "InTransit"
     | OutForDelivery -> "OutForDelivery"
+    | ReadyForPickup -> "ReadyForPickup"
     | Delivered -> "Delivered"
     | AttemptFailed -> "AttemptFailed"
     | Exception -> "Exception"
     | ReturnedToSender -> "ReturnedToSender"
 
 let private statuses =
-    [ PreTransit; InTransit; OutForDelivery; Delivered; AttemptFailed; Exception; ReturnedToSender ]
+    [ PreTransit; InTransit; OutForDelivery; ReadyForPickup; Delivered; AttemptFailed; Exception; ReturnedToSender ]
 
 let parseStatus (name: string) =
     statuses |> List.tryFind (fun s -> statusName s = name)
@@ -50,6 +51,7 @@ let fedexFloor = minutes 30
 let pollInterval (carrier: Carrier) (status: Status option) : int option =
     let interval =
         match status with
+        | Some ReadyForPickup
         | Some Delivered -> None
         | Some OutForDelivery -> Some(minutes 10)
         | Some PreTransit
@@ -113,11 +115,39 @@ let parseNewShipment (body: string) : Result<NewShipment, string> =
         | Some carrier, Some number, Ok destination ->
             Ok { Carrier = carrier; TrackingNumber = number; Label = text (field "label" json); Destination = destination; OrderId = orderIdIn json }
 
+type PickupInfo =
+    { Room: string
+      Location: string option
+      Pin: string option
+      ReadyAt: string }
+
+let pickupSummary (pickup: PickupInfo) : string =
+    match pickup.Location with
+    | Some location -> sprintf "%s · %s" pickup.Room location
+    | None -> pickup.Room
+
+let private pickupIn json : Result<PickupInfo option, string> =
+    match field "pickup" json with
+    | JNull -> Ok None
+    | JObject _ as obj ->
+        match text (field "room" obj), text (field "ready_at" obj) with
+        | Some room, Some readyAt when room.Trim() <> "" && readyAt.Trim() <> "" ->
+            Ok(
+                Some
+                    { Room = room.Trim()
+                      Location = text (field "location" obj) |> Option.map _.Trim() |> Option.filter ((<>) "")
+                      Pin = text (field "pin" obj) |> Option.map _.Trim() |> Option.filter ((<>) "")
+                      ReadyAt = readyAt.Trim() }
+            )
+        | _ -> Error "pickup must include room and ready_at"
+    | _ -> Error "pickup must be an object or null"
+
 type DeviceUpdate =
     { Status: Status option
       EstimatedDelivery: string option
       Destination: string option
       OrderId: string option
+      Pickup: PickupInfo option
       Events: Event list }
 
 let parseDeviceUpdate (body: string) : Result<DeviceUpdate, string> =
@@ -136,11 +166,12 @@ let parseDeviceUpdate (body: string) : Result<DeviceUpdate, string> =
                         Some(Display.event { OccurredAt = occurredAt; Status = status; Summary = summary; Location = text (field "location" e) })
                     | _ -> None)
             let status = text (field "status" json)
-            match status |> Option.map parseStatus, destinationIn json with
-            | Some None, _ -> Error "status is not a known status"
+            match status |> Option.map parseStatus, destinationIn json, pickupIn json with
+            | Some None, _, _ -> Error "status is not a known status"
             | _ when List.contains None events -> Error "events must each have occurred_at, a known status and summary"
-            | _, Error message -> Error message
-            | parsed, Ok destination ->
+            | _, Error message, _ -> Error message
+            | _, _, Error message -> Error message
+            | parsed, Ok destination, Ok pickup ->
                 let events = events |> List.choose id |> List.sortByDescending (fun e -> e.OccurredAt)
                 let newest = events |> List.tryHead |> Option.map (fun e -> e.Status)
                 Ok
@@ -148,6 +179,7 @@ let parseDeviceUpdate (body: string) : Result<DeviceUpdate, string> =
                       EstimatedDelivery = text (field "estimated_delivery" json)
                       Destination = destination
                       OrderId = orderIdIn json
+                      Pickup = pickup
                       Events = events }
 
 type RelayOutcome =
@@ -245,7 +277,18 @@ type StoredShipment =
       DestinationCity: string option
       DestinationManual: bool
       OrderId: string option
+      Pickup: PickupInfo option
       Events: StoredEvent list }
+
+let private pickupJson (pickup: PickupInfo option) : Json =
+    match pickup with
+    | None -> JNull
+    | Some p ->
+        JObject
+            [ "room", JString p.Room
+              "location", optional p.Location
+              "pin", optional p.Pin
+              "ready_at", JString p.ReadyAt ]
 
 let shipmentJson (s: StoredShipment) : Json =
     JObject
@@ -265,6 +308,7 @@ let shipmentJson (s: StoredShipment) : Json =
           "destination_city", optional s.DestinationCity
           "destination_manual", JBool s.DestinationManual
           "order_id", optional s.OrderId
+          "pickup", pickupJson s.Pickup
           "events",
           JArray(
               s.Events

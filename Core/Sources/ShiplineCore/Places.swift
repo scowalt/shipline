@@ -162,8 +162,10 @@ public enum DeliveryGroups {
 
     private static func expectedOrder(_ a: TrackedShipment, _ b: TrackedShipment) -> Bool {
         let key = { (s: TrackedShipment) -> Date in
-            if case .outForDelivery = s.status { return .distantPast }
-            return s.shipment.expectedDelivery ?? .distantFuture
+            switch s.status {
+            case .readyForPickup, .outForDelivery: return .distantPast
+            default: return s.shipment.expectedDelivery ?? .distantFuture
+            }
         }
         return key(a) < key(b)
     }

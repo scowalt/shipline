@@ -112,6 +112,7 @@ struct MenuBarDeliveries: View {
 
     private func rank(_ arrival: Arrival) -> Int {
         switch arrival {
+        case .readyForPickup: -2
         case .overdue: -1
         case .inDays(let days): days
         case .unknown: 1_000
@@ -141,6 +142,7 @@ struct CompactRow: View {
 
     private var arrivalText: String {
         switch shipment.arrival() {
+        case .readyForPickup: shipment.pickup?.summary ?? "pickup"
         case .inDays(0): "today"
         case .inDays(1): "1 day"
         case .inDays(let days): "\(days) days"

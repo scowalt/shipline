@@ -5,6 +5,7 @@ public enum DeliveryStatus: Codable, Hashable, Sendable {
     case preTransit
     case inTransit
     case outForDelivery
+    case readyForPickup(at: Date)
     case delivered(at: Date)
     case attemptFailed(reason: String)
     case exception(reason: String)
@@ -15,6 +16,27 @@ public enum DeliveryStatus: Codable, Hashable, Sendable {
         case .delivered, .returnedToSender: true
         default: false
         }
+    }
+}
+
+public struct PickupInfo: Codable, Hashable, Sendable {
+    public var room: String
+    public var location: String?
+    public var pin: String?
+    public var readyAt: Date
+
+    public init(room: String, location: String? = nil, pin: String? = nil, readyAt: Date) {
+        self.room = room
+        self.location = location
+        self.pin = pin
+        self.readyAt = readyAt
+    }
+
+    public var summary: String {
+        if let location, !location.isEmpty {
+            return "\(room) · \(location)"
+        }
+        return room
     }
 }
 

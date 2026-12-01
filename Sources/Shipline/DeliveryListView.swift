@@ -152,7 +152,15 @@ struct ShipmentRow: View {
                 Spacer()
                 Text(shipment.carrier.displayName).font(.caption).foregroundStyle(.secondary)
             }
-            if let event = shipment.latestEvent {
+            if let pickup = shipment.pickup {
+                Text(pickup.summary)
+                    .font(.subheadline.weight(.medium))
+                    .foregroundStyle(.teal)
+                    .lineLimit(1)
+                Text(pickup.readyAt, format: .relative(presentation: .named))
+                    .font(.caption)
+                    .foregroundStyle(.tertiary)
+            } else if let event = shipment.latestEvent {
                 Text([event.summary, event.location].compactMap(\.self).joined(separator: " · "))
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
@@ -184,6 +192,9 @@ struct ArrivalBadge: View {
             case .inDays(let days):
                 Text(days, format: .number).font(.system(.title, design: .rounded, weight: .bold))
                 Text(days == 1 ? "day" : "days").font(.caption2.weight(.semibold))
+            case .readyForPickup:
+                Image(systemName: "shippingbox.fill").font(.title2)
+                Text("pickup").font(.caption2.weight(.semibold))
             case .delivered:
                 Image(systemName: "checkmark").font(.title2.weight(.bold))
             case .overdue:
@@ -212,6 +223,7 @@ struct ArrivalBadge: View {
         case .inDays(0): "Arrives today"
         case .inDays(1): "Arrives in 1 day"
         case .inDays(let days): "Arrives in \(days) days"
+        case .readyForPickup: "Ready for pickup"
         case .delivered: "Delivered"
         case .overdue: "Past its estimated delivery"
         case .unknown: "\(status.title), no delivery estimate"

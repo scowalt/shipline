@@ -8,6 +8,7 @@ extension DeliveryStatus {
         case .preTransit: "Label created"
         case .inTransit: "In transit"
         case .outForDelivery: "Out for delivery"
+        case .readyForPickup: "Ready for pickup"
         case .delivered: "Delivered"
         case .attemptFailed: "Delivery attempted"
         case .exception: "Exception"
@@ -21,6 +22,7 @@ extension DeliveryStatus {
         case .preTransit: "tag"
         case .inTransit: "shippingbox"
         case .outForDelivery: "truck.box"
+        case .readyForPickup: "shippingbox.fill"
         case .delivered: "checkmark.circle.fill"
         case .attemptFailed: "door.left.hand.closed"
         case .exception: "exclamationmark.triangle.fill"
@@ -33,6 +35,7 @@ extension DeliveryStatus {
         case .awaitingCarrier, .preTransit: .secondary
         case .inTransit: .blue
         case .outForDelivery: .orange
+        case .readyForPickup: .teal
         case .delivered: .green
         case .attemptFailed, .exception, .returnedToSender: .red
         }

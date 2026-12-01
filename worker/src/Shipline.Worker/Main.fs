@@ -110,6 +110,7 @@ let private await (promise: JS.Promise<'a>) = Async.AwaitPromise promise
 let private shipmentsSql =
     """SELECT id, carrier, tracking_number, label, status, source, estimated_delivery, updated_at, archived_at, last_error,
        destination, destination_city, destination_manual, order_id,
+       pickup_room, pickup_location, pickup_pin, pickup_ready_at,
        strftime('%Y-%m-%dT%H:%M:%SZ', next_poll_at, 'unixepoch') AS next_poll_at,
        strftime('%Y-%m-%dT%H:%M:%SZ', last_polled_at, 'unixepoch') AS last_polled_at
        FROM shipments WHERE (?1 IS NULL OR id = ?1) ORDER BY created_at DESC, id"""
@@ -148,6 +149,15 @@ let private loadShipments (db: Database) (onlyId: string option) : Async<StoredS
                   DestinationCity = text row "destination_city"
                   DestinationManual = text row "destination_manual" = Some "1"
                   OrderId = text row "order_id"
+                  Pickup =
+                    match text row "pickup_room", text row "pickup_ready_at" with
+                    | Some room, Some readyAt ->
+                        Some
+                            { Room = room
+                              Location = text row "pickup_location"
+                              Pin = text row "pickup_pin"
+                              ReadyAt = readyAt }
+                    | _ -> None
                   Events =
                     byShipment.TryFind id
                     |> Option.defaultValue []
@@ -441,13 +451,16 @@ let private relayRequests (db: Database) (url: string) =
 let private record (env: Env) (result: RelayResult) =
     let db = env.db
     async {
-        let! row = db.prepare("SELECT carrier, status, label, tracking_number FROM shipments WHERE id = ?1").bind(box result.Id).first () |> await
+        let! row = db.prepare("SELECT carrier, status, label, tracking_number, pickup_ready_at FROM shipments WHERE id = ?1").bind(box result.Id).first () |> await
         match (if isNull row then None else text row "carrier" |> Option.bind parseCarrier) with
         | None -> return false
         | Some carrier ->
             let now = nowSeconds ()
             let poll = ingest carrier result.Outcome
-            let status = latestStatus poll |> Option.orElse (text row "status" |> Option.bind parseStatus)
+            let hasPickup = text row "pickup_ready_at" |> Option.isSome
+            let status =
+                if hasPickup then Some Tracking.ReadyForPickup
+                else latestStatus poll |> Option.orElse (text row "status" |> Option.bind parseStatus)
             let nextPoll = pollInterval carrier status |> Option.map ((+) now)
             let error =
                 match poll with
@@ -517,32 +530,64 @@ let private putShipmentEvents (env: Env) (id: string) (body: string) =
                 let inserts =
                     update.Events
                     |> List.map (fun e ->
-                        db
-                            .prepare(
-                                """INSERT INTO tracking_events (shipment_id, occurred_at, status, description, location, origin)
-                                   SELECT ?1, ?2, ?3, ?4, ?5, 'device'
-                                   WHERE NOT EXISTS (
-                                     SELECT 1 FROM shipments s JOIN tracking_events t ON t.shipment_id = s.id
-                                     WHERE s.id = ?1 AND s.carrier IN ('ups', 'fedex', 'usps') AND t.origin = 'carrier')
-                                   ON CONFLICT (shipment_id, occurred_at, description) DO UPDATE SET
-                                     status = excluded.status, location = excluded.location"""
-                            )
-                            .bind(box id, box e.OccurredAt, box (statusName e.Status), box e.Summary, nullable e.Location))
-                let update =
+                        if update.Pickup.IsSome then
+                            db
+                                .prepare(
+                                    """INSERT INTO tracking_events (shipment_id, occurred_at, status, description, location, origin)
+                                       VALUES (?1, ?2, ?3, ?4, ?5, 'pickup')
+                                       ON CONFLICT (shipment_id, occurred_at, description) DO UPDATE SET
+                                         status = excluded.status, location = excluded.location, origin = 'pickup'"""
+                                )
+                                .bind(box id, box e.OccurredAt, box (statusName e.Status), box e.Summary, nullable e.Location)
+                        else
+                            db
+                                .prepare(
+                                    """INSERT INTO tracking_events (shipment_id, occurred_at, status, description, location, origin)
+                                       SELECT ?1, ?2, ?3, ?4, ?5, 'device'
+                                       WHERE NOT EXISTS (
+                                         SELECT 1 FROM shipments s JOIN tracking_events t ON t.shipment_id = s.id
+                                         WHERE s.id = ?1 AND s.carrier IN ('ups', 'fedex', 'usps') AND t.origin = 'carrier')
+                                       ON CONFLICT (shipment_id, occurred_at, description) DO UPDATE SET
+                                         status = excluded.status, location = excluded.location"""
+                                )
+                                .bind(box id, box e.OccurredAt, box (statusName e.Status), box e.Summary, nullable e.Location))
+                let updateStmt =
                     db
                         .prepare(
                             """UPDATE shipments SET status = COALESCE(?2, status), estimated_delivery = COALESCE(?3, estimated_delivery),
                                  source = CASE WHEN carrier IN ('ups', 'fedex', 'usps') THEN source ELSE 'device' END, last_error = NULL,
                                  destination = CASE WHEN destination_manual = 1 THEN destination ELSE COALESCE(?4, destination) END,
                                  order_id = COALESCE(?5, order_id),
+                                 pickup_room = COALESCE(?6, pickup_room),
+                                 pickup_location = COALESCE(?7, pickup_location),
+                                 pickup_pin = COALESCE(?8, pickup_pin),
+                                 pickup_ready_at = COALESCE(?9, pickup_ready_at),
+                                 next_poll_at = CASE WHEN ?9 IS NOT NULL THEN NULL ELSE next_poll_at END,
                                  updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
                                WHERE id = ?1"""
                         )
-                        .bind(box id, nullable (update.Status |> Option.map statusName), nullable update.EstimatedDelivery, nullable update.Destination, nullable update.OrderId)
-                let! _ = db.batch (List.toArray (absorb @ inserts @ [ update ])) |> await
+                        .bind(
+                            box id,
+                            nullable (update.Status |> Option.map statusName),
+                            nullable update.EstimatedDelivery,
+                            nullable update.Destination,
+                            nullable update.OrderId,
+                            nullable (update.Pickup |> Option.map _.Room),
+                            nullable (update.Pickup |> Option.bind _.Location),
+                            nullable (update.Pickup |> Option.bind _.Pin),
+                            nullable (update.Pickup |> Option.map _.ReadyAt)
+                        )
+                let! _ = db.batch (List.toArray (absorb @ inserts @ [ updateStmt ])) |> await
                 let! stored = loadShipments db (Some id)
                 let shipment = List.head stored
-                match alertFor row id (parseStatus shipment.Status) with
+                let alert =
+                    alertFor row id (parseStatus shipment.Status)
+                    |> Option.map (fun a ->
+                        match shipment.Pickup with
+                        | Some p when parseStatus shipment.Status = Some Tracking.ReadyForPickup ->
+                            { a with Body = sprintf "Ready for pickup: %s" (pickupSummary p) }
+                        | _ -> a)
+                match alert with
                 | Some alert -> do! notify env alert
                 | None -> ()
                 return Reply.json 200 (shipmentJson shipment |> Json.serialize)

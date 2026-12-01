@@ -8,6 +8,7 @@ type Status =
     | PreTransit
     | InTransit
     | OutForDelivery
+    | ReadyForPickup
     | Delivered
     | AttemptFailed
     | Exception
