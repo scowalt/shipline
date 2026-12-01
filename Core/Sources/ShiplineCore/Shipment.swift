@@ -32,6 +32,10 @@ public struct PickupInfo: Codable, Hashable, Sendable {
         self.readyAt = readyAt
     }
 
+    public var qrPayload: String? {
+        pin.map { "PIN::\($0)" }
+    }
+
     public var summary: String {
         if let location, !location.isEmpty {
             return "\(room) · \(location)"
