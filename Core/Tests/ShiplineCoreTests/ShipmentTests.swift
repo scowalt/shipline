@@ -39,3 +39,17 @@ import Testing
     #expect(PickupInfo(room: "Package Room 3", pin: "802414", readyAt: ready).qrPayload == "PIN::802414")
     #expect(PickupInfo(room: "Package Room 3", readyAt: ready).qrPayload == nil)
 }
+
+@Test func searchFindsAnAmazonItemByAnyWordOfItsNameOrItsOrderNumber() throws {
+    let shipment = TrackedShipment(
+        id: "s1",
+        shipment: Shipment(trackingNumber: try #require(TrackingNumber("TBA123456789012")), carrier: .amazon, label: "Anker USB-C Charger"),
+        updatedAt: Date(timeIntervalSince1970: 0),
+        orderID: "113-5551234-0000000"
+    )
+    #expect(shipment.matches(search: "charger"))
+    #expect(shipment.matches(search: "anker charger"))
+    #expect(shipment.matches(search: "113-5551234"))
+    #expect(shipment.matches(search: "amazon"))
+    #expect(!shipment.matches(search: "anker headphones"))
+}

@@ -172,3 +172,11 @@ enum WireDate {
         throw DecodingError.dataCorrupted(.init(codingPath: path, debugDescription: "Not an ISO 8601 date: \(text)"))
     }
 }
+
+extension TrackedShipment {
+    public func matches(search query: String) -> Bool {
+        let words = query.split(whereSeparator: \.isWhitespace)
+        let fields = [title, trackingNumber.description, carrier.displayName, orderID, destination, destinationCity].compactMap(\.self)
+        return words.allSatisfy { word in fields.contains { $0.localizedStandardContains(word) } }
+    }
+}
