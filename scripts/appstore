@@ -31,6 +31,7 @@ BUNDLES = {
     "ShiplineWidget": ("com.scowalt.shipline.widget", "Shipline Widget", ["APP_GROUPS"]),
 }
 SIGNING_DIR = Path(os.environ.get("SHIPLINE_SIGNING_DIR", Path.home() / ".config/shipline/signing"))
+MAC_PROFILE = ("ShiplineMac", "com.scowalt.shipline", "Shipline Mac App Store")
 UPLOADED = SIGNING_DIR / "uploaded.sha256"
 RENEW_BEFORE = timedelta(days=30)
 
@@ -114,12 +115,12 @@ def write_private(path, data):
     path.write_bytes(data)
 
 
-def ensure_certificate():
+def ensure_certificate(kind="DISTRIBUTION", stem="distribution", label="Apple Distribution"):
     SIGNING_DIR.mkdir(mode=0o700, parents=True, exist_ok=True)
-    key_path = SIGNING_DIR / "distribution.key"
+    key_path = SIGNING_DIR / f"{stem}.key"
     key = serialization.load_pem_private_key(key_path.read_bytes(), None) if key_path.exists() else None
     if key:
-        listed = api("GET", "/v1/certificates", **{"filter[certificateType]": "DISTRIBUTION", "limit": 200})["data"]
+        listed = api("GET", "/v1/certificates", **{"filter[certificateType]": kind, "limit": 200})["data"]
         for record in listed:
             certificate = x509.load_der_x509_certificate(base64.b64decode(record["attributes"]["certificateContent"]))
             if spki(certificate.public_key()) == spki(key.public_key()) and still_valid(certificate.not_valid_after_utc):
@@ -137,7 +138,7 @@ def ensure_certificate():
             "data": {
                 "type": "certificates",
                 "attributes": {
-                    "certificateType": "DISTRIBUTION",
+                    "certificateType": kind,
                     "csrContent": csr.public_bytes(serialization.Encoding.PEM).decode(),
                 },
             }
@@ -150,7 +151,7 @@ def ensure_certificate():
         ),
     )
     certificate = x509.load_der_x509_certificate(base64.b64decode(record["attributes"]["certificateContent"]))
-    print(f"Created Apple Distribution certificate {record['id']}, valid until {certificate.not_valid_after_utc:%Y-%m-%d}")
+    print(f"Created {label} certificate {record['id']}, valid until {certificate.not_valid_after_utc:%Y-%m-%d}")
     return key, certificate, record["id"]
 
 
@@ -161,7 +162,7 @@ def issuer_of(certificate):
         return x509.load_der_x509_certificate(response.read())
 
 
-def write_p12(key, certificate):
+def write_p12(key, certificate, stem="distribution"):
     password = secrets.token_urlsafe(24)
     encryption = (
         serialization.PrivateFormat.PKCS12.encryption_builder()
@@ -173,8 +174,8 @@ def write_p12(key, certificate):
     bundle = pkcs12.serialize_key_and_certificates(
         b"Shipline TestFlight", key, certificate, [issuer_of(certificate)], encryption
     )
-    write_private(SIGNING_DIR / "distribution.p12", bundle)
-    write_private(SIGNING_DIR / "distribution.p12.password", password.encode())
+    write_private(SIGNING_DIR / f"{stem}.p12", bundle)
+    write_private(SIGNING_DIR / f"{stem}.p12.password", password.encode())
 
 
 def embedded_plist(profile):
@@ -183,11 +184,13 @@ def embedded_plist(profile):
     return plistlib.loads(profile[start:end])
 
 
-def usable(profile, certificate):
+def usable(profile, certificate, needs_group=True):
     info = embedded_plist(profile)
+    entitlements = info["Entitlements"]
     return (
         certificate.public_bytes(serialization.Encoding.DER) in info["DeveloperCertificates"]
-        and APP_GROUP in info["Entitlements"].get("com.apple.security.application-groups", [])
+        and (not needs_group or APP_GROUP in entitlements.get("com.apple.security.application-groups", []))
+        and (needs_group or "com.apple.developer.aps-environment" in entitlements)
         and still_valid(info["ExpirationDate"].replace(tzinfo=timezone.utc))
     )
 
@@ -227,20 +230,74 @@ def ensure_profile(product, certificate, certificate_id):
     return content
 
 
+def ensure_mac_profile(certificate, certificate_id):
+    _, identifier, profile_name = MAC_PROFILE
+    for record in api("GET", "/v1/profiles", **{"filter[name]": profile_name, "limit": 200})["data"]:
+        content = base64.b64decode(record["attributes"]["profileContent"])
+        if record["attributes"]["profileState"] == "ACTIVE" and usable(content, certificate, needs_group=False):
+            return content
+        api("DELETE", f"/v1/profiles/{record['id']}")
+    created = api(
+        "POST",
+        "/v1/profiles",
+        {
+            "data": {
+                "type": "profiles",
+                "attributes": {"name": profile_name, "profileType": "MAC_APP_STORE"},
+                "relationships": {
+                    "bundleId": relationship("bundleIds", bundle_id(identifier)["id"]),
+                    "certificates": relationship("certificates", [certificate_id]),
+                },
+            }
+        },
+    )["data"]
+    content = base64.b64decode(created["attributes"]["profileContent"])
+    if not usable(content, certificate, needs_group=False):
+        sys.exit(f"The {profile_name} profile lacks push. Enable Push Notifications on the App ID {identifier}.")
+    print(f"Created profile {profile_name}")
+    return content
+
+
+def ensure_mac_platform():
+    app = api("GET", "/v1/apps", **{"filter[bundleId]": BUNDLES["Shipline"][0]})["data"][0]
+    versions = api("GET", f"/v1/apps/{app['id']}/appStoreVersions", **{"filter[platform]": "MAC_OS"})["data"]
+    if versions:
+        return
+    api(
+        "POST",
+        "/v1/appStoreVersions",
+        {
+            "data": {
+                "type": "appStoreVersions",
+                "attributes": {"platform": "MAC_OS", "versionString": "1.0"},
+                "relationships": {"app": relationship("apps", app["id"])},
+            }
+        },
+    )
+    print("Added macOS to the Shipline app record")
+
+
 def current_signing():
     key, certificate, certificate_id = ensure_certificate()
     profiles = {product: ensure_profile(product, certificate, certificate_id) for product in BUNDLES}
-    return key, certificate, profiles
+    profiles[MAC_PROFILE[0]] = ensure_mac_profile(certificate, certificate_id)
+    installer = ensure_certificate("MAC_INSTALLER_DISTRIBUTION", "installer", "Mac Installer Distribution")
+    return key, certificate, profiles, installer
 
 
-def write_signing(key, certificate, profiles):
+def profile_path(product):
+    return SIGNING_DIR / f"{product}.{'provisionprofile' if product == MAC_PROFILE[0] else 'mobileprovision'}"
+
+
+def write_signing(key, certificate, profiles, installer):
     write_p12(key, certificate)
+    write_p12(installer[0], installer[1], "installer")
     for product, content in profiles.items():
-        (SIGNING_DIR / f"{product}.mobileprovision").write_bytes(content)
+        profile_path(product).write_bytes(content)
 
 
 def fingerprint(profiles):
-    return hashlib.sha256(b"".join(profiles[product] for product in BUNDLES)).hexdigest()
+    return hashlib.sha256(b"".join(profiles[product] for product in sorted(profiles))).hexdigest()
 
 
 def signing():
@@ -266,13 +323,15 @@ def upload_secrets():
     if not any(p["name"] == "main" for p in policies["branch_policies"]):
         gh("api", "-X", "POST", f"repos/{REPO}/environments/{ENVIRONMENT}/deployment-branch-policies",
            "-f", "name=main", "-f", "type=branch")
-    profiles = {product: (SIGNING_DIR / f"{product}.mobileprovision").read_bytes() for product in BUNDLES}
+    profiles = {product: profile_path(product).read_bytes() for product in [*BUNDLES, MAC_PROFILE[0]]}
     values = {
         "ASC_KEY_ID": os.environ["ASC_KEY_ID"].encode(),
         "ASC_ISSUER_ID": os.environ["ASC_ISSUER_ID"].encode(),
         "ASC_KEY_P8": Path(os.environ["ASC_KEY_PATH"]).read_bytes(),
         "SIGNING_P12": base64.b64encode((SIGNING_DIR / "distribution.p12").read_bytes()),
         "SIGNING_P12_PASSWORD": (SIGNING_DIR / "distribution.p12.password").read_bytes(),
+        "INSTALLER_P12": base64.b64encode((SIGNING_DIR / "installer.p12").read_bytes()),
+        "INSTALLER_P12_PASSWORD": (SIGNING_DIR / "installer.p12.password").read_bytes(),
         **{f"PROFILE_{product.upper()}": base64.b64encode(content) for product, content in profiles.items()},
     }
     for name, value in values.items():
@@ -282,10 +341,10 @@ def upload_secrets():
 
 
 def renew():
-    key, certificate, profiles = current_signing()
+    key, certificate, profiles, installer = current_signing()
     if UPLOADED.exists() and UPLOADED.read_text() == fingerprint(profiles):
         return
-    write_signing(key, certificate, profiles)
+    write_signing(key, certificate, profiles, installer)
     upload_secrets()
 
 
@@ -293,7 +352,7 @@ def main():
     parser = argparse.ArgumentParser(
         description="Set up App Store signing for Shipline. Needs ASC_KEY_ID, ASC_ISSUER_ID and ASC_KEY_PATH."
     )
-    commands = {"ids": ensure_bundle_ids, "signing": signing, "secrets": upload_secrets, "renew": renew}
+    commands = {"mac": ensure_mac_platform, "ids": ensure_bundle_ids, "signing": signing, "secrets": upload_secrets, "renew": renew}
     parser.add_argument("command", choices=list(commands))
     commands[parser.parse_args().command]()
 
