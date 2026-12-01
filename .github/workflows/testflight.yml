@@ -67,3 +67,40 @@ jobs:
           ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
           ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
         run: scripts/testflight upload "$RUNNER_TEMP/Shipline-AppStore.ipa"
+
+  mac:
+    runs-on: xcode-27
+    timeout-minutes: 30
+    environment: testflight
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - name: Install XcodeGen
+        run: brew install xcodegen
+      - name: Write the signing files
+        env:
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+          SIGNING_P12: ${{ secrets.SIGNING_P12 }}
+          SIGNING_P12_PASSWORD: ${{ secrets.SIGNING_P12_PASSWORD }}
+          INSTALLER_P12: ${{ secrets.INSTALLER_P12 }}
+          INSTALLER_P12_PASSWORD: ${{ secrets.INSTALLER_P12_PASSWORD }}
+          PROFILE_SHIPLINEMAC: ${{ secrets.PROFILE_SHIPLINEMAC }}
+        run: |
+          signing="$RUNNER_TEMP/signing"
+          mkdir -m 700 "$signing"
+          printf %s "$SIGNING_P12" | base64 --decode > "$signing/distribution.p12"
+          printf %s "$SIGNING_P12_PASSWORD" > "$signing/distribution.p12.password"
+          printf %s "$INSTALLER_P12" | base64 --decode > "$signing/installer.p12"
+          printf %s "$INSTALLER_P12_PASSWORD" > "$signing/installer.p12.password"
+          printf %s "$PROFILE_SHIPLINEMAC" | base64 --decode > "$signing/ShiplineMac.provisionprofile"
+          printf %s "$ASC_KEY_P8" > "$signing/AuthKey.p8"
+          echo "SHIPLINE_SIGNING_DIR=$signing" >> "$GITHUB_ENV"
+          echo "ASC_KEY_PATH=$signing/AuthKey.p8" >> "$GITHUB_ENV"
+      - name: Build and sign the Mac package
+        env:
+          SHIPLINE_API_TOKEN: ${{ secrets.SHIPLINE_API_TOKEN }}
+        run: scripts/mac-testflight build "$GITHUB_RUN_NUMBER.$GITHUB_RUN_ATTEMPT" "$RUNNER_TEMP/Shipline.pkg"
+      - name: Upload to TestFlight
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+        run: scripts/mac-testflight upload "$RUNNER_TEMP/Shipline.pkg"
