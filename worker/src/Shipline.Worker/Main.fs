@@ -97,7 +97,7 @@ let private await (promise: JS.Promise<'a>) = Async.AwaitPromise promise
 
 let private shipmentsSql =
     """SELECT id, carrier, tracking_number, label, status, source, estimated_delivery, updated_at, archived_at, last_error,
-       destination, destination_city, destination_manual,
+       destination, destination_city, destination_manual, order_id,
        strftime('%Y-%m-%dT%H:%M:%SZ', next_poll_at, 'unixepoch') AS next_poll_at,
        strftime('%Y-%m-%dT%H:%M:%SZ', last_polled_at, 'unixepoch') AS last_polled_at
        FROM shipments WHERE (?1 IS NULL OR id = ?1) ORDER BY created_at DESC, id"""
@@ -135,6 +135,7 @@ let private loadShipments (db: Database) (onlyId: string option) : Async<StoredS
                   Destination = text row "destination"
                   DestinationCity = text row "destination_city"
                   DestinationManual = text row "destination_manual" = Some "1"
+                  OrderId = text row "order_id"
                   Events =
                     byShipment.TryFind id
                     |> Option.defaultValue []
@@ -160,17 +161,18 @@ let private addShipment (db: Database) (body: string) =
             let! row =
                 db
                     .prepare(
-                        """INSERT INTO shipments (id, carrier, tracking_number, label, next_poll_at, poll_requested_at, destination)
-                           VALUES (?1, ?2, ?3, ?4, ?5, ?5, ?6)
+                        """INSERT INTO shipments (id, carrier, tracking_number, label, next_poll_at, poll_requested_at, destination, order_id)
+                           VALUES (?1, ?2, ?3, ?4, ?5, ?5, ?6, ?7)
                            ON CONFLICT (carrier, tracking_number) DO UPDATE SET
                              label = COALESCE(excluded.label, shipments.label),
                              destination = CASE WHEN shipments.destination_manual = 1 THEN shipments.destination
                                            ELSE COALESCE(excluded.destination, shipments.destination) END,
+                             order_id = COALESCE(excluded.order_id, shipments.order_id),
                              archived_at = NULL,
                              poll_requested_at = COALESCE(shipments.poll_requested_at, excluded.poll_requested_at)
                            RETURNING id"""
                     )
-                    .bind(box (newId ()), box (carrierName shipment.Carrier), box shipment.TrackingNumber, nullable shipment.Label, nullable now, nullable shipment.Destination)
+                    .bind(box (newId ()), box (carrierName shipment.Carrier), box shipment.TrackingNumber, nullable shipment.Label, nullable now, nullable shipment.Destination, nullable shipment.OrderId)
                     .first ()
                 |> await
             let! stored = loadShipments db (Some(required row "id"))
@@ -371,10 +373,11 @@ let private putShipmentEvents (db: Database) (id: string) (body: string) =
                             """UPDATE shipments SET status = COALESCE(?2, status), estimated_delivery = COALESCE(?3, estimated_delivery),
                                  source = CASE WHEN carrier IN ('ups', 'fedex', 'usps') THEN source ELSE 'device' END, last_error = NULL,
                                  destination = CASE WHEN destination_manual = 1 THEN destination ELSE COALESCE(?4, destination) END,
+                                 order_id = COALESCE(?5, order_id),
                                  updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
                                WHERE id = ?1"""
                         )
-                        .bind(box id, nullable (update.Status |> Option.map statusName), nullable update.EstimatedDelivery, nullable update.Destination)
+                        .bind(box id, nullable (update.Status |> Option.map statusName), nullable update.EstimatedDelivery, nullable update.Destination, nullable update.OrderId)
                 let! _ = db.batch (List.toArray (inserts @ [ update ])) |> await
                 let! stored = loadShipments db (Some id)
                 return Reply.json 200 (stored |> List.head |> shipmentJson |> Json.serialize)

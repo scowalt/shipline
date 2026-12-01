@@ -20,11 +20,11 @@ public enum AmazonSync {
     public static func step(for package: AmazonPackage, delivery: AmazonDelivery, existing: [TrackedShipment], destination: String? = nil, timeZone: TimeZone = .current) -> AmazonSyncStep {
         guard let number = package.trackingNumber, let carrier = package.carrier else { return .notShippedYet }
         let label = AmazonOrders.label(for: delivery.titles.isEmpty ? package.titles : delivery.titles)
-        let request = AddShipmentRequest(carrier: carrier, trackingNumber: number, label: label, destination: destination)
+        let request = AddShipmentRequest(carrier: carrier, trackingNumber: number, label: label, destination: destination, orderID: delivery.orderID)
         let known = existing.first { $0.carrier == carrier && $0.trackingNumber == number }
         switch carrier {
         case .amazon:
-            let update = DeviceUpdate(status: package.status, estimatedDelivery: package.expectedDelivery, events: package.events, destination: destination, timeZone: timeZone)
+            let update = DeviceUpdate(status: package.status, estimatedDelivery: package.expectedDelivery, events: package.events, destination: destination, orderID: delivery.orderID, timeZone: timeZone)
             return .report(id: known?.id, request, update)
         case _ where ShiplineAPI.trackedCarriers.contains(carrier):
             guard let known else { return .add(request) }

@@ -152,6 +152,8 @@ private func fixtureShipments() throws -> [TrackedShipment] {
     #expect(shipments[0].destination == "Office")
     #expect(shipments[0].destinationCity == "Springfield, IL")
     #expect(shipments[0].destinationManual)
+    #expect(shipments[0].orderID == "114-0000000-0000001")
+    #expect(shipments[1].orderID == nil)
     #expect(shipments[1].destination == nil)
     #expect(!shipments[1].destinationManual)
 }

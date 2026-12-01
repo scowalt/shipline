@@ -111,6 +111,10 @@ private let delivery = AmazonDelivery(orderID: "111-0000000-0000004", headline: 
     #expect(request.label == "Quillwork Travel Bluetooth Keyboard for + 2 more")
     #expect(update.status == .outForDelivery)
     #expect(update.events.count == 4)
+    #expect(request.orderID == "111-0000000-0000004")
+    #expect(update.orderID == "111-0000000-0000004")
+    let body = try JSONSerialization.jsonObject(with: JSONEncoder().encode(update)) as? [String: Any]
+    #expect(body?["order_id"] as? String == "111-0000000-0000004")
 }
 
 @Test func aKnownTBAPackageReusesItsShipment() throws {
