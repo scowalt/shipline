@@ -5,11 +5,13 @@ struct DeliveryListView: View {
     let store: ShipmentStore
     @State private var adding = false
     @State private var places = PlacesModel.shared
+    @State private var query = ""
 
     var body: some View {
         NavigationStack {
             content
                 .navigationTitle("Deliveries")
+                .searchable(text: $query, prompt: "Items, tracking or order numbers")
                 .navigationDestination(for: TrackedShipment.self) { ShipmentDetailView(store: store, shipmentID: $0.id) }
                 .toolbar {
                     ToolbarItem(placement: .leadingBar) {
@@ -50,7 +52,9 @@ struct DeliveryListView: View {
                 Button("Try Again") { Task { await store.refresh() } }
             }
         default:
-            if store.active.isEmpty {
+            if !query.trimmingCharacters(in: .whitespaces).isEmpty {
+                searchResults
+            } else if store.active.isEmpty {
                 ContentUnavailableView {
                     Label("No Deliveries", systemImage: "shippingbox")
                 } description: {
@@ -81,6 +85,19 @@ struct DeliveryListView: View {
                     }
                 }
             }
+        }
+    }
+
+    private var searchResults: some View {
+        let matches = store.shipments.filter { $0.matches(search: query) }
+        return List {
+            ForEach(matches) { shipment in
+                NavigationLink(value: shipment) { ShipmentRow(shipment: shipment) }
+                    .swipeActions { ArchiveButton(store: store, shipment: shipment) }
+            }
+        }
+        .overlay {
+            if matches.isEmpty { ContentUnavailableView.search(text: query) }
         }
     }
 
