@@ -38,6 +38,14 @@ stored once under its carrier tracking number and again under its order
 number. `POST` and `PUT` set it when they carry one and keep the stored value
 when they don't. `GET` returns it, or `null`.
 
+The email importer can still get there first, when the phone hasn't seen the
+package yet. Its entry is an Amazon shipment whose tracking number is the
+order number. When the phone later sends a package with that `order_id`, on
+`POST` or `PUT`, the worker folds the email entry into the phone's package:
+the package keeps its tracking number and gains the entry's events, and the
+email entry goes away. The phone's label, which names the items, replaces the
+email's category label.
+
 ## Destinations
 
 Places live on the phone. The worker only ever sees a place's name, at most

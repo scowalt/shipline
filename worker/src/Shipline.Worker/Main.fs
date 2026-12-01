@@ -164,11 +164,38 @@ let private listShipments (db: Database) =
         return Reply.json 200 (Json.JObject [ "shipments", Json.JArray(List.map shipmentJson shipments) ] |> Json.serialize)
     }
 
+let private absorbOrderEntry (db: Database) (carrier: Carrier) (trackingNumber: string) (orderId: string option) =
+    match carrier, orderId with
+    | Carrier.Amazon, Some order when order <> trackingNumber ->
+        [ db
+              .prepare(
+                  """INSERT OR IGNORE INTO tracking_events (shipment_id, occurred_at, status, description, location, origin)
+                     SELECT package.id, t.occurred_at, t.status, t.description, t.location, t.origin
+                     FROM shipments entry
+                     JOIN tracking_events t ON t.shipment_id = entry.id
+                     JOIN shipments package ON package.carrier = 'amazon' AND package.tracking_number = ?1
+                     WHERE entry.carrier = 'amazon' AND entry.tracking_number = ?2"""
+              )
+              .bind(box trackingNumber, box order)
+          db
+              .prepare(
+                  """DELETE FROM shipments WHERE carrier = 'amazon' AND tracking_number = ?2
+                     AND EXISTS (SELECT 1 FROM shipments WHERE carrier = 'amazon' AND tracking_number = ?1)"""
+              )
+              .bind(box trackingNumber, box order)
+          db.prepare("UPDATE shipments SET tracking_number = ?1 WHERE carrier = 'amazon' AND tracking_number = ?2").bind(box trackingNumber, box order) ]
+    | _ -> []
+
 let private addShipment (db: Database) (body: string) =
     async {
         match parseNewShipment body with
         | Error message -> return Routing.badRequest message
         | Ok shipment ->
+            match absorbOrderEntry db shipment.Carrier shipment.TrackingNumber shipment.OrderId with
+            | [] -> ()
+            | statements ->
+                let! _ = db.batch (List.toArray statements) |> await
+                ()
             let now = if pollInterval shipment.Carrier None = None then None else Some(nowSeconds ())
             let! row =
                 db
@@ -483,6 +510,10 @@ let private putShipmentEvents (env: Env) (id: string) (body: string) =
             if isNull row then
                 return notFound
             else
+                let absorb =
+                    match parseCarrier (required row "carrier") with
+                    | Some carrier -> absorbOrderEntry db carrier (required row "tracking_number") update.OrderId
+                    | None -> []
                 let inserts =
                     update.Events
                     |> List.map (fun e ->
@@ -508,7 +539,7 @@ let private putShipmentEvents (env: Env) (id: string) (body: string) =
                                WHERE id = ?1"""
                         )
                         .bind(box id, nullable (update.Status |> Option.map statusName), nullable update.EstimatedDelivery, nullable update.Destination, nullable update.OrderId)
-                let! _ = db.batch (List.toArray (inserts @ [ update ])) |> await
+                let! _ = db.batch (List.toArray (absorb @ inserts @ [ update ])) |> await
                 let! stored = loadShipments db (Some id)
                 let shipment = List.head stored
                 match alertFor row id (parseStatus shipment.Status) with
