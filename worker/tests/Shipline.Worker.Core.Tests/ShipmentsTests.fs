@@ -111,7 +111,21 @@ let ``a device update carries events and the newest status wins`` () =
 
 [<Fact>]
 let ``a device update without events keeps its own status`` () =
-    Assert.Equal(Ok { Status = Some PreTransit; EstimatedDelivery = None; Destination = None; OrderId = None; Events = [] }, parseDeviceUpdate """{"status":"PreTransit"}""")
+    Assert.Equal(Ok { Status = Some PreTransit; EstimatedDelivery = None; Destination = None; OrderId = None; Pickup = None; Events = [] }, parseDeviceUpdate """{"status":"PreTransit"}""")
+
+[<Fact>]
+let ``a device update parses pickup details and ready for pickup status`` () =
+    let body =
+        """{"status":"ReadyForPickup","destination":"SoMA","pickup":{"room":"Package Room 3","location":"Envelope","pin":"802414","ready_at":"2026-12-01T00:58:35Z"}}"""
+    match parseDeviceUpdate body with
+    | Error message -> failwith message
+    | Ok update ->
+        Assert.Equal(Some ReadyForPickup, update.Status)
+        Assert.Equal(Some "SoMA", update.Destination)
+        Assert.Equal(Some { Room = "Package Room 3"; Location = Some "Envelope"; Pin = Some "802414"; ReadyAt = "2026-12-01T00:58:35Z" }, update.Pickup)
+        Assert.Equal("Package Room 3 · Envelope", pickupSummary update.Pickup.Value)
+    Assert.True(Result.isError (parseDeviceUpdate """{"pickup":{"room":""}}"""))
+    Assert.Equal(None, pollInterval Ups (Some ReadyForPickup))
 
 [<Fact>]
 let ``a bad device update is refused`` () =

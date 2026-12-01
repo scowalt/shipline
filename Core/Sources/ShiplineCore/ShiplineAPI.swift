@@ -111,6 +111,7 @@ public struct DeviceUpdate: Encodable, Hashable, Sendable {
         case .preTransit: "PreTransit"
         case .inTransit: "InTransit"
         case .outForDelivery: "OutForDelivery"
+        case .readyForPickup: "ReadyForPickup"
         case .delivered: "Delivered"
         case .attemptFailed: "AttemptFailed"
         case .exception: "Exception"

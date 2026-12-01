@@ -83,6 +83,7 @@ let jwtIsFresh (issuedAt: int) (now: int) = now >= issuedAt && now - issuedAt < 
 let alertBody status =
     match status with
     | OutForDelivery -> Some "Out for delivery"
+    | ReadyForPickup -> Some "Ready for pickup"
     | Delivered -> Some "Delivered"
     | AttemptFailed -> Some "Delivery attempted"
     | Exception -> Some "Delivery exception"

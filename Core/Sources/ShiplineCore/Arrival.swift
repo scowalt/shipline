@@ -1,6 +1,7 @@
 import Foundation
 
 public enum Arrival: Hashable, Sendable {
+    case readyForPickup
     case delivered
     case inDays(Int)
     case overdue
@@ -8,6 +9,9 @@ public enum Arrival: Hashable, Sendable {
 
     public init(status: DeliveryStatus, expected: Date?, now: Date, calendar: Calendar) {
         switch status {
+        case .readyForPickup:
+            self = .readyForPickup
+            return
         case .delivered:
             self = .delivered
             return

@@ -10,6 +10,7 @@ public struct TrackedShipment: Decodable, Hashable, Identifiable, Sendable {
     public var destinationManual: Bool
     public var archivedAt: Date?
     public var orderID: String?
+    public var pickup: PickupInfo?
 
     public var carrier: Carrier { shipment.carrier }
     public var trackingNumber: TrackingNumber { shipment.trackingNumber }
@@ -19,7 +20,7 @@ public struct TrackedShipment: Decodable, Hashable, Identifiable, Sendable {
     public var isArchived: Bool { archivedAt != nil }
     public var title: String { label ?? "\(carrier.displayName) \(trackingNumber)" }
 
-    public init(id: String, shipment: Shipment, updatedAt: Date, lastError: String? = nil, destination: String? = nil, destinationCity: String? = nil, destinationManual: Bool = false, archivedAt: Date? = nil, orderID: String? = nil) {
+    public init(id: String, shipment: Shipment, updatedAt: Date, lastError: String? = nil, destination: String? = nil, destinationCity: String? = nil, destinationManual: Bool = false, archivedAt: Date? = nil, orderID: String? = nil, pickup: PickupInfo? = nil) {
         self.id = id
         self.shipment = shipment
         self.updatedAt = updatedAt
@@ -29,10 +30,11 @@ public struct TrackedShipment: Decodable, Hashable, Identifiable, Sendable {
         self.destinationManual = destinationManual
         self.archivedAt = archivedAt
         self.orderID = orderID
+        self.pickup = pickup
     }
 
     enum CodingKeys: String, CodingKey {
-        case id, carrier, label, events
+        case id, carrier, label, events, pickup
         case trackingNumber = "tracking_number"
         case updatedAt = "updated_at"
         case lastError = "last_error"
@@ -54,6 +56,7 @@ public struct TrackedShipment: Decodable, Hashable, Identifiable, Sendable {
         destinationCity = try container.decodeIfPresent(String.self, forKey: .destinationCity)
         destinationManual = try container.decodeIfPresent(Bool.self, forKey: .destinationManual) ?? false
         orderID = try container.decodeIfPresent(String.self, forKey: .orderID)
+        pickup = try container.decodeIfPresent(WirePickup.self, forKey: .pickup)?.pickup
         archivedAt = try container.decodeIfPresent(String.self, forKey: .archivedAt).map { try WireDate.decode($0, at: container.codingPath) }
         shipment = Shipment(
             trackingNumber: try container.decode(TrackingNumber.self, forKey: .trackingNumber),
@@ -98,6 +101,26 @@ public struct ShipmentsResponse: Decodable, Hashable, Sendable {
     }
 }
 
+private struct WirePickup: Decodable {
+    var pickup: PickupInfo
+
+    enum CodingKeys: String, CodingKey {
+        case room, location, pin
+        case readyAt = "ready_at"
+    }
+
+    init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        let readyAt = try WireDate.decode(container.decode(String.self, forKey: .readyAt), at: container.codingPath)
+        pickup = PickupInfo(
+            room: try container.decode(String.self, forKey: .room),
+            location: try container.decodeIfPresent(String.self, forKey: .location),
+            pin: try container.decodeIfPresent(String.self, forKey: .pin),
+            readyAt: readyAt
+        )
+    }
+}
+
 private struct WireEvent: Decodable {
     var event: TrackingEvent
 
@@ -122,6 +145,7 @@ private struct WireEvent: Decodable {
         case "PreTransit": .preTransit
         case "InTransit": .inTransit
         case "OutForDelivery": .outForDelivery
+        case "ReadyForPickup": .readyForPickup(at: date)
         case "Delivered": .delivered(at: date)
         case "AttemptFailed": .attemptFailed(reason: summary)
         case "Exception": .exception(reason: summary)
