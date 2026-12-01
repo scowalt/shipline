@@ -1,0 +1,107 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+root=$(cd "$(dirname "$0")/.." && pwd)
+signing=${SHIPLINE_SIGNING_DIR:-$HOME/.config/shipline/signing}
+
+usage() {
+  echo "usage: scripts/mac-testflight build <build-number> <out.pkg> | validate <pkg> | upload <pkg>" >&2
+  exit 64
+}
+
+work=
+keychain=
+user_keychains=()
+
+cleanup() {
+  if [[ -n $keychain ]]; then
+    security list-keychains -d user -s "${user_keychains[@]}"
+    security delete-keychain "$keychain" 2>/dev/null || true
+  fi
+  [[ -z $work ]] || rm -rf "$work"
+}
+
+import_identity() {
+  security import "$signing/$1.p12" -k "$keychain" -P "$(cat "$signing/$1.p12.password")" \
+    -T /usr/bin/codesign -T /usr/bin/productbuild >/dev/null
+}
+
+identity_named() {
+  security find-identity "$keychain" | awk -v name="$1" 'index($0, name) { print $2; exit }'
+}
+
+entitle() {
+  /usr/libexec/PlistBuddy -c "Delete :$1" "$entitlements" >/dev/null 2>&1 || true
+  /usr/libexec/PlistBuddy -c "Add :$1 string $2" "$entitlements"
+}
+
+build() {
+  [[ $# -eq 2 ]] || usage
+  local number=$1 output password app plist entitlements team app_identity installer_identity line
+  output=$(cd "$(dirname "$2")" && pwd)/$(basename "$2")
+  work=$(mktemp -d)
+  trap cleanup EXIT
+  [[ -n ${SHIPLINE_API_TOKEN:-} ]] || { echo "SHIPLINE_API_TOKEN is not set" >&2; exit 1; }
+
+  while IFS= read -r line; do
+    user_keychains+=("$(sed -E 's/^[[:space:]]*"(.*)"$/\1/' <<<"$line")")
+  done < <(security list-keychains -d user)
+  password=$(uuidgen)
+  keychain="$work/signing.keychain-db"
+  security create-keychain -p "$password" "$keychain"
+  security set-keychain-settings -lut 3600 "$keychain"
+  security unlock-keychain -p "$password" "$keychain"
+  import_identity distribution
+  import_identity installer
+  security set-key-partition-list -S apple-tool:,apple:,codesign:,productbuild: -s -k "$password" "$keychain" >/dev/null
+  security list-keychains -d user -s "$keychain" "${user_keychains[@]}"
+  app_identity=$(identity_named "Apple Distribution")
+  installer_identity=$(identity_named "Installer")
+  [[ -n $app_identity ]] || { echo "no Apple Distribution identity in $signing/distribution.p12" >&2; exit 1; }
+  [[ -n $installer_identity ]] || { echo "no Mac Installer identity in $signing/installer.p12" >&2; exit 1; }
+
+  (cd "$root/Mac" && xcodegen generate --quiet)
+  xcodebuild -project "$root/Mac/ShiplineMac.xcodeproj" -scheme ShiplineMac -configuration Release \
+    -destination generic/platform=macOS -derivedDataPath "$work/DerivedData" -quiet CODE_SIGN_IDENTITY=- build
+  app=$work/DerivedData/Build/Products/Release/Shipline.app
+  plist=$app/Contents/Info.plist
+  plutil -replace CFBundleVersion -string "$number" "$plist"
+  plutil -replace ShiplineAPIToken -string "$SHIPLINE_API_TOKEN" "$plist"
+  plutil -replace ShiplineAPNSEnvironment -string production "$plist"
+
+  cp "$signing/ShiplineMac.provisionprofile" "$app/Contents/embedded.provisionprofile"
+  perl -0777 -ne 'print $1 if /(<\?xml.*?<\/plist>)/s' "$signing/ShiplineMac.provisionprofile" > "$work/profile.plist"
+  team=$(plutil -extract TeamIdentifier.0 raw "$work/profile.plist")
+  entitlements=$work/ShiplineMac.entitlements
+  plutil -convert xml1 -o "$entitlements" "$root/Mac/Support/ShiplineMac.entitlements"
+  entitle com.apple.application-identifier "$team.com.scowalt.shipline"
+  entitle com.apple.developer.team-identifier "$team"
+  entitle com.apple.developer.aps-environment production
+
+  find "$app/Contents" -depth \( -name '*.framework' -o -name '*.dylib' -o -name '*.bundle' -o -name '*.xpc' \) -print0 |
+    while IFS= read -r -d '' nested; do
+      codesign --force --sign "$app_identity" --keychain "$keychain" --options runtime "$nested"
+    done
+  codesign --force --sign "$app_identity" --keychain "$keychain" --options runtime \
+    --entitlements "$entitlements" --generate-entitlement-der "$app"
+  codesign --verify --deep --strict "$app"
+
+  rm -f "$output"
+  productbuild --component "$app" /Applications --sign "$installer_identity" --keychain "$keychain" "$output"
+  echo "built $output"
+}
+
+submit() {
+  local mode=$1
+  shift
+  [[ $# -eq 1 ]] || usage
+  xcrun altool "$mode" -f "$1" -t macos \
+    --apiKey "$ASC_KEY_ID" --apiIssuer "$ASC_ISSUER_ID" --p8-file-path "$ASC_KEY_PATH"
+}
+
+case ${1:-} in
+  build) shift; build "$@" ;;
+  validate) shift; submit --validate-app "$@" ;;
+  upload) shift; submit --upload-app "$@" ;;
+  *) usage ;;
+esac
