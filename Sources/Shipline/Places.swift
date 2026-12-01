@@ -73,7 +73,9 @@ struct SettingsView: View {
             }
         }
         .navigationTitle("Settings")
+        #if os(iOS)
         .toolbar { EditButton() }
+        #endif
         .sheet(item: $editing) { place in
             PlaceEditor(place: place) { places.upsert($0) }
         }
@@ -108,7 +110,7 @@ struct PlaceEditor: View {
                 Section {
                     TextEditor(text: $address)
                         .frame(minHeight: 110)
-                        .textInputAutocapitalization(.words)
+                        .capitalization(.words)
                         .autocorrectionDisabled()
                 } header: {
                     Text("Address")
@@ -121,7 +123,7 @@ struct PlaceEditor: View {
                 }
             }
             .navigationTitle(isNew ? "New Place" : "Edit Place")
-            .navigationBarTitleDisplayMode(.inline)
+            .inlineNavigationTitle()
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {

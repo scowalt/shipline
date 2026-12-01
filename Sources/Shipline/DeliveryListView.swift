@@ -12,7 +12,7 @@ struct DeliveryListView: View {
                 .navigationTitle("Deliveries")
                 .navigationDestination(for: TrackedShipment.self) { ShipmentDetailView(store: store, shipmentID: $0.id) }
                 .toolbar {
-                    ToolbarItem(placement: .topBarLeading) {
+                    ToolbarItem(placement: .leadingBar) {
                         NavigationLink { SettingsView() } label: { Label("Settings", systemImage: "gearshape") }
                     }
                     ToolbarItem(placement: .primaryAction) {

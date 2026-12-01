@@ -86,7 +86,7 @@ struct ShipmentDetailView: View {
             }
         }
         .navigationTitle(shipment.title)
-        .navigationBarTitleDisplayMode(.inline)
+        .inlineNavigationTitle()
         .toolbar {
             ToolbarItem(placement: .primaryAction) {
                 Button(shipment.isArchived ? "Restore" : "Mark Done", systemImage: shipment.isArchived ? "arrow.uturn.backward" : "checkmark.circle") {
