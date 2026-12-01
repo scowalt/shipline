@@ -2,7 +2,7 @@ import ShiplineCore
 import SwiftUI
 
 struct DeliveryListView: View {
-    @State private var store = ShipmentStore()
+    let store: ShipmentStore
     @State private var adding = false
     @State private var places = PlacesModel.shared
 

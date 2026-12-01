@@ -18,20 +18,10 @@ struct MenuBarLabel: View {
     }
 }
 
-enum MenuLayout: String {
-    case compact = "A"
-    case grouped = "B"
-    case today = "C"
-
-    static var current: MenuLayout {
-        UserDefaults.standard.string(forKey: "menuLayout").flatMap(MenuLayout.init(rawValue:)) ?? .compact
-    }
-}
-
 struct MenuBarDeliveries: View {
     let store: ShipmentStore
     var scrolls = true
-    @State private var places = PlacesModel.shared
+    @Environment(\.openWindow) private var openWindow
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -71,44 +61,37 @@ struct MenuBarDeliveries: View {
         }
     }
 
-    @ViewBuilder private var layout: some View {
-        switch MenuLayout.current {
-        case .compact:
+    private var layout: some View {
+        let sorted = byArrival(store.active)
+        let today = sorted.filter { $0.arrival() == .inDays(0) }
+        let later = sorted.filter { $0.arrival() != .inDays(0) }
+        return VStack(alignment: .leading, spacing: 8) {
+            if !today.isEmpty {
+                sectionHeader("Today")
+                ForEach(today) { ShipmentRow(shipment: $0).padding(.horizontal, 12) }
+                Divider().padding(.horizontal, 12)
+                sectionHeader("Later")
+            }
             VStack(spacing: 2) {
-                ForEach(byArrival(store.active)) { CompactRow(shipment: $0) }
-            }
-        case .grouped:
-            VStack(alignment: .leading, spacing: 10) {
-                ForEach(DeliveryGroups.sections(store.active, places: places.places)) { section in
-                    VStack(alignment: .leading, spacing: 6) {
-                        Label(section.title, systemImage: section.kind.symbol)
-                            .font(.caption.weight(.semibold))
-                            .foregroundStyle(.secondary)
-                            .padding(.horizontal, 12)
-                        ForEach(section.shipments) { ShipmentRow(shipment: $0).padding(.horizontal, 12) }
-                    }
-                }
-            }
-        case .today:
-            let sorted = byArrival(store.active)
-            let today = sorted.filter { $0.arrival() == .inDays(0) }
-            let later = sorted.filter { $0.arrival() != .inDays(0) }
-            VStack(alignment: .leading, spacing: 8) {
-                if !today.isEmpty {
-                    Text("Today").font(.caption.weight(.semibold)).foregroundStyle(.secondary).padding(.horizontal, 12)
-                    ForEach(today) { ShipmentRow(shipment: $0).padding(.horizontal, 12) }
-                    Divider().padding(.horizontal, 12)
-                }
-                Text("Later").font(.caption.weight(.semibold)).foregroundStyle(.secondary).padding(.horizontal, 12)
-                VStack(spacing: 2) {
-                    ForEach(later) { CompactRow(shipment: $0) }
-                }
+                ForEach(later) { CompactRow(shipment: $0) }
             }
         }
     }
 
+    private func sectionHeader(_ title: String) -> some View {
+        Text(title)
+            .font(.caption.weight(.semibold))
+            .foregroundStyle(.secondary)
+            .padding(.horizontal, 12)
+    }
+
     private var footer: some View {
         HStack {
+            Button("Open Shipline", systemImage: "macwindow") {
+                openWindow(id: ShiplineMacApp.mainWindow)
+                NSApplication.shared.activate()
+            }
+            .keyboardShortcut("o")
             Button("Refresh", systemImage: "arrow.clockwise") { Task { await store.refresh() } }
                 .keyboardShortcut("r")
             Spacer()
