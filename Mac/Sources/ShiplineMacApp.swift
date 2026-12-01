@@ -4,7 +4,7 @@ import SwiftUI
 struct ShiplineMacApp: App {
     static let mainWindow = "deliveries"
 
-    @NSApplicationDelegateAdaptor private var snapshot: SnapshotDelegate
+    @NSApplicationDelegateAdaptor private var delegate: ShiplineMacAppDelegate
     @State private var store = ShipmentStore()
 
     var body: some Scene {

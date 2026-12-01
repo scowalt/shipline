@@ -46,6 +46,18 @@ type Env =
     [<Emit("$0.SHIPLINE_API_TOKEN")>]
     abstract apiToken: string option
 
+    [<Emit("$0.APNS_KEY_P8")>]
+    abstract apnsKey: string option
+
+    [<Emit("$0.APNS_KEY_ID")>]
+    abstract apnsKeyId: string option
+
+    [<Emit("$0.APNS_TEAM_ID")>]
+    abstract apnsTeamId: string option
+
+    [<Emit("$0.APNS_ORIGIN")>]
+    abstract apnsOrigin: string option
+
 type Context =
     abstract waitUntil: JS.Promise<unit> -> unit
 
@@ -240,6 +252,119 @@ let private deleteCapture (db: Database) (id: string) =
         return if isNull row then notFound else { Reply.Status = 204; Reply.Headers = []; Reply.Body = None }
     }
 
+type FetchResponse =
+    abstract status: int
+    abstract text: unit -> JS.Promise<string>
+
+[<Emit("fetch($0, $1)")>]
+let private httpFetch (url: string) (init: obj) : JS.Promise<FetchResponse> = jsNative
+
+[<Emit("crypto.subtle.importKey('pkcs8', Uint8Array.from(atob($0.replace(/-----[^-]+-----|\\s/g, '')), c => c.charCodeAt(0)), { name: 'ECDSA', namedCurve: 'P-256' }, false, ['sign'])")>]
+let private importSigningKey (pem: string) : JS.Promise<obj> = jsNative
+
+[<Emit("crypto.subtle.sign({ name: 'ECDSA', hash: 'SHA-256' }, $0, new TextEncoder().encode($1)).then(b => new Uint8Array(b))")>]
+let private sign (key: obj) (input: string) : JS.Promise<byte array> = jsNative
+
+type private ApnsCredentials = { Key: string; KeyId: string; TeamId: string }
+
+let private credentials (env: Env) =
+    match env.apnsKey, env.apnsKeyId, env.apnsTeamId with
+    | Some key, Some keyId, Some teamId when key <> "" && keyId <> "" && teamId <> "" -> Some { Key = key; KeyId = keyId; TeamId = teamId }
+    | _ -> None
+
+let mutable private cachedJwt: (string * int * string) option = None
+
+let private apnsJwt (creds: ApnsCredentials) =
+    async {
+        let now = nowSeconds ()
+        let cacheKey = creds.TeamId + "." + creds.KeyId
+        match cachedJwt with
+        | Some(key, issuedAt, jwt) when key = cacheKey && Push.jwtIsFresh issuedAt now -> return jwt
+        | _ ->
+            let input = Push.jwtSigningInput creds.KeyId creds.TeamId now
+            let! key = importSigningKey creds.Key |> await
+            let! signature = sign key input |> await
+            let jwt = input + "." + Push.base64Url signature
+            cachedJwt <- Some(cacheKey, now, jwt)
+            return jwt
+    }
+
+let private notify (env: Env) (alert: Push.Alert) =
+    async {
+        match credentials env with
+        | None -> ()
+        | Some creds ->
+            try
+                let! jwt = apnsJwt creds
+                let! devices = env.db.prepare("SELECT token, environment FROM devices").all () |> await
+                let body = Push.payload alert
+                for row in devices.results do
+                    let token = required row "token"
+                    let origin =
+                        match env.apnsOrigin, text row "environment" |> Option.bind Push.parseEnvironment with
+                        | Some origin, _ when origin <> "" -> origin
+                        | _, Some environment -> Push.host environment
+                        | _, None -> Push.host Push.Production
+                    let! response =
+                        httpFetch
+                            (origin + "/3/device/" + token)
+                            (createObj
+                                [ "method" ==> "POST"
+                                  "headers"
+                                  ==> createObj
+                                      [ "authorization" ==> ("bearer " + jwt)
+                                        "apns-topic" ==> Push.topic
+                                        "apns-push-type" ==> "alert"
+                                        "apns-priority" ==> "10"
+                                        "content-type" ==> "application/json" ]
+                                  "body" ==> body ])
+                        |> await
+                    let! responseBody = response.text () |> await
+                    match Push.delivery response.status responseBody with
+                    | Push.Sent -> ()
+                    | Push.Unregistered ->
+                        let! _ = env.db.prepare("DELETE FROM devices WHERE token = ?1").bind(box token).run () |> await
+                        ()
+                    | Push.Failed(status, reason) -> JS.console.warn ("apns push failed", status, reason)
+            with ex ->
+                JS.console.error ("apns push failed", ex.Message)
+    }
+
+let private registerDevice (db: Database) (token: string) (body: string) =
+    async {
+        match Push.DeviceToken.parse token, Push.parseRegistration body with
+        | None, _ -> return Routing.badRequest "device token must be the hex APNs token"
+        | _, Error message -> return Routing.badRequest message
+        | Some token, Ok registration ->
+            let! _ =
+                db
+                    .prepare(
+                        """INSERT INTO devices (token, platform, environment) VALUES (?1, ?2, ?3)
+                           ON CONFLICT (token) DO UPDATE SET platform = excluded.platform, environment = excluded.environment,
+                             updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')"""
+                    )
+                    .bind(box (Push.DeviceToken.value token), box (Push.platformName registration.Platform), box (Push.environmentName registration.Environment))
+                    .run ()
+                |> await
+            return { Reply.Status = 204; Reply.Headers = []; Reply.Body = None }
+    }
+
+let private unregisterDevice (db: Database) (token: string) =
+    async {
+        match Push.DeviceToken.parse token with
+        | None -> return Routing.badRequest "device token must be the hex APNs token"
+        | Some token ->
+            let! _ = db.prepare("DELETE FROM devices WHERE token = ?1").bind(box (Push.DeviceToken.value token)).run () |> await
+            return { Reply.Status = 204; Reply.Headers = []; Reply.Body = None }
+    }
+
+let private alertFor (row: objnull) (id: string) (next: Tracking.Status option) =
+    Push.alertFor
+        id
+        (Push.shipmentTitle (text row "label") (required row "carrier") (required row "tracking_number"))
+        (text row "status" |> Option.bind parseStatus)
+        next
+
 let private claimTimeout = 600
 let private longPollCap = 20
 let private longPollStep = 2000
@@ -286,9 +411,10 @@ let private relayRequests (db: Database) (url: string) =
         return Reply.json 200 (relayRequestsJson requests)
     }
 
-let private record (db: Database) (result: RelayResult) =
+let private record (env: Env) (result: RelayResult) =
+    let db = env.db
     async {
-        let! row = db.prepare("SELECT carrier, status FROM shipments WHERE id = ?1").bind(box result.Id).first () |> await
+        let! row = db.prepare("SELECT carrier, status, label, tracking_number FROM shipments WHERE id = ?1").bind(box result.Id).first () |> await
         match (if isNull row then None else text row "carrier" |> Option.bind parseCarrier) with
         | None -> return false
         | Some carrier ->
@@ -341,15 +467,19 @@ let private record (db: Database) (result: RelayResult) =
                         nullable (page |> Option.bind _.EstimatedDelivery)
                     )
             let! _ = db.batch (List.toArray (dropDeviceEvents @ inserts @ [ update ])) |> await
+            match alertFor row result.Id status with
+            | Some alert -> do! notify env alert
+            | None -> ()
             return true
     }
 
-let private putShipmentEvents (db: Database) (id: string) (body: string) =
+let private putShipmentEvents (env: Env) (id: string) (body: string) =
+    let db = env.db
     async {
         match parseDeviceUpdate body with
         | Error message -> return Routing.badRequest message
         | Ok update ->
-            let! row = db.prepare("SELECT id FROM shipments WHERE id = ?1").bind(box id).first () |> await
+            let! row = db.prepare("SELECT id, carrier, status, label, tracking_number FROM shipments WHERE id = ?1").bind(box id).first () |> await
             if isNull row then
                 return notFound
             else
@@ -380,7 +510,11 @@ let private putShipmentEvents (db: Database) (id: string) (body: string) =
                         .bind(box id, nullable (update.Status |> Option.map statusName), nullable update.EstimatedDelivery, nullable update.Destination, nullable update.OrderId)
                 let! _ = db.batch (List.toArray (inserts @ [ update ])) |> await
                 let! stored = loadShipments db (Some id)
-                return Reply.json 200 (stored |> List.head |> shipmentJson |> Json.serialize)
+                let shipment = List.head stored
+                match alertFor row id (parseStatus shipment.Status) with
+                | Some alert -> do! notify env alert
+                | None -> ()
+                return Reply.json 200 (shipmentJson shipment |> Json.serialize)
     }
 
 let private deleteShipment (db: Database) (id: string) =
@@ -419,14 +553,14 @@ let private patchShipment (db: Database) (id: string) (body: string) =
                 return Reply.json 200 (stored |> List.head |> shipmentJson |> Json.serialize)
     }
 
-let private relayResults (db: Database) (body: string) =
+let private relayResults (env: Env) (body: string) =
     async {
         match parseRelayResults body with
         | Error message -> return Routing.badRequest message
         | Ok results ->
             let mutable recorded = 0
             for result in results do
-                let! known = record db result
+                let! known = record env result
                 if known then recorded <- recorded + 1
             return Reply.json 200 (Json.JObject [ "recorded", Json.JNumber(float recorded) ] |> Json.serialize)
     }
@@ -441,7 +575,7 @@ let private handle (request: Request) (env: Env) (route: Routing.Route) =
         | Routing.RelayRequests -> return! relayRequests env.db request.url
         | Routing.RelayResults ->
             let! body = request.text () |> await
-            return! relayResults env.db body
+            return! relayResults env body
         | Routing.ListCaptures -> return! listCaptures env.db
         | Routing.AddCapture ->
             let! body = request.text () |> await
@@ -450,8 +584,12 @@ let private handle (request: Request) (env: Env) (route: Routing.Route) =
         | Routing.DeleteCapture id -> return! deleteCapture env.db id
         | Routing.PutShipmentEvents id ->
             let! body = request.text () |> await
-            return! putShipmentEvents env.db id body
+            return! putShipmentEvents env id body
         | Routing.DeleteShipment id -> return! deleteShipment env.db id
+        | Routing.RegisterDevice token ->
+            let! body = request.text () |> await
+            return! registerDevice env.db token body
+        | Routing.UnregisterDevice token -> return! unregisterDevice env.db token
         | Routing.PatchShipment id ->
             let! body = request.text () |> await
             return! patchShipment env.db id body

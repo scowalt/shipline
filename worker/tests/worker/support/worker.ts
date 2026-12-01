@@ -38,7 +38,7 @@ async function drain(stream: ReadableStream<Uint8Array>, into: string[]): Promis
   for await (const chunk of stream) into.push(decoder.decode(chunk, { stream: true }));
 }
 
-export async function startWorker(): Promise<RunningWorker> {
+export async function startWorker(vars: Record<string, string> = {}): Promise<RunningWorker> {
   const persistTo = mkdtempSync(join(tmpdir(), "shipline-worker-"));
   const local = ["--local", "--persist-to", persistTo];
   await wranglerOnce(["d1", "migrations", "apply", "shipline", ...local]);
@@ -61,6 +61,7 @@ export async function startWorker(): Promise<RunningWorker> {
       "--test-scheduled",
       "--var",
       `SHIPLINE_API_TOKEN:${apiToken}`,
+      ...Object.entries(vars).flatMap(([name, value]) => ["--var", `${name}:${value}`]),
     ],
     {
       cwd: workerRoot,

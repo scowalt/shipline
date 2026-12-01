@@ -27,6 +27,25 @@ public enum HTTPMethod: String, Sendable {
     case post = "POST"
     case put = "PUT"
     case patch = "PATCH"
+    case delete = "DELETE"
+}
+
+public enum PushPlatform: String, Sendable {
+    case ios
+    case macos
+}
+
+public enum PushEnvironment: String, Sendable {
+    case sandbox
+    case production
+}
+
+public struct PushDeviceToken: Hashable, Sendable {
+    public let hex: String
+
+    public init(_ data: Data) {
+        hex = data.map { String(format: "%02x", $0) }.joined()
+    }
 }
 
 public struct HTTPRequest: Hashable, Sendable {
@@ -187,6 +206,17 @@ public struct ShiplineAPI: Sendable {
         built.headers["Content-Type"] = "text/html; charset=utf-8"
         built.body = Data(html.utf8)
         return built
+    }
+
+    public func registerDevice(_ token: PushDeviceToken, platform: PushPlatform, environment: PushEnvironment) -> HTTPRequest {
+        var built = request(.put, "v1/devices/\(token.hex)")
+        built.headers["Content-Type"] = "application/json"
+        built.body = try? JSONSerialization.data(withJSONObject: ["platform": platform.rawValue, "environment": environment.rawValue], options: .sortedKeys)
+        return built
+    }
+
+    public func unregisterDevice(_ token: PushDeviceToken) -> HTTPRequest {
+        request(.delete, "v1/devices/\(token.hex)")
     }
 
     private func request(_ method: HTTPMethod, _ path: String) -> HTTPRequest {
