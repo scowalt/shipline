@@ -47,6 +47,15 @@ private func shipment(_ id: String, status: DeliveryStatus = .inTransit, destina
     #expect(PlaceMatcher.place(forCity: "Springfield, MO", in: [home]) == nil)
 }
 
+@Test func aCityMatchesAPlaceDespiteAbbreviatedSaintMountAndFort() {
+    let parents = Place(name: "Parents", address: PostalAddress(lines: ["5 Fixture Ln", "St. Charles, IL 99904"]))
+    let lake = Place(name: "Lake", address: PostalAddress(lines: ["6 Sample Dr", "Mount Pleasant, MI 99905"]))
+    #expect(PlaceMatcher.place(forCity: "Saint Charles, IL", in: [parents, lake])?.name == "Parents")
+    #expect(PlaceMatcher.place(forCity: "ST CHARLES, IL", in: [parents, lake])?.name == "Parents")
+    #expect(PlaceMatcher.place(forCity: "Mt. Pleasant, MI", in: [parents, lake])?.name == "Lake")
+    #expect(PlaceMatcher.place(forCity: "Fort Charles, IL", in: [parents, lake]) == nil)
+}
+
 @Test func sectionsListPlacesThenCitiesThenUnknown() {
     let sections = DeliveryGroups.sections([
         shipment("a"),

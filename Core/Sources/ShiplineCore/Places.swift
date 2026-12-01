@@ -89,8 +89,14 @@ public enum PlaceMatcher {
     }
 
     static func normalizedCity(_ cityState: String) -> String {
-        String(cityState.lowercased().map { $0.isLetter ? $0 : " " }).split(separator: " ").joined(separator: " ")
+        String(cityState.lowercased().map { $0.isLetter ? $0 : " " }).split(separator: " ")
+            .map { cityWords[String($0)] ?? String($0) }
+            .joined(separator: " ")
     }
+
+    private static let cityWords: [String: String] = [
+        "st": "saint", "ste": "sainte", "mt": "mount", "ft": "fort", "pt": "point",
+    ]
 }
 
 public struct DeliverySection: Hashable, Identifiable, Sendable {
