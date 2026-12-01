@@ -1,5 +1,31 @@
 import ShiplineCore
+import CoreImage.CIFilterBuiltins
 import SwiftUI
+
+struct PickupQRCode: View {
+    let image: CGImage
+
+    init?(payload: String) {
+        let filter = CIFilter.qrCodeGenerator()
+        filter.message = Data(payload.utf8)
+        filter.correctionLevel = "M"
+        guard let output = filter.outputImage,
+              let image = CIContext().createCGImage(output, from: output.extent)
+        else { return nil }
+        self.image = image
+    }
+
+    var body: some View {
+        Image(decorative: image, scale: 1)
+            .interpolation(.none)
+            .resizable()
+            .scaledToFit()
+            .frame(width: 220, height: 220)
+            .padding(12)
+            .background(.white, in: .rect(cornerRadius: 8))
+            .accessibilityLabel("Package room QR code")
+    }
+}
 
 struct ShipmentDetailView: View {
     let store: ShipmentStore
@@ -68,8 +94,11 @@ struct ShipmentDetailView: View {
                     }
                     if let pin = pickup.pin {
                         LabeledContent("PIN") {
-                            Text(pin).monospaced().textSelection(.enabled)
+                            Text(pin).font(.title2.monospaced().bold()).textSelection(.enabled)
                         }
+                    }
+                    if let payload = pickup.qrPayload, let code = PickupQRCode(payload: payload) {
+                        code.frame(maxWidth: .infinity)
                     }
                     LabeledContent("Ready since") {
                         Text(pickup.readyAt, format: .dateTime.month().day().hour().minute())

@@ -33,3 +33,9 @@ import Testing
     let decoded = try JSONDecoder().decode(Shipment.self, from: JSONEncoder().encode(shipment))
     #expect(decoded == shipment)
 }
+
+@Test func aPickupPINBecomesTheSmartPackageRoomQRPayload() {
+    let ready = Date(timeIntervalSince1970: 0)
+    #expect(PickupInfo(room: "Package Room 3", pin: "802414", readyAt: ready).qrPayload == "PIN::802414")
+    #expect(PickupInfo(room: "Package Room 3", readyAt: ready).qrPayload == nil)
+}
