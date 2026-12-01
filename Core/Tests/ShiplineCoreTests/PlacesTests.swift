@@ -6,10 +6,10 @@ private let home = Place(name: "Home", address: PostalAddress(lines: ["100 Examp
 private let office = Place(name: "Office", address: PostalAddress(lines: ["Fixture Corp", "200 Sample St.", "Suite 300", "Shelbyville, IL 99902"]))
 private let cabin = Place(name: "Cabin", address: PostalAddress(lines: ["9 Test Rd", "Springfield, IL 99903"]))
 
-private func shipment(_ id: String, status: DeliveryStatus = .inTransit, destination: String? = nil, city: String? = nil, manual: Bool = false) -> TrackedShipment {
+private func shipment(_ id: String, status: DeliveryStatus = .inTransit, destination: String? = nil, city: String? = nil, manual: Bool = false, expected: Date? = nil) -> TrackedShipment {
     TrackedShipment(
         id: id,
-        shipment: Shipment(trackingNumber: TrackingNumber("1Z\(id)0000")!, carrier: .ups, events: [TrackingEvent(occurredAt: .distantPast, status: status, summary: "x")]),
+        shipment: Shipment(trackingNumber: TrackingNumber("1Z\(id)0000")!, carrier: .ups, expectedDelivery: expected, events: [TrackingEvent(occurredAt: .distantPast, status: status, summary: "x")]),
         updatedAt: .distantPast,
         destination: destination,
         destinationCity: city,
@@ -78,14 +78,27 @@ private func shipment(_ id: String, status: DeliveryStatus = .inTransit, destina
     #expect(sections.map(\.title) == ["Home", "Shelbyville, IL"])
 }
 
-@Test func deliveredShipmentsSinkBelowActiveOnesInTheirSectionKeepingOrder() {
+@Test func deliveredShipmentsSinkBelowActiveOnesInTheirSection() {
     let sections = DeliveryGroups.sections([
         shipment("a", status: .delivered(at: .distantPast), destination: "Home"),
         shipment("b", destination: "Home"),
         shipment("c", status: .returnedToSender, destination: "Home"),
         shipment("d", status: .outForDelivery, destination: "Home"),
     ], places: [home])
-    #expect(sections[0].shipments.map(\.id) == ["b", "d", "a", "c"])
+    #expect(sections[0].shipments.map(\.id) == ["d", "b", "a", "c"])
+}
+
+@Test func shipmentsInASectionSortByExpectedThenDeliveredDate() {
+    let day = { (n: Double) in Date(timeIntervalSince1970: n * 86_400) }
+    let sections = DeliveryGroups.sections([
+        shipment("late", destination: "Home", expected: day(9)),
+        shipment("old", status: .delivered(at: day(1)), destination: "Home"),
+        shipment("none", destination: "Home"),
+        shipment("soon", destination: "Home", expected: day(3)),
+        shipment("new", status: .delivered(at: day(5)), destination: "Home"),
+        shipment("out", status: .outForDelivery, destination: "Home", expected: day(4)),
+    ], places: [home])
+    #expect(sections[0].shipments.map(\.id) == ["out", "soon", "late", "none", "new", "old"])
 }
 
 @Test func aShipToIsReadFromAnAddressBlockBeforeScrubbing() {

@@ -140,7 +140,7 @@ public enum DeliveryGroups {
         for index in grouped.indices {
             let active = grouped[index].shipments.filter { !$0.status.isTerminal }
             let done = grouped[index].shipments.filter { $0.status.isTerminal }
-            grouped[index].shipments = active + done
+            grouped[index].shipments = stableSorted(active, by: expectedOrder) + stableSorted(done, by: deliveredOrder)
         }
         return grouped.sorted { a, b in
             let rank = { (s: DeliverySection) -> Int in
@@ -158,5 +158,29 @@ public enum DeliveryGroups {
             }
             return a.title.localizedStandardCompare(b.title) == .orderedAscending
         }
+    }
+
+    private static func expectedOrder(_ a: TrackedShipment, _ b: TrackedShipment) -> Bool {
+        let key = { (s: TrackedShipment) -> Date in
+            if case .outForDelivery = s.status { return .distantPast }
+            return s.shipment.expectedDelivery ?? .distantFuture
+        }
+        return key(a) < key(b)
+    }
+
+    private static func deliveredOrder(_ a: TrackedShipment, _ b: TrackedShipment) -> Bool {
+        let key = { (s: TrackedShipment) -> Date in
+            if case .delivered(let at) = s.status { return at }
+            return .distantPast
+        }
+        return key(a) > key(b)
+    }
+
+    private static func stableSorted(_ shipments: [TrackedShipment], by before: (TrackedShipment, TrackedShipment) -> Bool) -> [TrackedShipment] {
+        shipments.enumerated().sorted { x, y in
+            if before(x.element, y.element) { return true }
+            if before(y.element, x.element) { return false }
+            return x.offset < y.offset
+        }.map(\.element)
     }
 }
