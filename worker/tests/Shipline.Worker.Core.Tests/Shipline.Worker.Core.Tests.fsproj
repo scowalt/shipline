@@ -11,6 +11,7 @@
     <Compile Include="DisplayTests.fs" />
     <Compile Include="ShipmentsTests.fs" />
     <Compile Include="CapturesTests.fs" />
+    <Compile Include="PushTests.fs" />
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="FSharp.Core" />

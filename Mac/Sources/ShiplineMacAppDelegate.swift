@@ -1,9 +1,13 @@
 import AppKit
+import ShiplineKit
 import SwiftUI
 
-final class SnapshotDelegate: NSObject, NSApplicationDelegate {
+final class ShiplineMacAppDelegate: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
-        guard let name = UserDefaults.standard.string(forKey: "snapshot") else { return }
+        guard let name = UserDefaults.standard.string(forKey: "snapshot") else {
+            Task { await PushRegistration.start() }
+            return
+        }
         Task {
             let store = ShipmentStore()
             await store.refresh()
@@ -16,5 +20,9 @@ final class SnapshotDelegate: NSObject, NSApplicationDelegate {
             }
             NSApplication.shared.terminate(nil)
         }
+    }
+
+    func application(_ application: NSApplication, didRegisterForRemoteNotificationsWithDeviceToken deviceToken: Data) {
+        Task { await PushRegistration.didRegister(deviceToken: deviceToken) }
     }
 }

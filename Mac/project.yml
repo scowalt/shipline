@@ -38,6 +38,7 @@ targets:
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         LSApplicationCategoryType: public.app-category.utilities
         ShiplineAPIToken: ""
+        ShiplineAPNSEnvironment: sandbox
     entitlements:
       path: Support/ShiplineMac.entitlements
       properties:

@@ -21,6 +21,8 @@
 	<true/>
 	<key>ShiplineAPIToken</key>
 	<string></string>
+	<key>ShiplineAPNSEnvironment</key>
+	<string>sandbox</string>
 	<key>UIBackgroundModes</key>
 	<array>
 		<string>fetch</string>

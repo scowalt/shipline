@@ -176,3 +176,17 @@ private func fixtureShipments() throws -> [TrackedShipment] {
     #expect(String(decoding: try #require(archived.body), as: UTF8.self) == #"{"archived":true}"#)
     #expect(String(decoding: try #require(api.setArchived(shipmentID: "s1", false).body), as: UTF8.self) == #"{"archived":false}"#)
 }
+
+@Test func registeringADeviceSendsItsHexTokenPlatformAndEnvironment() throws {
+    let api = ShiplineAPI(token: "t")
+    let token = PushDeviceToken(Data([0x0a, 0xff, 0x10]))
+    #expect(token.hex == "0aff10")
+    let registered = api.registerDevice(token, platform: .macos, environment: .sandbox)
+    #expect(registered.method == .put)
+    #expect(registered.url.absoluteString == "https://shipline.scowalt.com/v1/devices/0aff10")
+    #expect(registered.headers["Authorization"] == "Bearer t")
+    #expect(String(decoding: try #require(registered.body), as: UTF8.self) == #"{"environment":"sandbox","platform":"macos"}"#)
+    let removed = api.unregisterDevice(token)
+    #expect(removed.method == .delete)
+    #expect(removed.url.absoluteString == "https://shipline.scowalt.com/v1/devices/0aff10")
+}

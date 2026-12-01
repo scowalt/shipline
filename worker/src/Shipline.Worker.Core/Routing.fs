@@ -15,6 +15,8 @@ type Route =
     | PutShipmentEvents of id: string
     | DeleteShipment of id: string
     | PatchShipment of id: string
+    | RegisterDevice of token: string
+    | UnregisterDevice of token: string
     | MethodNotAllowed of allowed: string
     | NotFound
 
@@ -44,6 +46,15 @@ let private (|ShipmentId|_|) (path: string) =
     else
         None
 
+let private devicePrefix = "/v1/devices/"
+
+let private (|DeviceToken|_|) (path: string) =
+    if path.StartsWith devicePrefix then
+        let token = path.Substring devicePrefix.Length
+        if token <> "" && not (token.Contains "/") then Some token else None
+    else
+        None
+
 let route (method: string) (path: string) : Route =
     match path, method with
     | p, ("GET" | "HEAD") when p = Health.path -> Health
@@ -66,6 +77,9 @@ let route (method: string) (path: string) : Route =
     | CaptureId id, "GET" -> GetCapture id
     | CaptureId id, "DELETE" -> DeleteCapture id
     | CaptureId _, _ -> MethodNotAllowed "GET, DELETE"
+    | DeviceToken token, "PUT" -> RegisterDevice token
+    | DeviceToken token, "DELETE" -> UnregisterDevice token
+    | DeviceToken _, _ -> MethodNotAllowed "PUT, DELETE"
     | _ -> NotFound
 
 let needsToken (route: Route) : bool =
@@ -80,7 +94,9 @@ let needsToken (route: Route) : bool =
     | DeleteCapture _
     | PutShipmentEvents _
     | DeleteShipment _
-    | PatchShipment _ -> true
+    | PatchShipment _
+    | RegisterDevice _
+    | UnregisterDevice _ -> true
     | Health
     | MethodNotAllowed _
     | NotFound -> false
@@ -106,4 +122,6 @@ let reply (version: string option) (route: Route) : Reply =
     | PutShipmentEvents _
     | DeleteShipment _
     | PatchShipment _
+    | RegisterDevice _
+    | UnregisterDevice _
     | NotFound -> error 404 "NOT_FOUND" "Not Found"

@@ -70,6 +70,7 @@ write_entitlements() {
   plutil -replace get-task-allow -bool NO "$output"
   if plutil -extract aps-environment raw "$output" >/dev/null 2>&1; then
     plutil -replace aps-environment -string production "$output"
+    plutil -replace ShiplineAPNSEnvironment -string production "$bundle/Info.plist"
   fi
 }
 

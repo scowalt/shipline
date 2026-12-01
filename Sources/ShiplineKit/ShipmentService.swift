@@ -42,4 +42,9 @@ public struct ShipmentService: Sendable {
         guard let api else { throw .notConfigured }
         try ShiplineAPI.check(await transport.send(api.uploadCapture(page, html: html)))
     }
+
+    public func registerDevice(_ token: PushDeviceToken, platform: PushPlatform, environment: PushEnvironment) async throws(ShiplineAPIError) {
+        guard let api else { throw .notConfigured }
+        try ShiplineAPI.check(await transport.send(api.registerDevice(token, platform: platform, environment: environment)))
+    }
 }
