@@ -64,6 +64,31 @@ open -n "\$app" --args "\$@"
 EOF
 }
 
+screenshot() {
+  local out=${1:?usage: mac screenshot <file.png>}
+  remote <<'EOF' >"$out"
+f=$(mktemp -d)/s.png
+if ! screencapture -x "$f"; then
+  echo "screencapture failed: grant Screen Recording to $(readlink -f /opt/homebrew/opt/tailscale/bin/tailscaled) (Tailscale SSH), again after each Tailscale upgrade" >&2
+  exit 1
+fi
+sips -Z 1600 "$f" >/dev/null
+cat "$f"
+EOF
+  echo "$out"
+}
+
+click() {
+  local x=${1:?usage: mac click <x> <y>} y=${2:?usage: mac click <x> <y>}
+  remote "$x" "$y" <<EOF
+tool=~/shipline-mac/click
+if [[ ! -x \$tool || ~/shipline-mac/src/scripts/mac-tools/click.swift -nt \$tool ]]; then
+  swiftc -O ~/shipline-mac/src/scripts/mac-tools/click.swift -o \$tool
+fi
+\$tool "\$1" "\$2"
+EOF
+}
+
 snapshot() {
   local out=${1:?usage: mac snapshot <file.png> [args]}
   shift
@@ -89,10 +114,12 @@ case ${1:-} in
   build) build ;;
   launch) shift; launch "$@" ;;
   snapshot) shift; snapshot "$@" ;;
+  screenshot) shift; screenshot "$@" ;;
+  click) shift; click "$@" ;;
   exec) shift; exec_remote "$@" ;;
   run) shift; build; launch "$@" ;;
   *)
-    echo "usage: scripts/mac {build|launch [args]|snapshot <png> [args]|exec <script>|run [args]}" >&2
+    echo "usage: scripts/mac {build|launch [args]|snapshot <png> [args]|screenshot <png>|click <x> <y>|exec <script>|run [args]}" >&2
     exit 2
     ;;
 esac

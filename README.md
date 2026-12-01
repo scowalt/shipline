@@ -62,8 +62,11 @@ scripts/mac run
 scripts/mac snapshot menu.png
 ```
 
-`snapshot` renders the menu bar content to a PNG from inside the app, because
-`screencapture` over SSH has no display access.
+`snapshot` renders the menu bar content to a PNG from inside the app.
+`screenshot <png>` and `click <x> <y>` drive the real screen. SSH to minith is
+Tailscale SSH, so they need `tailscaled` (the Homebrew Cellar path) granted
+Screen Recording and Device Control and Data Access, again after each Tailscale
+upgrade.
 
 ## API token
 

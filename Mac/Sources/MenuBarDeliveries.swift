@@ -88,8 +88,10 @@ struct MenuBarDeliveries: View {
     private var footer: some View {
         HStack {
             Button("Open Shipline", systemImage: "macwindow") {
+                let menu = NSApplication.shared.keyWindow
                 openWindow(id: ShiplineMacApp.mainWindow)
                 NSApplication.shared.activate()
+                menu?.close()
             }
             .keyboardShortcut("o")
             Button("Refresh", systemImage: "arrow.clockwise") { Task { await store.refresh() } }
