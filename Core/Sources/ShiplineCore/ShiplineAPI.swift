@@ -222,6 +222,17 @@ public struct ShiplineAPI: Sendable {
         return built
     }
 
+    public func listPlaces() -> HTTPRequest {
+        request(.get, "v1/places")
+    }
+
+    public func replacePlaces(_ places: [Place]) -> HTTPRequest {
+        var built = request(.put, "v1/places")
+        built.headers["Content-Type"] = "application/json"
+        built.body = try? JSONEncoder().encode(PlaceList(places: places))
+        return built
+    }
+
     public func uploadCapture(_ page: AmazonPage, html: String) -> HTTPRequest {
         var built = request(.post, "v1/captures")
         var components = URLComponents(url: built.url, resolvingAgainstBaseURL: false)!

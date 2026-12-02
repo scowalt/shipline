@@ -38,6 +38,16 @@ public struct ShipmentService: Sendable {
         return try ShiplineAPI.decode(TrackedShipment.self, from: await transport.send(api.setArchived(shipmentID: shipmentID, archived)))
     }
 
+    public func places() async throws(ShiplineAPIError) -> [Place] {
+        guard let api else { throw .notConfigured }
+        return try ShiplineAPI.decode(PlaceList.self, from: await transport.send(api.listPlaces())).places
+    }
+
+    public func replacePlaces(_ places: [Place]) async throws(ShiplineAPIError) -> [Place] {
+        guard let api else { throw .notConfigured }
+        return try ShiplineAPI.decode(PlaceList.self, from: await transport.send(api.replacePlaces(places))).places
+    }
+
     public func uploadCapture(_ page: AmazonPage, html: String) async throws(ShiplineAPIError) {
         guard let api else { throw .notConfigured }
         try ShiplineAPI.check(await transport.send(api.uploadCapture(page, html: html)))

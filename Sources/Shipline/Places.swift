@@ -7,12 +7,21 @@ import SwiftUI
 final class PlacesModel {
     static let shared = PlacesModel()
 
+    private static let joinedKey = "placesJoinedSharedList"
+    private static let unsentKey = "placesHaveUnsentChanges"
+
     private(set) var places: [Place]
     private(set) var saveError: String?
+    private(set) var syncError: String?
     private let store: PlaceStore
+    private let service: ShipmentService
+    private let defaults: UserDefaults
+    private var syncing: Task<Void, Never>?
 
-    init(store: PlaceStore = PlaceStore()) {
+    init(store: PlaceStore = PlaceStore(), service: ShipmentService = ShipmentService(), defaults: UserDefaults = AppGroup.defaults) {
         self.store = store
+        self.service = service
+        self.defaults = defaults
         places = store.load()
     }
 
@@ -22,17 +31,57 @@ final class PlacesModel {
         } else {
             places.append(place)
         }
-        persist()
+        changed()
     }
 
     func delete(at offsets: IndexSet) {
         places.remove(atOffsets: offsets)
-        persist()
+        changed()
     }
 
     func move(from source: IndexSet, to destination: Int) {
         places.move(fromOffsets: source, toOffset: destination)
+        changed()
+    }
+
+    func sync() async {
+        let previous = syncing
+        let next = Task {
+            await previous?.value
+            await exchange()
+        }
+        syncing = next
+        await next.value
+    }
+
+    private func changed() {
         persist()
+        defaults.set(true, forKey: Self.unsentKey)
+        Task { await sync() }
+    }
+
+    private func exchange() async {
+        let joined = defaults.bool(forKey: Self.joinedKey)
+        do {
+            if joined, defaults.bool(forKey: Self.unsentKey) {
+                let sent = places
+                _ = try await service.replacePlaces(sent)
+                if places == sent { defaults.set(false, forKey: Self.unsentKey) }
+            } else {
+                let server = try await service.places()
+                let shared = joined ? server : PlaceList.joining(server: server, local: places)
+                let stored = shared == server ? server : try await service.replacePlaces(shared)
+                defaults.set(true, forKey: Self.joinedKey)
+                if !joined || !defaults.bool(forKey: Self.unsentKey) {
+                    if !joined { defaults.set(false, forKey: Self.unsentKey) }
+                    places = stored
+                    persist()
+                }
+            }
+            syncError = nil
+        } catch {
+            syncError = "Couldn't sync places with Shipline: \(error.message)"
+        }
     }
 
     private func persist() {
@@ -66,7 +115,7 @@ struct SettingsView: View {
             } header: {
                 Text("Places")
             } footer: {
-                Text(places.saveError ?? "Places stay on this iPhone. Shipline's server only sees a place's name.")
+                Text(places.saveError ?? places.syncError ?? "Places sync to every device through Shipline's server, addresses included.")
             }
             Section {
                 NavigationLink { AmazonView() } label: { Label("Amazon", systemImage: "cart") }

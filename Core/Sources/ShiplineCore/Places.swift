@@ -186,3 +186,40 @@ public enum DeliveryGroups {
         }.map(\.element)
     }
 }
+
+public struct PlaceList: Codable, Hashable, Sendable {
+    public var places: [Place]
+
+    public init(places: [Place]) {
+        self.places = places
+    }
+
+    private struct Wire: Codable {
+        var id: UUID
+        var name: String
+        var addressLines: [String]
+
+        enum CodingKeys: String, CodingKey {
+            case id, name
+            case addressLines = "address_lines"
+        }
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case places
+    }
+
+    public init(from decoder: any Decoder) throws {
+        let wire = try decoder.container(keyedBy: CodingKeys.self).decode([Wire].self, forKey: .places)
+        places = wire.map { Place(id: $0.id, name: $0.name, address: PostalAddress(lines: $0.addressLines)) }
+    }
+
+    public func encode(to encoder: any Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(places.map { Wire(id: $0.id, name: $0.name, addressLines: $0.address.lines) }, forKey: .places)
+    }
+
+    public static func joining(server: [Place], local: [Place]) -> [Place] {
+        server + local.filter { mine in !server.contains { $0.id == mine.id } }
+    }
+}

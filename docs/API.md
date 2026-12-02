@@ -46,11 +46,30 @@ the package keeps its tracking number and gains the entry's events, and the
 email entry goes away. The phone's label, which names the items, replaces the
 email's category label.
 
+## Places
+
+Places are one list shared by every device. `GET /v1/places` returns it, and
+`PUT /v1/places` replaces the whole list and returns it:
+
+```json
+{"places":[{"id":"6F9619FF-8B86-D011-B42D-00C04FC964FF","name":"SoMA","address_lines":["1 Main St","New York, NY 10001"]}]}
+```
+
+`id` is a UUID, stored uppercase. `name` is required and at most 60
+characters. `address_lines` holds at most 10 lines of at most 200 characters,
+with blank lines dropped. A list holds at most 50 places with distinct ids.
+The worker stores addresses, so they sit in D1 behind the API token.
+
+Each app keeps a copy for offline start. The first time a device syncs, it
+adds its own places to the end of the shared list. After that, the shared list
+replaces the device's copy, and an edit on the device replaces the shared
+list.
+
 ## Destinations
 
-Places live on the phone. The worker only ever sees a place's name, at most
-60 characters, in `destination`. The phone sends it on `POST` and `PUT` when
-an Amazon ship-to matches one of its places. `destination_manual` is `true`
+A place has a name and an address. The phone puts a place's name, at most 60
+characters, in `destination` on `POST` and `PUT` when an Amazon ship-to
+matches one of its places. `destination_manual` is `true`
 once `PATCH` set it, and then only another `PATCH` changes it. A `PATCH` with
 `null` means "no place" and also wins over auto-matching.
 

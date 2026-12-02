@@ -12,6 +12,7 @@
     <Compile Include="ShipmentsTests.fs" />
     <Compile Include="CapturesTests.fs" />
     <Compile Include="PushTests.fs" />
+    <Compile Include="PlacesTests.fs" />
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="FSharp.Core" />
