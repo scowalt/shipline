@@ -27,7 +27,7 @@ public enum AmazonSync {
             let update = DeviceUpdate(status: package.status, estimatedDelivery: package.expectedDelivery, events: package.events, destination: destination, orderID: delivery.orderID, items: items, itemImages: delivery.images, timeZone: timeZone)
             return .report(id: known?.id, request, update)
         case _ where ShiplineAPI.trackedCarriers.contains(carrier):
-            guard let known, Set(items).isSubset(of: known.items), delivery.images.allSatisfy({ known.itemImages[$0.key] == $0.value }) else { return .add(request) }
+            guard let known, Set(items).isSubset(of: known.items), delivery.orderID.map(known.orderIDs.contains) ?? true, delivery.images.allSatisfy({ known.itemImages[$0.key] == $0.value }) else { return .add(request) }
             guard let destination, known.destination != destination, !known.destinationManual else { return .alreadyTracked(id: known.id) }
             return .placeKnown(id: known.id, DeviceUpdate(status: .awaitingCarrier, estimatedDelivery: nil, events: [], destination: destination, timeZone: timeZone))
         default:

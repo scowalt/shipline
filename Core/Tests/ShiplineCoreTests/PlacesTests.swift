@@ -127,7 +127,7 @@ private func shipment(_ id: String, status: DeliveryStatus = .inTransit, destina
     guard case .add(let request) = AmazonSync.step(for: package, delivery: delivery, existing: [], destination: "Home") else { Issue.record("expected add"); return }
     #expect(request.destination == "Home")
 
-    let known = TrackedShipment(id: "k", shipment: Shipment(trackingNumber: number, carrier: .ups), updatedAt: .distantPast, items: ["Lamp"])
+    let known = TrackedShipment(id: "k", shipment: Shipment(trackingNumber: number, carrier: .ups), updatedAt: .distantPast, orderIDs: ["1"], items: ["Lamp"])
     guard case .placeKnown("k", let update) = AmazonSync.step(for: package, delivery: delivery, existing: [known], destination: "Home") else { Issue.record("expected placeKnown"); return }
     #expect(update.destination == "Home")
     var manual = known
