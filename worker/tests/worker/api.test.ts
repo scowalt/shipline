@@ -322,3 +322,25 @@ test("an Amazon email entry folds into the package the phone already tracks once
   expect(forOrder.map((s) => s.id)).toEqual([pkg]);
   expect(forOrder[0]).toMatchObject({ label: "Zojirushi mug", events: [{ summary: "Shipped" }] });
 });
+
+test("places are one shared list that a PUT replaces", async () => {
+  const listed = async () => (await (await api("/v1/places")).json()) as { places: unknown[] };
+  expect(await listed()).toEqual({ places: [] });
+
+  const soma = { id: "6f9619ff-8b86-d011-b42d-00c04fc964ff", name: "SoMA", address_lines: ["1 Main St", "New York, NY 10001"] };
+  const parents = { id: "00000000-0000-0000-0000-000000000001", name: "Parents", address_lines: ["Saint Charles, IL 60174"] };
+  const saved = await api("/v1/places", { method: "PUT", body: JSON.stringify({ places: [parents, soma] }) });
+  expect(saved.status).toBe(200);
+  const stored = { places: [parents, { ...soma, id: soma.id.toUpperCase() }] };
+  expect(await saved.json()).toEqual(stored);
+  expect(await listed()).toEqual(stored);
+
+  const refused = await api("/v1/places", { method: "PUT", body: JSON.stringify({ places: [{ ...soma, name: "" }] }) });
+  expect(refused.status).toBe(400);
+  expect(await listed()).toEqual(stored);
+
+  expect((await api("/v1/places", { method: "PUT", body: JSON.stringify({ places: [soma] }) })).status).toBe(200);
+  expect(((await listed()).places as { name: string }[]).map((p) => p.name)).toEqual(["SoMA"]);
+
+  expect((await fetch(`${worker.url}/v1/places`)).status).toBe(401);
+});

@@ -10,6 +10,7 @@
     <Compile Include="Shipments.fs" />
     <Compile Include="Captures.fs" />
     <Compile Include="Push.fs" />
+    <Compile Include="Places.fs" />
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="FSharp.Core" />

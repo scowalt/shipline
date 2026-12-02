@@ -462,6 +462,35 @@ let private unregisterDevice (db: Database) (token: string) =
             return { Reply.Status = 204; Reply.Headers = []; Reply.Body = None }
     }
 
+let private placeFromRow (row: objnull) : Places.Place option =
+    Places.PlaceId.parse (required row "id")
+    |> Option.map (fun id ->
+        { Places.Id = id
+          Places.Name = required row "name"
+          Places.AddressLines = Places.parseStoredAddressLines (required row "address_lines") })
+
+let private listPlaces (db: Database) =
+    async {
+        let! rows = db.prepare("SELECT id, name, address_lines FROM places ORDER BY position").all () |> await
+        let places = rows.results |> List.ofArray |> List.choose placeFromRow
+        return Reply.json 200 (Places.listJson places)
+    }
+
+let private replacePlaces (db: Database) (body: string) =
+    async {
+        match Places.parsePlaces body with
+        | Error message -> return Routing.badRequest message
+        | Ok places ->
+            let inserts =
+                places
+                |> List.mapi (fun position place ->
+                    db
+                        .prepare("INSERT INTO places (id, position, name, address_lines) VALUES (?1, ?2, ?3, ?4)")
+                        .bind(box (Places.PlaceId.value place.Id), box position, box place.Name, box (Places.addressLinesJson place.AddressLines)))
+            let! _ = db.batch (List.toArray (db.prepare "DELETE FROM places" :: inserts)) |> await
+            return Reply.json 200 (Places.listJson places)
+    }
+
 let private alertFor (row: objnull) (id: string) (next: Tracking.Status option) =
     Push.alertFor
         id
@@ -737,6 +766,10 @@ let private handle (request: Request) (env: Env) (route: Routing.Route) =
             let! body = request.text () |> await
             return! registerDevice env.db token body
         | Routing.UnregisterDevice token -> return! unregisterDevice env.db token
+        | Routing.ListPlaces -> return! listPlaces env.db
+        | Routing.ReplacePlaces ->
+            let! body = request.text () |> await
+            return! replacePlaces env.db body
         | Routing.PatchShipment id ->
             let! body = request.text () |> await
             return! patchShipment env.db id body

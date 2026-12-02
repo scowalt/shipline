@@ -17,6 +17,8 @@ type Route =
     | PatchShipment of id: string
     | RegisterDevice of token: string
     | UnregisterDevice of token: string
+    | ListPlaces
+    | ReplacePlaces
     | MethodNotAllowed of allowed: string
     | NotFound
 
@@ -80,6 +82,9 @@ let route (method: string) (path: string) : Route =
     | DeviceToken token, "PUT" -> RegisterDevice token
     | DeviceToken token, "DELETE" -> UnregisterDevice token
     | DeviceToken _, _ -> MethodNotAllowed "PUT, DELETE"
+    | "/v1/places", "GET" -> ListPlaces
+    | "/v1/places", "PUT" -> ReplacePlaces
+    | "/v1/places", _ -> MethodNotAllowed "GET, PUT"
     | _ -> NotFound
 
 let needsToken (route: Route) : bool =
@@ -96,7 +101,9 @@ let needsToken (route: Route) : bool =
     | DeleteShipment _
     | PatchShipment _
     | RegisterDevice _
-    | UnregisterDevice _ -> true
+    | UnregisterDevice _
+    | ListPlaces
+    | ReplacePlaces -> true
     | Health
     | MethodNotAllowed _
     | NotFound -> false
@@ -124,4 +131,6 @@ let reply (version: string option) (route: Route) : Reply =
     | PatchShipment _
     | RegisterDevice _
     | UnregisterDevice _
+    | ListPlaces
+    | ReplacePlaces
     | NotFound -> error 404 "NOT_FOUND" "Not Found"

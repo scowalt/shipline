@@ -22,10 +22,12 @@ struct DeliveryListView: View {
                     }
                 }
                 .refreshable {
+                    await places.sync()
                     await store.refresh()
                     await syncAmazon { await AmazonSyncer.shared.syncIfEnabled() }
                 }
                 .task {
+                    await places.sync()
                     await store.refresh()
                     await syncAmazon { await AmazonSyncer.shared.syncIfDue() }
                 }

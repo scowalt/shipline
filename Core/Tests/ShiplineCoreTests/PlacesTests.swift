@@ -135,3 +135,28 @@ private func shipment(_ id: String, status: DeliveryStatus = .inTransit, destina
     #expect(AmazonSync.step(for: package, delivery: delivery, existing: [manual], destination: "Home") == .alreadyTracked(id: "k"))
     #expect(AmazonSync.step(for: package, delivery: delivery, existing: [known]) == .alreadyTracked(id: "k"))
 }
+
+@Test func placesTravelAsIdNameAndAddressLines() throws {
+    let api = ShiplineAPI(token: "t")
+    let request = api.replacePlaces([home])
+    #expect(request.method == .put)
+    #expect(request.url.absoluteString == "https://shipline.scowalt.com/v1/places")
+    let body = try #require(request.body)
+    let sent = try #require(JSONSerialization.jsonObject(with: body) as? [String: [[String: Any]]])
+    #expect(sent["places"]?.first?["id"] as? String == home.id.uuidString)
+    #expect(sent["places"]?.first?["name"] as? String == "Home")
+    #expect(sent["places"]?.first?["address_lines"] as? [String] == home.address.lines)
+    #expect(api.listPlaces().method == .get)
+
+    let reply = #"{"places":[{"id":"\#(office.id.uuidString)","name":"Office","address_lines":\#(String(decoding: try JSONEncoder().encode(office.address.lines), as: UTF8.self))}]}"#
+    let decoded = try JSONDecoder().decode(PlaceList.self, from: Data(reply.utf8))
+    #expect(decoded.places == [office])
+    #expect(decoded.places[0].address.street == "200 Sample St. Suite 300")
+}
+
+@Test func aDeviceJoiningTheSharedListKeepsServerOrderAndAddsOnlyItsOwnPlaces() {
+    #expect(PlaceList.joining(server: [office, home], local: [cabin, home]) == [office, home, cabin])
+    #expect(PlaceList.joining(server: [], local: [home]) == [home])
+    #expect(PlaceList.joining(server: [office], local: []) == [office])
+}
+
