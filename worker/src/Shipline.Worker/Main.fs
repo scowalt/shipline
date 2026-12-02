@@ -528,6 +528,8 @@ let private record (env: Env) (result: RelayResult) =
             let status =
                 if hasPickup then Some Tracking.ReadyForPickup
                 else latestStatus poll |> Option.orElse (text row "status" |> Option.bind parseStatus)
+            let nextCarrier =
+                carrierToTryNext carrier (required row "tracking_number") (text row "status" |> Option.bind parseStatus) poll
             let nextPoll = pollInterval carrier status |> Option.map ((+) now)
             let error =
                 match poll with
@@ -558,7 +560,8 @@ let private record (env: Env) (result: RelayResult) =
                     .prepare(
                         """UPDATE shipments SET status = COALESCE(?2, status), last_error = ?3, next_poll_at = ?4,
                              last_polled_at = ?5, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now'),
-                             poll_requested_at = NULL, poll_claimed_at = NULL,
+                             poll_requested_at = CASE WHEN ?9 = 'fedex' THEN ?5 ELSE NULL END, poll_claimed_at = NULL,
+                             carrier = COALESCE(?9, carrier),
                              destination_city = COALESCE(?6, destination_city),
                              estimated_delivery = CASE WHEN ?7 = 1 THEN ?8 ELSE estimated_delivery END
                            WHERE id = ?1"""
@@ -571,7 +574,8 @@ let private record (env: Env) (result: RelayResult) =
                         box now,
                         nullable city,
                         box (if page.IsSome then 1 else 0),
-                        nullable (page |> Option.bind _.EstimatedDelivery)
+                        nullable (page |> Option.bind _.EstimatedDelivery),
+                        nullable (nextCarrier |> Option.map carrierName)
                     )
             let! _ = db.batch (List.toArray (dropDeviceEvents @ inserts @ [ update ])) |> await
             match alertFor row result.Id status with
