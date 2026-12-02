@@ -1,0 +1,36 @@
+#!/usr/bin/env bash
+set -uo pipefail
+
+db=${SCOBOT_DB:-/home/ScoBot/ScoBot/knowledge.db}
+if [[ ! -r $db ]]; then
+  echo "ScoBot's database $db is missing or unreadable."
+  exit 2
+fi
+
+if ! rows=$(sqlite3 -readonly -bail -separator ' ' "$db" "SELECT count(*) FROM package_tracking; SELECT count(*) FROM smart_package_room_shipline;" 2>&1); then
+  echo "Reading $db failed: $rows"
+  exit 2
+fi
+if [[ $(head -n 1 <<<"$rows") == 0 ]]; then
+  echo "ScoBot's package_tracking table is empty, so there is nothing to check."
+  exit 2
+fi
+
+if ! unsupported=$(sqlite3 -readonly -bail -separator ' ' "$db" "
+  SELECT 'email', carrier, tracking_number, COALESCE(from_email, '-'), COALESCE(description, '-')
+    FROM package_tracking WHERE shipline_status = 'unsupported'
+  UNION ALL
+  SELECT 'smart-package-room', '-', tracking_number, room, COALESCE(location, '-')
+    FROM smart_package_room_shipline WHERE shipline_status = 'unsupported'
+  ORDER BY 1, 2, 3;" 2>&1); then
+  echo "Reading $db failed: $unsupported"
+  exit 2
+fi
+
+if [[ -n $unsupported ]]; then
+  echo "ScoBot found these packages but did not send them to Shipline, because Shipline does not track their carrier:"
+  echo "source carrier tracking_number sender description"
+  echo "$unsupported"
+  exit 1
+fi
+echo "Every package ScoBot found was sent to Shipline or is waiting to be sent."
