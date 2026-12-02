@@ -161,3 +161,25 @@ private let delivery = AmazonDelivery(orderID: "111-0000000-0000004", headline: 
     #expect(active.count == 10)
     #expect(active.first?.trackURL.query() == "1")
 }
+
+@Test func eachItemKeepsItsLargePictureFromTheOrderCard() {
+    let card = #"""
+    <div class="delivery-carousel-element"><a class="active-delivery__link" aria-label="Arriving tomorrow: track" href="/progress-tracker/package?orderId=114-1"></a>
+    <img alt="Lamicall Tablet Floor Tripod" src="https://m.media-amazon.com/images/I/515Lvd7AJgL._SS142_.jpg" data-a-hires="https://m.media-amazon.com/images/I/515Lvd7AJgL._SS284_.jpg">
+    <img alt="Mystery" src="data:image/gif;base64,R0lGOD"></div>
+    """#
+    let delivery = AmazonOrders.deliveries(inOrderHistory: card).first
+    #expect(delivery?.titles == ["Lamicall Tablet Floor Tripod", "Mystery"])
+    #expect(delivery?.images == ["Lamicall Tablet Floor Tripod": URL(string: "https://m.media-amazon.com/images/I/515Lvd7AJgL._SS284_.jpg")!])
+}
+
+@Test func itemPicturesTravelToTheServerAndBack() throws {
+    let tripod = URL(string: "https://m.media-amazon.com/t.jpg")!
+    let request = try ShiplineAPI(token: "t").addShipment(AddShipmentRequest(carrier: .usps, trackingNumber: TrackingNumber("9361289691071125329891")!, items: ["Tripod"], itemImages: ["Tripod": tripod]))
+    let body = try JSONSerialization.jsonObject(with: request.body!) as? [String: Any]
+    #expect(body?["item_images"] as? [String: String] == ["Tripod": tripod.absoluteString])
+    let listed = #"{"id":"s","carrier":"usps","tracking_number":"9361289691071125329891","label":null,"status":"InTransit","updated_at":"2026-12-01T00:00:00Z","events":[],"items":["Tripod","Mask"],"item_images":{"Tripod":"https://m.media-amazon.com/t.jpg"}}"#
+    let shipment = try JSONDecoder().decode(TrackedShipment.self, from: Data(listed.utf8))
+    #expect(shipment.items == ["Tripod", "Mask"])
+    #expect(shipment.itemImages == ["Tripod": tripod])
+}

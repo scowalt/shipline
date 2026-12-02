@@ -12,6 +12,7 @@ public struct TrackedShipment: Decodable, Hashable, Identifiable, Sendable {
     public var orderID: String?
     public var pickup: PickupInfo?
     public var items: [String]
+    public var itemImages: [String: URL]
 
     public var carrier: Carrier { shipment.carrier }
     public var trackingNumber: TrackingNumber { shipment.trackingNumber }
@@ -21,7 +22,7 @@ public struct TrackedShipment: Decodable, Hashable, Identifiable, Sendable {
     public var isArchived: Bool { archivedAt != nil }
     public var title: String { AmazonOrders.label(for: items) ?? label ?? "\(carrier.displayName) \(trackingNumber)" }
 
-    public init(id: String, shipment: Shipment, updatedAt: Date, lastError: String? = nil, destination: String? = nil, destinationCity: String? = nil, destinationManual: Bool = false, archivedAt: Date? = nil, orderID: String? = nil, pickup: PickupInfo? = nil, items: [String] = []) {
+    public init(id: String, shipment: Shipment, updatedAt: Date, lastError: String? = nil, destination: String? = nil, destinationCity: String? = nil, destinationManual: Bool = false, archivedAt: Date? = nil, orderID: String? = nil, pickup: PickupInfo? = nil, items: [String] = [], itemImages: [String: URL] = [:]) {
         self.id = id
         self.shipment = shipment
         self.updatedAt = updatedAt
@@ -33,10 +34,12 @@ public struct TrackedShipment: Decodable, Hashable, Identifiable, Sendable {
         self.orderID = orderID
         self.pickup = pickup
         self.items = items
+        self.itemImages = itemImages
     }
 
     enum CodingKeys: String, CodingKey {
         case id, carrier, label, events, pickup, items
+        case itemImages = "item_images"
         case trackingNumber = "tracking_number"
         case updatedAt = "updated_at"
         case lastError = "last_error"
@@ -59,6 +62,7 @@ public struct TrackedShipment: Decodable, Hashable, Identifiable, Sendable {
         destinationManual = try container.decodeIfPresent(Bool.self, forKey: .destinationManual) ?? false
         orderID = try container.decodeIfPresent(String.self, forKey: .orderID)
         items = try container.decodeIfPresent([String].self, forKey: .items) ?? []
+        itemImages = ((try? container.decodeIfPresent([String: String].self, forKey: .itemImages)) ?? [:]).compactMapValues(URL.init(string:))
         pickup = try container.decodeIfPresent(WirePickup.self, forKey: .pickup)?.pickup
         archivedAt = try container.decodeIfPresent(String.self, forKey: .archivedAt).map { try WireDate.decode($0, at: container.codingPath) }
         shipment = Shipment(

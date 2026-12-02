@@ -86,6 +86,13 @@ struct ShipmentDetailView: View {
                     Label(error, systemImage: "exclamationmark.triangle").foregroundStyle(.orange)
                 }
             }
+            if !shipment.items.isEmpty {
+                Section(shipment.items.count == 1 ? "Item in this package" : "Items in this package") {
+                    ForEach(shipment.items, id: \.self) { item in
+                        ItemRow(title: item, image: shipment.itemImages[item])
+                    }
+                }
+            }
             if let pickup = shipment.pickup {
                 Section("Pickup") {
                     LabeledContent("Room", value: pickup.room)
@@ -160,6 +167,24 @@ private struct TimelineRow: View {
                     .font(.caption)
                     .foregroundStyle(.tertiary)
             }
+        }
+    }
+}
+
+private struct ItemRow: View {
+    let title: String
+    let image: URL?
+
+    var body: some View {
+        HStack(spacing: 12) {
+            AsyncImage(url: image) { picture in
+                picture.resizable().scaledToFit()
+            } placeholder: {
+                Image(systemName: "shippingbox").foregroundStyle(.secondary)
+            }
+            .frame(width: 56, height: 56)
+            .background(.white, in: .rect(cornerRadius: 8))
+            Text(title).font(.subheadline).lineLimit(3)
         }
     }
 }
