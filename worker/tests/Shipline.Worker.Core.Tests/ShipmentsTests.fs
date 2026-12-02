@@ -90,6 +90,18 @@ let ``Amazon shipments are never polled`` () =
     Assert.Equal(Some Amazon, parseCarrier "Amazon")
 
 [<Fact>]
+let ``GOFO shipments are polled like UPS and read from GOFO's tracking answer`` () =
+    Assert.Equal(Some Gofo, parseCarrier "GOFO")
+    Assert.Equal("gofo", carrierName Gofo)
+    Assert.Equal(Some 3600, pollInterval Gofo (Some InTransit))
+    Assert.Equal(None, pollInterval Gofo (Some Delivered))
+    match ingest Gofo (Fetched(fixture "gofo/delivered.json")) with
+    | Tracked page ->
+        Assert.Equal(Some Delivered, latestStatus (Tracked page))
+        Assert.Equal(Some "New York, NY", page.DestinationCity)
+    | Unreadable reason -> failwith reason
+
+[<Fact>]
 let ``LaserShip shipments are accepted but never polled`` () =
     Assert.Equal(Some Lasership, parseCarrier "LaserShip")
     Assert.Equal("lasership", carrierName Lasership)

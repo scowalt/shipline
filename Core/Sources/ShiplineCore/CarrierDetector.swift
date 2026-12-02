@@ -9,6 +9,7 @@ public enum CarrierDetector {
         if isS10(text) { found.append(.usps) }
         if isOnTrac(text) { found.append(.ontrac) }
         if isLaserShip(text) { found.append(.lasership) }
+        if text.hasPrefix("GFUS"), text.count == 18, text.dropFirst(4).allSatisfy(\.isNumber) { found.append(.gofo) }
         if text.hasPrefix("W"), text.count == 11, text.dropFirst().allSatisfy(\.isNumber) { found.append(.appleStore) }
 
         if digits {

@@ -49,6 +49,21 @@ let ``USPS delivered page yields the full timeline newest first`` () =
     Assert.True(events |> List.skip 2 |> List.take 6 |> List.forall (fun e -> e.Status = InTransit))
 
 [<Fact>]
+let ``GOFO delivered answer yields the full timeline newest first`` () =
+    let events = fixture "gofo/delivered.json" |> gofo |> parsed
+    Assert.Equal(8, events.Length)
+    Assert.Equal({ OccurredAt = "2026-12-02T00:07:37-08:00"; Status = Delivered; Summary = "Delivered, Door/Yard"; Location = Some "New York, NY" }, events.Head)
+    Assert.Equal(OutForDelivery, events.[1].Status)
+    Assert.Equal(InTransit, events.[2].Status)
+    Assert.Equal({ OccurredAt = "2026-11-30T09:49:47-08:00"; Status = PreTransit; Summary = "Shipping Label Created"; Location = None }, List.last events)
+
+[<Fact>]
+let ``a GOFO number GOFO doesn't know yet has no events, and a non-GOFO answer is an error`` () =
+    Assert.Equal<Event list>([], fixture "gofo/not-found.json" |> gofo |> parsed)
+    Assert.True(Result.isError (gofo "<html>blocked</html>"))
+    Assert.True(Result.isError (gofo """{"code":500}"""))
+
+[<Fact>]
 let ``pages without tracking data are errors, not empty timelines`` () =
     Assert.True(Result.isError (ups "<html>blocked</html>"))
     Assert.True(Result.isError (usps "<html>We can't find that tracking number</html>"))

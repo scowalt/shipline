@@ -5,6 +5,7 @@ import { join } from "node:path";
 const WORKER_URL = process.env.SHIPLINE_WORKER_URL ?? "https://shipline.scowalt.com";
 const API_TOKEN = process.env.SHIPLINE_API_TOKEN ?? "";
 const STEALTHFOX = process.env.STEALTHFOX ?? `${process.env.HOME}/.local/bin/stealthfox`;
+const GOFO_TRACKING_URL = process.env.GOFO_TRACKING_URL ?? "https://www.gofo.com/us/cnee-api/consignee/track/query/page";
 const FETCH_SCRIPT = new URL("../scripts/record_tracking.py", import.meta.url).pathname;
 const LONG_POLL_SECONDS = 20;
 const BROWSER_TIMEOUT_MS = 180_000;
@@ -33,9 +34,20 @@ async function fetchPage(request: RelayRequest): Promise<string> {
   }
 }
 
+async function fetchGofo(trackingNumber: string): Promise<string> {
+  const response = await fetch(GOFO_TRACKING_URL, {
+    method: "POST",
+    signal: AbortSignal.timeout(60_000),
+    headers: { "content-type": "application/json", lang: "en" },
+    body: JSON.stringify({ numberList: [trackingNumber] }),
+  });
+  if (!response.ok) throw new Error(`GOFO tracking answered HTTP ${response.status}`);
+  return response.text();
+}
+
 async function fetchOne(request: RelayRequest): Promise<RelayResult> {
   try {
-    const body = await fetchPage(request);
+    const body = request.carrier === "gofo" ? await fetchGofo(request.tracking_number) : await fetchPage(request);
     console.log(`${request.carrier} ${request.id} fetched ${body.length} bytes`);
     return { id: request.id, body };
   } catch (error) {

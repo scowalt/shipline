@@ -6,6 +6,7 @@ public enum Carrier: String, Codable, CaseIterable, Hashable, Sendable {
     case amazon
     case ontrac
     case lasership
+    case gofo
     case appleStore = "apple_store"
 
     public var displayName: String {
@@ -17,6 +18,7 @@ public enum Carrier: String, Codable, CaseIterable, Hashable, Sendable {
         case .amazon: "Amazon"
         case .ontrac: "OnTrac"
         case .lasership: "LaserShip"
+        case .gofo: "GOFO"
         case .appleStore: "Apple Store"
         }
     }
