@@ -38,7 +38,7 @@ async function fetchGofo(trackingNumber: string): Promise<string> {
   const response = await fetch(GOFO_TRACKING_URL, {
     method: "POST",
     signal: AbortSignal.timeout(60_000),
-    headers: { "content-type": "application/json", lang: "en" },
+    headers: { "content-type": "application/json", lang: "en", "User-Time-Zone": "UTC" },
     body: JSON.stringify({ numberList: [trackingNumber] }),
   });
   if (!response.ok) throw new Error(`GOFO tracking answered HTTP ${response.status}`);

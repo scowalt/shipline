@@ -49,13 +49,13 @@ let ``USPS delivered page yields the full timeline newest first`` () =
     Assert.True(events |> List.skip 2 |> List.take 6 |> List.forall (fun e -> e.Status = InTransit))
 
 [<Fact>]
-let ``GOFO delivered answer yields the full timeline newest first`` () =
+let ``GOFO delivered answer yields the full timeline newest first, in UTC`` () =
     let events = fixture "gofo/delivered.json" |> gofo |> parsed
     Assert.Equal(8, events.Length)
-    Assert.Equal({ OccurredAt = "2026-12-02T00:07:37-08:00"; Status = Delivered; Summary = "Delivered, Door/Yard"; Location = Some "New York, NY" }, events.Head)
+    Assert.Equal({ OccurredAt = "2026-12-02T08:07:37Z"; Status = Delivered; Summary = "Delivered, Door/Yard"; Location = Some "New York, NY" }, events.Head)
     Assert.Equal(OutForDelivery, events.[1].Status)
     Assert.Equal(InTransit, events.[2].Status)
-    Assert.Equal({ OccurredAt = "2026-11-30T09:49:47-08:00"; Status = PreTransit; Summary = "Shipping Label Created"; Location = None }, List.last events)
+    Assert.Equal({ OccurredAt = "2026-11-30T17:49:47Z"; Status = PreTransit; Summary = "Shipping Label Created"; Location = None }, List.last events)
 
 [<Fact>]
 let ``a GOFO number GOFO doesn't know yet has no events, and a non-GOFO answer is an error`` () =
