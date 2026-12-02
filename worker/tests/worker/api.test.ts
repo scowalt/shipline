@@ -47,6 +47,7 @@ type Shipment = {
   destination_city: string | null;
   destination_manual: boolean;
   order_id: string | null;
+  items: string[];
   label: string | null;
   events: { occurred_at: string; status: string; summary: string; location: string | null }[];
 };
@@ -262,6 +263,21 @@ test("a shipment keeps the order number it was sent", async () => {
 
   const { id: plain } = await add("amazon", "TBA000000000079");
   expect((await shipment(plain)).order_id).toBeNull();
+});
+
+test("a package shared by several orders keeps every order's items once", async () => {
+  const post = (items: string[], order_id: string) =>
+    api("/v1/shipments", { method: "POST", body: JSON.stringify({ carrier: "usps", tracking_number: "9361289691071125320001", order_id, items }) });
+  const { id } = (await (await post(["Manta Pro Sleep Mask"], "113-0000000-0000001")).json()) as { id: string };
+  await post(["Lamicall Tablet Floor Tripod", "Manta Pro Sleep Mask"], "114-0000000-0000002");
+  await api(`/v1/shipments/${id}/events`, {
+    method: "PUT",
+    body: JSON.stringify({ source: "device", items: ["RUXELY Magnetic Charger"], events: [] }),
+  });
+
+  expect((await shipment(id)).items).toEqual(["Manta Pro Sleep Mask", "Lamicall Tablet Floor Tripod", "RUXELY Magnetic Charger"]);
+  const { id: plain } = await add("ups", "1Z999AA10123456700");
+  expect((await shipment(plain)).items).toEqual([]);
 });
 
 test("the phone's package takes over the entry an Amazon email made for its order", async () => {

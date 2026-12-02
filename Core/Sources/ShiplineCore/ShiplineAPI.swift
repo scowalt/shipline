@@ -71,20 +71,32 @@ public struct AddShipmentRequest: Encodable, Hashable, Sendable {
     public var label: String?
     public var destination: String?
     public var orderID: String?
+    public var items: [String]
 
-    public init(carrier: Carrier, trackingNumber: TrackingNumber, label: String? = nil, destination: String? = nil, orderID: String? = nil) {
+    public init(carrier: Carrier, trackingNumber: TrackingNumber, label: String? = nil, destination: String? = nil, orderID: String? = nil, items: [String] = []) {
         self.carrier = carrier
         self.trackingNumber = trackingNumber
         let trimmed = label?.trimmingCharacters(in: .whitespacesAndNewlines)
         self.label = trimmed?.isEmpty == false ? trimmed : nil
         self.destination = destination
         self.orderID = orderID
+        self.items = items
     }
 
     enum CodingKeys: String, CodingKey {
-        case carrier, label, destination
+        case carrier, label, destination, items
         case trackingNumber = "tracking_number"
         case orderID = "order_id"
+    }
+
+    public func encode(to encoder: any Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(carrier, forKey: .carrier)
+        try container.encode(trackingNumber, forKey: .trackingNumber)
+        try container.encodeIfPresent(label, forKey: .label)
+        try container.encodeIfPresent(destination, forKey: .destination)
+        try container.encodeIfPresent(orderID, forKey: .orderID)
+        if !items.isEmpty { try container.encode(items, forKey: .items) }
     }
 }
 
@@ -94,14 +106,16 @@ public struct DeviceUpdate: Encodable, Hashable, Sendable {
     public var events: [TrackingEvent]
     public var destination: String?
     public var orderID: String?
+    public var items: [String]
     public var timeZone: TimeZone
 
-    public init(status: DeliveryStatus, estimatedDelivery: Date?, events: [TrackingEvent], destination: String? = nil, orderID: String? = nil, timeZone: TimeZone = .current) {
+    public init(status: DeliveryStatus, estimatedDelivery: Date?, events: [TrackingEvent], destination: String? = nil, orderID: String? = nil, items: [String] = [], timeZone: TimeZone = .current) {
         self.status = status
         self.estimatedDelivery = estimatedDelivery
         self.events = events
         self.destination = destination
         self.orderID = orderID
+        self.items = items
         self.timeZone = timeZone
     }
 
@@ -132,6 +146,7 @@ public struct DeviceUpdate: Encodable, Hashable, Sendable {
         var estimated_delivery: String?
         var destination: String?
         var order_id: String?
+        var items: [String]?
         var events: [WireEvent]
     }
 
@@ -143,6 +158,7 @@ public struct DeviceUpdate: Encodable, Hashable, Sendable {
             estimated_delivery: estimatedDelivery.map { $0.formatted(day) },
             destination: destination,
             order_id: orderID,
+            items: items.isEmpty ? nil : items,
             events: events.compactMap { event in
                 Self.statusName(event.status).map { WireEvent(occurred_at: event.occurredAt.formatted(stamp), status: $0, summary: event.summary, location: event.location) }
             }

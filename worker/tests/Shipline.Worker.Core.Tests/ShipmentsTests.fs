@@ -31,7 +31,7 @@ let ``FedEx is never polled more often than every 30 minutes`` () =
 [<Fact>]
 let ``a new shipment needs a known carrier and a tracking number`` () =
     Assert.Equal(
-        Ok { Carrier = Ups; TrackingNumber = "1Z2EE9400306563242"; Label = Some "Shoes"; Destination = None; OrderId = None },
+        Ok { Carrier = Ups; TrackingNumber = "1Z2EE9400306563242"; Label = Some "Shoes"; Destination = None; OrderId = None; Items = [] },
         parseNewShipment """{"carrier":"UPS","tracking_number":"1z2ee 9400306563242","label":"Shoes"}"""
     )
     Assert.True(Result.isError (parseNewShipment """{"carrier":"pigeon","tracking_number":"1"}"""))
@@ -111,7 +111,7 @@ let ``a device update carries events and the newest status wins`` () =
 
 [<Fact>]
 let ``a device update without events keeps its own status`` () =
-    Assert.Equal(Ok { Status = Some PreTransit; EstimatedDelivery = None; Destination = None; OrderId = None; Pickup = None; Events = [] }, parseDeviceUpdate """{"status":"PreTransit"}""")
+    Assert.Equal(Ok { Status = Some PreTransit; EstimatedDelivery = None; Destination = None; OrderId = None; Items = []; Pickup = None; Events = [] }, parseDeviceUpdate """{"status":"PreTransit"}""")
 
 [<Fact>]
 let ``a device update parses pickup details and ready for pickup status`` () =
@@ -205,3 +205,4 @@ let ``a shipment can carry its order number`` () =
     Assert.Equal(Ok(Some "114-6563900-4233011"), parseNewShipment """{"carrier":"amazon","tracking_number":"TBA1","order_id":" 114-6563900-4233011 "}""" |> Result.map (fun s -> s.OrderId))
     Assert.Equal(Ok None, parseNewShipment """{"carrier":"amazon","tracking_number":"TBA1","order_id":""}""" |> Result.map (fun s -> s.OrderId))
     Assert.Equal(Ok(Some "114-1"), parseDeviceUpdate """{"order_id":"114-1"}""" |> Result.map (fun u -> u.OrderId))
+    Assert.Equal(Ok [ "Tripod"; "Mask" ], parseDeviceUpdate """{"items":[" Tripod ","","Mask","Tripod"]}""" |> Result.map (fun u -> u.Items))
