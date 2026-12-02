@@ -47,6 +47,7 @@ type Shipment = {
   destination_city: string | null;
   destination_manual: boolean;
   order_id: string | null;
+  order_ids: string[];
   items: string[];
   item_images: Record<string, string>;
   label: string | null;
@@ -279,6 +280,8 @@ test("a package shared by several orders keeps every order's items once", async 
   expect((await shipment(id)).item_images).toEqual({ "RUXELY Magnetic Charger": "https://m.media-amazon.com/r.jpg" });
 
   expect((await shipment(id)).items).toEqual(["Manta Pro Sleep Mask", "Lamicall Tablet Floor Tripod", "RUXELY Magnetic Charger"]);
+  await api(`/v1/shipments/${id}/events`, { method: "PUT", body: JSON.stringify({ source: "device", order_id: "112-0000000-0000003", events: [] }) });
+  expect((await shipment(id)).order_ids).toEqual(["113-0000000-0000001", "114-0000000-0000002", "112-0000000-0000003"]);
   const { id: plain } = await add("ups", "1Z999AA10123456700");
   expect((await shipment(plain)).items).toEqual([]);
 });

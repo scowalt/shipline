@@ -10,6 +10,7 @@ public struct TrackedShipment: Decodable, Hashable, Identifiable, Sendable {
     public var destinationManual: Bool
     public var archivedAt: Date?
     public var orderID: String?
+    public var orderIDs: [String]
     public var pickup: PickupInfo?
     public var items: [String]
     public var itemImages: [String: URL]
@@ -22,7 +23,7 @@ public struct TrackedShipment: Decodable, Hashable, Identifiable, Sendable {
     public var isArchived: Bool { archivedAt != nil }
     public var title: String { AmazonOrders.label(for: items) ?? label ?? "\(carrier.displayName) \(trackingNumber)" }
 
-    public init(id: String, shipment: Shipment, updatedAt: Date, lastError: String? = nil, destination: String? = nil, destinationCity: String? = nil, destinationManual: Bool = false, archivedAt: Date? = nil, orderID: String? = nil, pickup: PickupInfo? = nil, items: [String] = [], itemImages: [String: URL] = [:]) {
+    public init(id: String, shipment: Shipment, updatedAt: Date, lastError: String? = nil, destination: String? = nil, destinationCity: String? = nil, destinationManual: Bool = false, archivedAt: Date? = nil, orderID: String? = nil, orderIDs: [String] = [], pickup: PickupInfo? = nil, items: [String] = [], itemImages: [String: URL] = [:]) {
         self.id = id
         self.shipment = shipment
         self.updatedAt = updatedAt
@@ -32,6 +33,7 @@ public struct TrackedShipment: Decodable, Hashable, Identifiable, Sendable {
         self.destinationManual = destinationManual
         self.archivedAt = archivedAt
         self.orderID = orderID
+        self.orderIDs = orderIDs.isEmpty ? orderID.map { [$0] } ?? [] : orderIDs
         self.pickup = pickup
         self.items = items
         self.itemImages = itemImages
@@ -49,6 +51,7 @@ public struct TrackedShipment: Decodable, Hashable, Identifiable, Sendable {
         case estimatedDelivery = "estimated_delivery"
         case archivedAt = "archived_at"
         case orderID = "order_id"
+        case orderIDs = "order_ids"
     }
 
     public init(from decoder: any Decoder) throws {
@@ -61,6 +64,8 @@ public struct TrackedShipment: Decodable, Hashable, Identifiable, Sendable {
         destinationCity = try container.decodeIfPresent(String.self, forKey: .destinationCity)
         destinationManual = try container.decodeIfPresent(Bool.self, forKey: .destinationManual) ?? false
         orderID = try container.decodeIfPresent(String.self, forKey: .orderID)
+        let listed = (try? container.decodeIfPresent([String].self, forKey: .orderIDs)) ?? []
+        orderIDs = listed.isEmpty ? orderID.map { [$0] } ?? [] : listed
         items = try container.decodeIfPresent([String].self, forKey: .items) ?? []
         itemImages = ((try? container.decodeIfPresent([String: String].self, forKey: .itemImages)) ?? [:]).compactMapValues(URL.init(string:))
         pickup = try container.decodeIfPresent(WirePickup.self, forKey: .pickup)?.pickup
@@ -183,7 +188,7 @@ enum WireDate {
 extension TrackedShipment {
     public func matches(search query: String) -> Bool {
         let words = query.split(whereSeparator: \.isWhitespace)
-        let fields = items + [title, trackingNumber.description, carrier.displayName, orderID, destination, destinationCity].compactMap(\.self)
+        let fields = items + orderIDs + [title, trackingNumber.description, carrier.displayName, orderID, destination, destinationCity].compactMap(\.self)
         return words.allSatisfy { word in fields.contains { $0.localizedStandardContains(word) } }
     }
 }
