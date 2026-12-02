@@ -183,3 +183,12 @@ private let delivery = AmazonDelivery(orderID: "111-0000000-0000004", headline: 
     #expect(shipment.items == ["Tripod", "Mask"])
     #expect(shipment.itemImages == ["Tripod": tripod])
 }
+
+@Test func aSharedPackageIsFoundByAnyOfItsOrderNumbers() throws {
+    let listed = #"{"id":"s","carrier":"usps","tracking_number":"9361289691071125329891","label":null,"status":"InTransit","updated_at":"2026-12-01T00:00:00Z","events":[],"order_id":"112-0231256-7482637","order_ids":["113-0169993-3417822","114-1251035-9468260","112-0231256-7482637"]}"#
+    let shipment = try JSONDecoder().decode(TrackedShipment.self, from: Data(listed.utf8))
+    #expect(shipment.matches(search: "114-1251035"))
+    #expect(shipment.matches(search: "113-0169993-3417822"))
+    let older = #"{"id":"s","carrier":"usps","tracking_number":"9361289691071125329891","label":null,"status":"InTransit","updated_at":"2026-12-01T00:00:00Z","events":[],"order_id":"113-0169993-3417822"}"#
+    #expect(try JSONDecoder().decode(TrackedShipment.self, from: Data(older.utf8)).orderIDs == ["113-0169993-3417822"])
+}

@@ -293,6 +293,7 @@ type StoredShipment =
       DestinationCity: string option
       DestinationManual: bool
       OrderId: string option
+      OrderIds: string list
       Items: Item list
       Pickup: PickupInfo option
       Events: StoredEvent list }
@@ -325,6 +326,7 @@ let shipmentJson (s: StoredShipment) : Json =
           "destination_city", optional s.DestinationCity
           "destination_manual", JBool s.DestinationManual
           "order_id", optional s.OrderId
+          "order_ids", JArray(s.OrderIds |> List.map JString)
           "items", JArray(s.Items |> List.map (fun i -> JString i.Title))
           "item_images", JObject(s.Items |> List.choose (fun i -> i.ImageUrl |> Option.map (fun u -> i.Title, JString u)))
           "pickup", pickupJson s.Pickup

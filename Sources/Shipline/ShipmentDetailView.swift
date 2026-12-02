@@ -82,6 +82,11 @@ struct ShipmentDetailView: View {
                 LabeledContent("Tracking number") {
                     Text(shipment.trackingNumber.value).textSelection(.enabled).monospaced()
                 }
+                ForEach(shipment.orderIDs, id: \.self) { order in
+                    LabeledContent(shipment.orderIDs.count == 1 ? "Order" : "Orders") {
+                        Text(order).textSelection(.enabled).monospaced()
+                    }
+                }
                 if let error = shipment.lastError {
                     Label(error, systemImage: "exclamationmark.triangle").foregroundStyle(.orange)
                 }
