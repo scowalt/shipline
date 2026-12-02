@@ -119,10 +119,23 @@ let private eventsSql =
     """SELECT shipment_id, occurred_at, status, description, location FROM tracking_events
        WHERE (?1 IS NULL OR shipment_id = ?1) ORDER BY occurred_at DESC"""
 
+let private itemsSql =
+    """SELECT shipment_id, title FROM shipment_items WHERE (?1 IS NULL OR shipment_id = ?1) ORDER BY rowid"""
+
+let private insertItems (db: Database) (shipmentId: string) (titles: string list) =
+    titles
+    |> List.map (fun title -> db.prepare("INSERT OR IGNORE INTO shipment_items (shipment_id, title) VALUES (?1, ?2)").bind(box shipmentId, box title))
+
 let private loadShipments (db: Database) (onlyId: string option) : Async<StoredShipment list> =
     async {
         let! shipments = db.prepare(shipmentsSql).bind([| nullable onlyId |]).all () |> await
         let! events = db.prepare(eventsSql).bind([| nullable onlyId |]).all () |> await
+        let! items = db.prepare(itemsSql).bind([| nullable onlyId |]).all () |> await
+        let itemsByShipment =
+            items.results
+            |> List.ofArray
+            |> List.groupBy (fun row -> required row "shipment_id")
+            |> Map.ofList
         let byShipment =
             events.results
             |> List.ofArray
@@ -149,6 +162,10 @@ let private loadShipments (db: Database) (onlyId: string option) : Async<StoredS
                   DestinationCity = text row "destination_city"
                   DestinationManual = text row "destination_manual" = Some "1"
                   OrderId = text row "order_id"
+                  Items =
+                    itemsByShipment.TryFind id
+                    |> Option.defaultValue []
+                    |> List.map (fun item -> required item "title")
                   Pickup =
                     match text row "pickup_room", text row "pickup_ready_at" with
                     | Some room, Some readyAt ->
@@ -183,6 +200,16 @@ let private absorbOrderEntry (db: Database) (carrier: Carrier) (trackingNumber: 
                      SELECT package.id, t.occurred_at, t.status, t.description, t.location, t.origin
                      FROM shipments entry
                      JOIN tracking_events t ON t.shipment_id = entry.id
+                     JOIN shipments package ON package.carrier = 'amazon' AND package.tracking_number = ?1
+                     WHERE entry.carrier = 'amazon' AND entry.tracking_number = ?2"""
+              )
+              .bind(box trackingNumber, box order)
+          db
+              .prepare(
+                  """INSERT OR IGNORE INTO shipment_items (shipment_id, title)
+                     SELECT package.id, i.title
+                     FROM shipments entry
+                     JOIN shipment_items i ON i.shipment_id = entry.id
                      JOIN shipments package ON package.carrier = 'amazon' AND package.tracking_number = ?1
                      WHERE entry.carrier = 'amazon' AND entry.tracking_number = ?2"""
               )
@@ -224,7 +251,13 @@ let private addShipment (db: Database) (body: string) =
                     .bind(box (newId ()), box (carrierName shipment.Carrier), box shipment.TrackingNumber, nullable shipment.Label, nullable now, nullable shipment.Destination, nullable shipment.OrderId)
                     .first ()
                 |> await
-            let! stored = loadShipments db (Some(required row "id"))
+            let id = required row "id"
+            match insertItems db id shipment.Items with
+            | [] -> ()
+            | statements ->
+                let! _ = db.batch (List.toArray statements) |> await
+                ()
+            let! stored = loadShipments db (Some id)
             return Reply.json 201 (stored |> List.head |> shipmentJson |> Json.serialize)
     }
 
@@ -577,7 +610,7 @@ let private putShipmentEvents (env: Env) (id: string) (body: string) =
                             nullable (update.Pickup |> Option.bind _.Pin),
                             nullable (update.Pickup |> Option.map _.ReadyAt)
                         )
-                let! _ = db.batch (List.toArray (absorb @ inserts @ [ updateStmt ])) |> await
+                let! _ = db.batch (List.toArray (absorb @ inserts @ insertItems db id update.Items @ [ updateStmt ])) |> await
                 let! stored = loadShipments db (Some id)
                 let shipment = List.head stored
                 let alert =

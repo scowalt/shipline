@@ -96,10 +96,14 @@ type NewShipment =
       TrackingNumber: string
       Label: string option
       Destination: string option
-      OrderId: string option }
+      OrderId: string option
+      Items: string list }
 
 let private orderIdIn json =
     text (field "order_id" json) |> Option.map (fun n -> n.Trim()) |> Option.filter (fun n -> n <> "")
+
+let private itemsIn json =
+    field "items" json |> items |> List.choose text |> List.map _.Trim() |> List.filter ((<>) "") |> List.distinct
 
 let parseNewShipment (body: string) : Result<NewShipment, string> =
     match parse body with
@@ -113,7 +117,7 @@ let parseNewShipment (body: string) : Result<NewShipment, string> =
         | _, None, _ -> Error "tracking_number is required"
         | _, _, Error message -> Error message
         | Some carrier, Some number, Ok destination ->
-            Ok { Carrier = carrier; TrackingNumber = number; Label = text (field "label" json); Destination = destination; OrderId = orderIdIn json }
+            Ok { Carrier = carrier; TrackingNumber = number; Label = text (field "label" json); Destination = destination; OrderId = orderIdIn json; Items = itemsIn json }
 
 type PickupInfo =
     { Room: string
@@ -147,6 +151,7 @@ type DeviceUpdate =
       EstimatedDelivery: string option
       Destination: string option
       OrderId: string option
+      Items: string list
       Pickup: PickupInfo option
       Events: Event list }
 
@@ -179,6 +184,7 @@ let parseDeviceUpdate (body: string) : Result<DeviceUpdate, string> =
                       EstimatedDelivery = text (field "estimated_delivery" json)
                       Destination = destination
                       OrderId = orderIdIn json
+                      Items = itemsIn json
                       Pickup = pickup
                       Events = events }
 
@@ -277,6 +283,7 @@ type StoredShipment =
       DestinationCity: string option
       DestinationManual: bool
       OrderId: string option
+      Items: string list
       Pickup: PickupInfo option
       Events: StoredEvent list }
 
@@ -308,6 +315,7 @@ let shipmentJson (s: StoredShipment) : Json =
           "destination_city", optional s.DestinationCity
           "destination_manual", JBool s.DestinationManual
           "order_id", optional s.OrderId
+          "items", JArray(s.Items |> List.map JString)
           "pickup", pickupJson s.Pickup
           "events",
           JArray(

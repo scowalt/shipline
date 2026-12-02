@@ -130,9 +130,24 @@ private let delivery = AmazonDelivery(orderID: "111-0000000-0000004", headline: 
     let package = AmazonOrders.package(inTrackPage: try page("track-ups"), now: monday, calendar: chicago)
     let number = TrackingNumber("1Z999AA10123456784")!
     let card = AmazonDelivery(orderID: nil, headline: "Arriving tomorrow", titles: [], trackURL: delivery.trackURL)
-    #expect(AmazonSync.step(for: package, delivery: card, existing: []) == .add(AddShipmentRequest(carrier: .ups, trackingNumber: number, label: "Harborline Stainless Steel Travel Mug")))
-    let known = TrackedShipment(id: "u1", shipment: Shipment(trackingNumber: number, carrier: .ups, label: nil, events: []), updatedAt: monday)
-    #expect(AmazonSync.step(for: package, delivery: delivery, existing: [known]) == .alreadyTracked(id: "u1"))
+    #expect(AmazonSync.step(for: package, delivery: card, existing: []) == .add(AddShipmentRequest(carrier: .ups, trackingNumber: number, label: "Harborline Stainless Steel Travel Mug", items: package.titles)))
+    let known = TrackedShipment(id: "u1", shipment: Shipment(trackingNumber: number, carrier: .ups, label: nil, events: []), updatedAt: monday, items: package.titles)
+    #expect(AmazonSync.step(for: package, delivery: card, existing: [known]) == .alreadyTracked(id: "u1"))
+}
+
+@Test func aSharedPackageGetsTheItemsOfEachOrderThatShipsInIt() throws {
+    let package = AmazonOrders.package(inTrackPage: try page("track-ups"), now: monday, calendar: chicago)
+    let number = TrackingNumber("1Z999AA10123456784")!
+    let tripod = AmazonDelivery(orderID: "114-1251035-9468260", headline: "Arriving tomorrow", titles: ["Lamicall Tablet Floor Tripod"], trackURL: delivery.trackURL)
+    let known = TrackedShipment(id: "u1", shipment: Shipment(trackingNumber: number, carrier: .ups, label: "Manta Pro Sleep Mask", events: []), updatedAt: monday, items: ["Manta Pro Sleep Mask"])
+    guard case .add(let request) = AmazonSync.step(for: package, delivery: tripod, existing: [known]) else {
+        Issue.record("expected the tripod to be added to the package")
+        return
+    }
+    #expect(request.items == ["Lamicall Tablet Floor Tripod"])
+    let merged = TrackedShipment(id: "u1", shipment: Shipment(trackingNumber: number, carrier: .ups, label: "Manta Pro Sleep Mask", events: []), updatedAt: monday, items: ["Manta Pro Sleep Mask", "Lamicall Tablet Floor Tripod"])
+    #expect(merged.title == "Manta Pro Sleep Mask + 1 more")
+    #expect(merged.matches(search: "tripod"))
 }
 
 @Test func anUnshippedPackageIsLeftForLater() throws {
