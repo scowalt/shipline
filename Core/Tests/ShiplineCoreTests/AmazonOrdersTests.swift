@@ -192,3 +192,18 @@ private let delivery = AmazonDelivery(orderID: "111-0000000-0000004", headline: 
     let older = #"{"id":"s","carrier":"usps","tracking_number":"9361289691071125329891","label":null,"status":"InTransit","updated_at":"2026-12-01T00:00:00Z","events":[],"order_id":"113-0169993-3417822"}"#
     #expect(try JSONDecoder().decode(TrackedShipment.self, from: Data(older.utf8)).orderIDs == ["113-0169993-3417822"])
 }
+
+@Test func aKnownPackageLearnsAnOrderNumberItHasNotSeen() throws {
+    let package = AmazonOrders.package(inTrackPage: try page("track-ups"), now: monday, calendar: chicago)
+    let number = TrackingNumber("1Z999AA10123456784")!
+    let order = AmazonDelivery(orderID: "114-1251035-9468260", headline: "Arriving tomorrow", titles: package.titles, trackURL: delivery.trackURL)
+    let known = TrackedShipment(id: "u1", shipment: Shipment(trackingNumber: number, carrier: .ups, label: nil, events: []), updatedAt: monday, orderIDs: ["113-0169993-3417822"], items: package.titles)
+    guard case .add(let request) = AmazonSync.step(for: package, delivery: order, existing: [known]) else {
+        Issue.record("expected the new order number to be sent")
+        return
+    }
+    #expect(request.orderID == "114-1251035-9468260")
+    var learned = known
+    learned.orderIDs.append("114-1251035-9468260")
+    #expect(AmazonSync.step(for: package, delivery: order, existing: [learned]) == .alreadyTracked(id: "u1"))
+}
