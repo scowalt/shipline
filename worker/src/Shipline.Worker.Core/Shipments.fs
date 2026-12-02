@@ -264,6 +264,15 @@ let latestStatus (poll: Poll) : Status option =
     | Tracked { Events = [] }
     | Unreadable _ -> None
 
+let private sharedByFedexAndUsps (trackingNumber: string) =
+    trackingNumber.Length = 22 && trackingNumber.StartsWith "92" && Seq.forall System.Char.IsDigit trackingNumber
+
+let carrierToTryNext (carrier: Carrier) (trackingNumber: string) (stored: Status option) (poll: Poll) : Carrier option =
+    match carrier, stored, poll with
+    | Usps, None, Tracked { Events = [] } when sharedByFedexAndUsps trackingNumber -> Some Fedex
+    | Fedex, None, Tracked { Events = [] } when sharedByFedexAndUsps trackingNumber -> Some Usps
+    | _ -> None
+
 let authorized (expected: string) (header: string option) : bool =
     match header with
     | Some value when expected <> "" && value.StartsWith "Bearer " ->

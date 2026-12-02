@@ -20,11 +20,7 @@ test("the relay fetches each requested page and posts it back", async () => {
   const added = await api("/v1/shipments", { method: "POST", body: JSON.stringify({ carrier: "usps", tracking_number: "9400100000000000000001" }) });
   const { id } = (await added.json()) as { id: string };
 
-  const relay = Bun.spawn(["bun", join(import.meta.dir, "..", "..", "..", "relay", "relay.ts")], {
-    env: { ...process.env, SHIPLINE_WORKER_URL: worker.url, SHIPLINE_API_TOKEN: apiToken, STEALTHFOX: join(import.meta.dir, "support", "fake-stealthfox") },
-    stdout: "ignore",
-    stderr: "ignore",
-  });
+  const relay = startRelay();
   try {
     let shipment: { status: string; events: { summary: string; location: string | null }[] } | undefined;
     for (let tries = 0; tries < 60 && shipment?.status !== "Delivered"; tries++) {
@@ -75,3 +71,30 @@ test("the relay reads a GOFO package from GOFO's tracking answer", async () => {
     gofo.stop();
   }
 }, 30_000);
+
+test("a FedEx Ground Economy number filed under USPS is read from FedEx once USPS has no tracking", async () => {
+  const added = await api("/v1/shipments", { method: "POST", body: JSON.stringify({ carrier: "usps", tracking_number: "9274897642143734639626" }) });
+  const { id } = (await added.json()) as { id: string };
+
+  const relay = startRelay();
+  try {
+    let shipment: { carrier: string; status: string; events: unknown[] } | undefined;
+    for (let tries = 0; tries < 60 && shipment?.status !== "OutForDelivery"; tries++) {
+      await Bun.sleep(250);
+      const { shipments } = (await (await api("/v1/shipments")).json()) as { shipments: ({ id: string } & NonNullable<typeof shipment>)[] };
+      shipment = shipments.find((s) => s.id === id);
+    }
+    expect(shipment).toMatchObject({ carrier: "fedex", status: "OutForDelivery" });
+    expect(shipment?.events.length).toBe(9);
+  } finally {
+    relay.kill();
+    await relay.exited;
+  }
+}, 30_000);
+
+const startRelay = () =>
+  Bun.spawn(["bun", join(import.meta.dir, "..", "..", "..", "relay", "relay.ts")], {
+    env: { ...process.env, SHIPLINE_WORKER_URL: worker.url, SHIPLINE_API_TOKEN: apiToken, STEALTHFOX: join(import.meta.dir, "support", "fake-stealthfox") },
+    stdout: "ignore",
+    stderr: "ignore",
+  });
