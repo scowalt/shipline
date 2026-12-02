@@ -120,11 +120,17 @@ let private eventsSql =
        WHERE (?1 IS NULL OR shipment_id = ?1) ORDER BY occurred_at DESC"""
 
 let private itemsSql =
-    """SELECT shipment_id, title FROM shipment_items WHERE (?1 IS NULL OR shipment_id = ?1) ORDER BY rowid"""
+    """SELECT shipment_id, title, image_url FROM shipment_items WHERE (?1 IS NULL OR shipment_id = ?1) ORDER BY rowid"""
 
-let private insertItems (db: Database) (shipmentId: string) (titles: string list) =
-    titles
-    |> List.map (fun title -> db.prepare("INSERT OR IGNORE INTO shipment_items (shipment_id, title) VALUES (?1, ?2)").bind(box shipmentId, box title))
+let private insertItems (db: Database) (shipmentId: string) (items: Item list) =
+    items
+    |> List.map (fun item ->
+        db
+            .prepare(
+                """INSERT INTO shipment_items (shipment_id, title, image_url) VALUES (?1, ?2, ?3)
+                   ON CONFLICT (shipment_id, title) DO UPDATE SET image_url = COALESCE(excluded.image_url, image_url)"""
+            )
+            .bind(box shipmentId, box item.Title, nullable item.ImageUrl))
 
 let private loadShipments (db: Database) (onlyId: string option) : Async<StoredShipment list> =
     async {
@@ -165,7 +171,7 @@ let private loadShipments (db: Database) (onlyId: string option) : Async<StoredS
                   Items =
                     itemsByShipment.TryFind id
                     |> Option.defaultValue []
-                    |> List.map (fun item -> required item "title")
+                    |> List.map (fun item -> { Title = required item "title"; ImageUrl = text item "image_url" })
                   Pickup =
                     match text row "pickup_room", text row "pickup_ready_at" with
                     | Some room, Some readyAt ->
@@ -206,8 +212,8 @@ let private absorbOrderEntry (db: Database) (carrier: Carrier) (trackingNumber: 
               .bind(box trackingNumber, box order)
           db
               .prepare(
-                  """INSERT OR IGNORE INTO shipment_items (shipment_id, title)
-                     SELECT package.id, i.title
+                  """INSERT OR IGNORE INTO shipment_items (shipment_id, title, image_url)
+                     SELECT package.id, i.title, i.image_url
                      FROM shipments entry
                      JOIN shipment_items i ON i.shipment_id = entry.id
                      JOIN shipments package ON package.carrier = 'amazon' AND package.tracking_number = ?1

@@ -205,4 +205,4 @@ let ``a shipment can carry its order number`` () =
     Assert.Equal(Ok(Some "114-6563900-4233011"), parseNewShipment """{"carrier":"amazon","tracking_number":"TBA1","order_id":" 114-6563900-4233011 "}""" |> Result.map (fun s -> s.OrderId))
     Assert.Equal(Ok None, parseNewShipment """{"carrier":"amazon","tracking_number":"TBA1","order_id":""}""" |> Result.map (fun s -> s.OrderId))
     Assert.Equal(Ok(Some "114-1"), parseDeviceUpdate """{"order_id":"114-1"}""" |> Result.map (fun u -> u.OrderId))
-    Assert.Equal(Ok [ "Tripod"; "Mask" ], parseDeviceUpdate """{"items":[" Tripod ","","Mask","Tripod"]}""" |> Result.map (fun u -> u.Items))
+    Assert.Equal(Ok [ { Title = "Tripod"; ImageUrl = Some "https://m.media-amazon.com/t.jpg" }; { Title = "Mask"; ImageUrl = None } ], parseDeviceUpdate """{"items":[" Tripod ","","Mask","Tripod"],"item_images":{"Tripod":"https://m.media-amazon.com/t.jpg","Mask":"http://x"}}""" |> Result.map (fun u -> u.Items))

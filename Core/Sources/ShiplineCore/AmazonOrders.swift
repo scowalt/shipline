@@ -5,12 +5,14 @@ public struct AmazonDelivery: Hashable, Sendable {
     public var headline: String
     public var titles: [String]
     public var trackURL: URL
+    public var images: [String: URL]
 
-    public init(orderID: String?, headline: String, titles: [String], trackURL: URL) {
+    public init(orderID: String?, headline: String, titles: [String], trackURL: URL, images: [String: URL] = [:]) {
         self.orderID = orderID
         self.headline = headline
         self.titles = titles
         self.trackURL = trackURL
+        self.images = images
     }
 
     public var isActive: Bool {
@@ -68,9 +70,17 @@ public enum AmazonOrders {
                   url.path().contains("progress-tracker") || url.path().contains("ship-track") else { return nil }
             let label = attribute("aria-label", in: link) ?? ""
             let headline = label.components(separatedBy: ":").first.map(clean) ?? ""
-            let titles = all(#"<img\b[^>]*>"#, in: card).compactMap { attribute("alt", in: $0) }.filter { !$0.isEmpty }
+            var titles: [String] = []
+            var images: [String: URL] = [:]
+            for tag in all(#"<img\b[^>]*>"#, in: card) {
+                guard let title = attribute("alt", in: tag), !title.isEmpty else { continue }
+                titles.append(title)
+                if let source = attribute("data-a-hires", in: tag) ?? attribute("src", in: tag), let image = URL(string: source), image.scheme == "https" {
+                    images[title] = image
+                }
+            }
             let order = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?.first { $0.name.lowercased() == "orderid" }?.value
-            return AmazonDelivery(orderID: order, headline: headline, titles: titles, trackURL: url)
+            return AmazonDelivery(orderID: order, headline: headline, titles: titles, trackURL: url, images: images)
         }
     }
 

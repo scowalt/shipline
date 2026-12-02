@@ -91,19 +91,29 @@ let parseShipmentChange (body: string) : Result<ShipmentChange, string> =
     | Ok _ -> Error "send destination as a place name or null, or archived as true or false"
     | Error _ -> Error "body is not JSON"
 
+type Item = { Title: string; ImageUrl: string option }
+
 type NewShipment =
     { Carrier: Carrier
       TrackingNumber: string
       Label: string option
       Destination: string option
       OrderId: string option
-      Items: string list }
+      Items: Item list }
 
 let private orderIdIn json =
     text (field "order_id" json) |> Option.map (fun n -> n.Trim()) |> Option.filter (fun n -> n <> "")
 
-let private itemsIn json =
-    field "items" json |> items |> List.choose text |> List.map _.Trim() |> List.filter ((<>) "") |> List.distinct
+let private itemsIn json : Item list =
+    let images =
+        match field "item_images" json with
+        | JObject pairs -> pairs |> List.choose (fun (title, url) -> text url |> Option.filter (fun u -> u.StartsWith "https://") |> Option.map (fun u -> title.Trim(), u)) |> Map.ofList
+        | _ -> Map.empty
+    field "items" json
+    |> items
+    |> List.choose text
+    |> List.distinct
+    |> List.map (fun title -> { Title = title; ImageUrl = images.TryFind title })
 
 let parseNewShipment (body: string) : Result<NewShipment, string> =
     match parse body with
@@ -151,7 +161,7 @@ type DeviceUpdate =
       EstimatedDelivery: string option
       Destination: string option
       OrderId: string option
-      Items: string list
+      Items: Item list
       Pickup: PickupInfo option
       Events: Event list }
 
@@ -283,7 +293,7 @@ type StoredShipment =
       DestinationCity: string option
       DestinationManual: bool
       OrderId: string option
-      Items: string list
+      Items: Item list
       Pickup: PickupInfo option
       Events: StoredEvent list }
 
@@ -315,7 +325,8 @@ let shipmentJson (s: StoredShipment) : Json =
           "destination_city", optional s.DestinationCity
           "destination_manual", JBool s.DestinationManual
           "order_id", optional s.OrderId
-          "items", JArray(s.Items |> List.map JString)
+          "items", JArray(s.Items |> List.map (fun i -> JString i.Title))
+          "item_images", JObject(s.Items |> List.choose (fun i -> i.ImageUrl |> Option.map (fun u -> i.Title, JString u)))
           "pickup", pickupJson s.Pickup
           "events",
           JArray(
