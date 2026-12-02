@@ -140,9 +140,9 @@ let private cityState city state =
     | Some c, Some s -> Some(c + ", " + s)
     | _ -> None
 
-let private gofoInstant (value: string) =
-    let m = Regex.Match(value, @"^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2})(?:\.\d+)?([+-]\d{2})(\d{2})$")
-    if m.Success then Some(m.Groups.[1].Value + m.Groups.[2].Value + ":" + m.Groups.[3].Value) else None
+let private gofoUtcInstant (value: string) =
+    let m = Regex.Match(value, @"^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2})")
+    if m.Success then Some(m.Groups.[1].Value + "Z") else None
 
 let private gofoSummary (content: string) =
     Regex.Replace(content, @"\s*For Delivery Issues.*$", "").TrimEnd('.')
@@ -157,7 +157,7 @@ let gofo =
         gofoPackages json
         |> List.collect (field "trackEventList" >> items)
         |> List.choose (fun e ->
-            match text (field "processDate" e) |> Option.bind gofoInstant, text (field "processContent" e) with
+            match text (field "processDate" e) |> Option.bind gofoUtcInstant, text (field "processContent" e) with
             | Some occurredAt, Some content ->
                 let summary = gofoSummary content
                 let status =

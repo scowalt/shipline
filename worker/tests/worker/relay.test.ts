@@ -42,7 +42,7 @@ test("the relay reads a GOFO package from GOFO's tracking answer", async () => {
   const gofo = Bun.serve({
     port: 0,
     async fetch(request) {
-      asked.push(await request.json());
+      asked.push({ timeZone: request.headers.get("user-time-zone"), ...(await request.json()) });
       return new Response(readFileSync(join(import.meta.dir, "..", "..", "..", "fixtures", "tracking", "gofo", "delivered.json")), { headers: { "content-type": "application/json" } });
     },
   });
@@ -61,7 +61,7 @@ test("the relay reads a GOFO package from GOFO's tracking answer", async () => {
       const { shipments } = (await (await api("/v1/shipments")).json()) as { shipments: ({ id: string } & NonNullable<typeof shipment>)[] };
       shipment = shipments.find((s) => s.id === id);
     }
-    expect(asked).toContainEqual({ numberList: ["GFUS01086540672897"] });
+    expect(asked).toContainEqual({ timeZone: "UTC", numberList: ["GFUS01086540672897"] });
     expect(shipment?.status).toBe("Delivered");
     expect(shipment?.events.length).toBe(8);
     expect(shipment?.events[0]).toMatchObject({ summary: "Delivered, Door/Yard", location: "New York, NY" });
