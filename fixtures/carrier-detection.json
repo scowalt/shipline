@@ -15,5 +15,6 @@
   { "number": "C11031500001879", "carriers": ["ontrac"] },
   { "number": "1LS123456789012", "carriers": ["lasership"] },
   { "number": "LX12345678US", "carriers": ["lasership"] },
+  { "number": "GFUS01086540672897", "carriers": ["gofo"] },
   { "number": "W1234567890", "carriers": ["apple_store"] }
 ]

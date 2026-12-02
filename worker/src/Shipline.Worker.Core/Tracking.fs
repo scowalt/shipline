@@ -140,6 +140,39 @@ let private cityState city state =
     | Some c, Some s -> Some(c + ", " + s)
     | _ -> None
 
+let private gofoInstant (value: string) =
+    let m = Regex.Match(value, @"^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2})(?:\.\d+)?([+-]\d{2})(\d{2})$")
+    if m.Success then Some(m.Groups.[1].Value + m.Groups.[2].Value + ":" + m.Groups.[3].Value) else None
+
+let private gofoSummary (content: string) =
+    Regex.Replace(content, @"\s*For Delivery Issues.*$", "").TrimEnd('.')
+
+let private gofoPackages json =
+    match field "data" json with
+    | JObject _ as data -> data |> field "success" |> items
+    | _ -> failwith "GOFO answered without tracking data"
+
+let gofo =
+    parseJsonWith (fun json ->
+        gofoPackages json
+        |> List.collect (field "trackEventList" >> items)
+        |> List.choose (fun e ->
+            match text (field "processDate" e) |> Option.bind gofoInstant, text (field "processContent" e) with
+            | Some occurredAt, Some content ->
+                let summary = gofoSummary content
+                let status =
+                    match text (field "processCode" e) with
+                    | Some "100" -> PreTransit
+                    | Some "205" -> Delivered
+                    | Some "208" -> OutForDelivery
+                    | _ -> classify summary
+                Some
+                    { OccurredAt = occurredAt
+                      Status = status
+                      Summary = summary
+                      Location = cityState (text (field "processCity" e)) (text (field "processProvince" e)) }
+            | _ -> None))
+
 let private firstOf (candidates: (unit -> string option) list) =
     candidates |> List.tryPick (fun candidate -> candidate ())
 
@@ -208,3 +241,11 @@ let uspsEstimate (markup: string) =
         if m.Success && List.contains m.Groups.[2].Value months then
             Some(isoDay (int m.Groups.[3].Value) (List.findIndex ((=) m.Groups.[2].Value) months + 1) (int m.Groups.[1].Value))
         else None
+
+let gofoEstimate =
+    jsonEstimate (fun json ->
+        gofoPackages json
+        |> List.tryPick (fun p -> text (field "estimatedArrivalTime" p))
+        |> Option.bind (fun d ->
+            let m = Regex.Match(d, @"^(\d{4}-\d{2}-\d{2})")
+            if m.Success then Some m.Groups.[1].Value else None))

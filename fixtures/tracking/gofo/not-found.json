@@ -1,0 +1,16 @@
+{
+    "success": 1,
+    "code": 200,
+    "msg": "The operation was successful",
+    "failCode": null,
+    "failReason": null,
+    "data": {
+        "success": [],
+        "error": {
+            "errorCount": 1,
+            "us": [
+                "GFUS01000000000000"
+            ]
+        }
+    }
+}

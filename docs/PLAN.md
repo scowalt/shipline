@@ -104,6 +104,7 @@ per poll, spaced by `sitepace`.
 | Source | Approach | Risk |
 | --- | --- | --- |
 | USPS, UPS, FedEx, DHL, OnTrac, LaserShip, Apple | Public tracking pages read by the beegent relay with `stealthfox`, with no sign-in. Each adapter has recorded page fixtures. | Pages change; bot blocks |
+| GOFO | GOFO's public tracking page answers from a JSON endpoint without a browser, so the relay posts the number to it directly. | Endpoint changes |
 | Amazon | No buyer API. Parcel signs in on the device and reads order pages. Do the same in a `WKWebView` on the phone; credentials and cookies never leave it. Also parse Amazon shipping emails as a fallback. | Amazon page changes, bot checks |
 | Email | Each shipping email in Scott's synced mail (`email_index` in ScoBot's `knowledge.db`) is scanned for tracking numbers and posted to the Worker, like ScoBot does for Skyline. A forwarding address via Cloudflare Email Routing covers mail from other accounts. | Parsing quality |
 
