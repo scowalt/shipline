@@ -75,3 +75,29 @@ let ``pages without tracking data are errors, not empty timelines`` () =
 [<InlineData("Shipping Label Created, USPS Awaiting Item", "PreTransit")>]
 let ``summaries classify by wording`` (summary: string, expected: string) =
     Assert.Equal(expected, sprintf "%A" (classify summary))
+
+let private parsedFields (carrier: string) (page: string) =
+    match carrier with
+    | "ups" -> ups page, upsEstimate page, upsDestination page
+    | "fedex" -> fedex page, fedexEstimate page, fedexDestination page
+    | _ -> usps page, uspsEstimate page, None
+
+[<Theory>]
+[<InlineData("ups/delivered.json", "1Z5R89390357567127")>]
+[<InlineData("fedex/delivered.json", "394827561034")>]
+[<InlineData("fedex/in-transit.json", "394827561034")>]
+[<InlineData("fedex/ground-economy-out-for-delivery.json", "9205590164917312751089")>]
+[<InlineData("usps/delivered.html", "9305590164917312751087")>]
+[<InlineData("usps/in-transit.html", "9205590164917312751089")>]
+[<InlineData("usps/not-available.html", "9205590164917312751089")>]
+[<InlineData("usps/pre-transit-with-estimate.html", "9405590164917312751086")>]
+let ``a recording's tracking number and token don't change what it parses to`` (path: string, real: string) =
+    let page = fixture path
+    let placeholder =
+        System.Text.RegularExpressions.Regex.Match(page, "\"tracking(?:Number|Nbr)\": \"([^\"]+)\"|id=\"(\\d+)-token\"").Groups
+        |> Seq.skip 1
+        |> Seq.find (fun g -> g.Success)
+    let realistic = page.Replace(placeholder.Value, real).Replace("fixture-token", "usps-session-token-from-the-live-page")
+    let carrier = path.Split('/').[0]
+    Assert.NotEqual<string>(page, realistic)
+    Assert.Equal(parsedFields carrier page, parsedFields carrier realistic)

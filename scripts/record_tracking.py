@@ -1,20 +1,65 @@
-import html
 import json
 import random
 import re
 
-carrier, number, out = args
-
 PAGES = {
-    "ups": f"https://www.ups.com/track?loc=en_US&tracknum={number}",
-    "fedex": f"https://www.fedex.com/fedextrack/?trknbr={number}",
-    "usps": f"https://tools.usps.com/go/TrackConfirmAction?tLabels={number}",
+    "ups": "https://www.ups.com/track?loc=en_US&tracknum={}",
+    "fedex": "https://www.fedex.com/fedextrack/?trknbr={}",
+    "usps": "https://tools.usps.com/go/TrackConfirmAction?tLabels={}",
 }
 
 UPS_PACKAGE = ["trackingNumber", "packageStatus", "packageStatusType", "packageStatusCode", "progressBarType", "scheduledDeliveryDate", "deliveredDate", "deliveredTime", "shipmentProgressActivities"]
 UPS_ACTIVITY = ["date", "time", "location", "activityScan", "milestoneName", "actCode", "gmtDate", "gmtTime", "gmtOffset"]
 FEDEX_PACKAGE = ["trackingNbr", "keyStatus", "keyStatusCD", "mainStatus", "statusWithDetails", "estDeliveryDt", "actDeliveryDt", "scanEventList"]
 FEDEX_EVENT = ["date", "time", "gmtOffset", "status", "statusCD", "scanLocation", "scanDetails", "exception", "delException", "delivered"]
+
+UPS_EXAMPLE_NUMBER = "1Z999AA10123456784"
+FIXTURE_TOKEN = "fixture-token"
+S10_WEIGHTS = [8, 6, 4, 2, 3, 5, 9, 7]
+
+
+def compact(number):
+    return re.sub(r"\s", "", number).upper()
+
+
+def mod10_check(body):
+    total = sum(int(digit) * (3 if index % 2 == 0 else 1) for index, digit in enumerate(reversed(body)))
+    return str((10 - total % 10) % 10)
+
+
+def s10_check(serial):
+    remainder = 11 - sum(int(digit) * weight for digit, weight in zip(serial, S10_WEIGHTS)) % 11
+    return str({10: 0, 11: 5}.get(remainder, remainder))
+
+
+def placeholder(number):
+    text = compact(number)
+    if text.startswith("1Z") and len(text) == 18:
+        return UPS_EXAMPLE_NUMBER
+    if re.fullmatch(r"[A-Z]{2}\d{9}US", text):
+        return text[:2] + "00000000" + s10_check("00000000") + "US"
+    if text.isdigit() and len(text) > 4:
+        body = text[:3] + "0" * (len(text) - 4)
+        return body + mod10_check(body)
+    return re.sub(r"\d", "0", text)
+
+
+def scrub_number(text, number):
+    real = compact(number)
+    if not real:
+        return text
+    spaced = r"\s?".join(re.escape(character) for character in real)
+    return re.sub(spaced, placeholder(number), text, flags=re.I)
+
+
+def scrub_tokens(markup):
+    def fixture_value(match):
+        tag = match.group(0)
+        if not re.search(r'\bid="[^"]*-token"', tag):
+            return tag
+        return re.sub(r'\bvalue="[^"]*"', f'value="{FIXTURE_TOKEN}"', tag)
+
+    return re.sub(r"<input\b[^>]*>", fixture_value, markup)
 
 
 def pick(record, keys):
@@ -23,6 +68,9 @@ def pick(record, keys):
 
 class TrackingUnavailable(Exception):
     pass
+
+
+WANTED = {"ups": "/track/api/Track/GetStatus", "fedex": "/track/v2/shipments", "usps": None}
 
 
 def tracking_body(carrier, responses):
@@ -36,27 +84,37 @@ def tracking_body(carrier, responses):
     return readable[-1]
 
 
-def ups(body):
+def as_json(document, number):
+    return scrub_number(json.dumps(document, indent=2), number) + "\n"
+
+
+def ups(body, number):
     package = pick(body["trackDetails"][0], UPS_PACKAGE)
+    package["trackingNumber"] = placeholder(number)
     package["shipmentProgressActivities"] = [pick(a, UPS_ACTIVITY) for a in package["shipmentProgressActivities"] or []]
-    return {"trackDetails": [package]}
+    return as_json({"trackDetails": [package]}, number)
 
 
-def fedex(body):
+def fedex(body, number):
     package = pick(body["output"]["packages"][0], FEDEX_PACKAGE)
+    package["trackingNbr"] = placeholder(number)
     package["scanEventList"] = [pick(e, FEDEX_EVENT) for e in package["scanEventList"] or []]
-    return {"output": {"packages": [package]}}
+    return as_json({"output": {"packages": [package]}}, number)
 
 
-def usps(markup):
+def usps_section(markup):
     start = markup.index('<div class="track-bar-container">')
     end = markup.index('<div class="tracking-progress-bar-status-container"', start) if '<div class="tracking-progress-bar-status-container"' in markup[start:] else start + 40000
-    section = re.sub(r"<script.*?</script>|<!--.*?-->", "", markup[start:end], flags=re.S)
-    return re.sub(r"\b([A-Z]{2})(\s+)\d{5}(?:-\d{4})?\b", r"\1\g<2>00000", section)
+    return re.sub(r"<script.*?</script>|<!--.*?-->", "", markup[start:end], flags=re.S)
 
 
-WANTED = {"ups": "/track/api/Track/GetStatus", "fedex": "/track/v2/shipments", "usps": None}
-responses = []
+def usps_scrub(section, number):
+    without_zips = re.sub(r"\b([A-Z]{2})(\s+)\d{5}(?:-\d{4})?\b", r"\1\g<2>00000", section)
+    return scrub_tokens(scrub_number(without_zips, number)) + "\n"
+
+
+def usps(markup, number):
+    return usps_scrub(usps_section(markup), number)
 
 
 def json_or_none(response):
@@ -68,45 +126,47 @@ def json_or_none(response):
         return None
 
 
-def capture(response):
-    wanted = WANTED[carrier]
-    if wanted is not None and response.url.split("?")[0].endswith(wanted):
-        responses.append((response.url, response.status, json_or_none(response)))
+def record(page, ctx, carrier, number, out):
+    responses = []
+
+    def capture(response):
+        wanted = WANTED[carrier]
+        if wanted is not None and response.url.split("?")[0].endswith(wanted):
+            responses.append((response.url, response.status, json_or_none(response)))
+
+    def akamai_trusts_browser():
+        sensor = next((c["value"] for c in ctx.cookies("https://www.fedex.com") if c["name"] == "_abck"), "")
+        return "~0~" in sensor
+
+    def browse_like_a_person(seconds):
+        for _ in range(seconds):
+            page.mouse.move(random.randint(100, 1200), random.randint(100, 800))
+            page.wait_for_timeout(random.randint(400, 1000))
+            if akamai_trusts_browser():
+                return
+            page.mouse.wheel(0, random.randint(-200, 300))
+
+    if carrier == "fedex" and not akamai_trusts_browser():
+        page.goto("https://www.fedex.com/en-us/home.html", wait_until="domcontentloaded", timeout=60000)
+        browse_like_a_person(40)
+
+    page.on("response", capture)
+    page.goto(PAGES[carrier].format(number), wait_until="domcontentloaded", timeout=60000)
+    for _ in range(45):
+        page.wait_for_timeout(1000)
+        if WANTED[carrier] is None or responses:
+            break
+    page.wait_for_timeout(3000)
+
+    if carrier == "usps":
+        path, text = out + ".html", usps(page.content(), number)
+    else:
+        body = tracking_body(carrier, responses)
+        path, text = out + ".json", (ups if carrier == "ups" else fedex)(body, number)
+    with open(path, "w") as f:
+        f.write(text)
+    print(path)
 
 
-def akamai_trusts_browser():
-    sensor = next((c["value"] for c in ctx.cookies("https://www.fedex.com") if c["name"] == "_abck"), "")
-    return "~0~" in sensor
-
-
-def browse_like_a_person(seconds):
-    for _ in range(seconds):
-        page.mouse.move(random.randint(100, 1200), random.randint(100, 800))
-        page.wait_for_timeout(random.randint(400, 1000))
-        if akamai_trusts_browser():
-            return
-        page.mouse.wheel(0, random.randint(-200, 300))
-
-
-if carrier == "fedex" and not akamai_trusts_browser():
-    page.goto("https://www.fedex.com/en-us/home.html", wait_until="domcontentloaded", timeout=60000)
-    browse_like_a_person(40)
-
-page.on("response", capture)
-page.goto(PAGES[carrier], wait_until="domcontentloaded", timeout=60000)
-for _ in range(45):
-    page.wait_for_timeout(1000)
-    if WANTED[carrier] is None or responses:
-        break
-page.wait_for_timeout(3000)
-
-if carrier == "usps":
-    with open(out + ".html", "w") as f:
-        f.write(usps(page.content()) + "\n")
-    print(out + ".html")
-else:
-    body = tracking_body(carrier, responses)
-    with open(out + ".json", "w") as f:
-        json.dump(ups(body) if carrier == "ups" else fedex(body), f, indent=2)
-        f.write("\n")
-    print(out + ".json")
+if __name__ == "__main__":
+    record(page, ctx, *args)
