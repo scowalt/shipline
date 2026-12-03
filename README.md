@@ -30,6 +30,7 @@ changes and the [comment-free source](.comment-policy/README.md) check.
 
 ```sh
 swift test --package-path Core
+python3 -m unittest discover -s scripts -p 'test_*.py'
 xtool dev build --triple arm64-apple-ios-simulator
 cd worker && dotnet test Shipline.Worker.slnx && bun install && bun run build && bun run test
 ```

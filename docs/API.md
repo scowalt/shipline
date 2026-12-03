@@ -105,7 +105,11 @@ session and sends them with `PUT /v1/shipments/{id}/events`.
 
 `relay/relay.ts` runs on beegent as the `shipline-relay` systemd user service.
 It long-polls for requests and loads each page with `stealthfox` through
-`scripts/record_tracking.py`, one page at a time. Install or update it with
+`scripts/record_tracking.py`, one page at a time. The script writes a
+format-valid placeholder in place of the tracking number, `fixture-token` in
+place of USPS's hidden `-token` value, and `00000` in place of USPS ZIP codes,
+so the relay and `scripts/record-tracking` fixtures never hold a real number.
+The Worker's parsers read none of these. Install or update it with
 `relay/install`, which also writes `~/.config/shipline/relay.env` from
 Infisical. Logs: `journalctl --user -u shipline-relay`.
 
