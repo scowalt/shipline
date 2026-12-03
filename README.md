@@ -44,7 +44,12 @@ cd worker && dotnet test Shipline.Worker.slnx && bun install && bun run build &&
 scripts/sim run
 scripts/sim screenshot shot.png
 scripts/sim smoke
+scripts/sim shutdown
 ```
+
+Run `scripts/sim shutdown` when you finish with the simulator. Each booted
+simulator runs over 150 processes on the Mac, and a few left running use
+up the per-user process limit on minith, which then refuses every SSH command.
 
 `smoke` passes when the app process is running. `install` removes
 `aps-environment` before installing, because the simulator refuses to launch an
