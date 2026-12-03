@@ -26,13 +26,17 @@ struct DeliveryListView: View {
                     await store.refresh()
                     await syncAmazon { await AmazonSyncer.shared.syncIfEnabled() }
                 }
-                .task {
-                    await places.sync()
-                    await store.refresh()
-                    await syncAmazon { await AmazonSyncer.shared.syncIfDue() }
-                }
+                .task { await refreshWhenStale() }
+                .onAppBecomeActive { Task { await refreshWhenStale() } }
                 .sheet(isPresented: $adding) { AddShipmentView(store: store) }
         }
+    }
+
+    private func refreshWhenStale() async {
+        guard store.isStale else { return }
+        await places.sync()
+        await store.refreshIfStale()
+        await syncAmazon { await AmazonSyncer.shared.syncIfDue() }
     }
 
     private func syncAmazon(_ sync: () async -> Void) async {
