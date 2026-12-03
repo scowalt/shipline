@@ -1,3 +1,4 @@
+import Foundation
 import Observation
 import ShiplineCore
 import ShiplineKit
@@ -13,21 +14,50 @@ final class ShipmentStore {
     private(set) var shipments: [TrackedShipment] = []
     private(set) var unreadable = 0
     private(set) var load: Load = .loading
+    private(set) var lastRefreshed: Date?
     private let service: ShipmentService
+    private let refreshPolicy: RefreshPolicy
+    private let now: () -> Date
+    private var activeRefresh: Task<Void, Never>?
 
-    init(service: ShipmentService = ShipmentService()) {
+    init(
+        service: ShipmentService = ShipmentService(),
+        refreshPolicy: RefreshPolicy = .foreground,
+        now: @escaping () -> Date = { .now }
+    ) {
         self.service = service
+        self.refreshPolicy = refreshPolicy
+        self.now = now
     }
 
+    var isStale: Bool { refreshPolicy.isStale(lastRefreshed: lastRefreshed, now: now()) }
+
     func refresh() async {
-        do {
-            let response = try await service.shipments()
-            shipments = response.shipments
-            unreadable = response.unreadable
-            load = .loaded
-        } catch {
-            load = .failed(error)
+        if let activeRefresh {
+            await activeRefresh.value
+            return
         }
+        let task = Task {
+            defer { activeRefresh = nil }
+            do throws(ShiplineAPIError) {
+                let response = try await service.shipments()
+                shipments = response.shipments
+                unreadable = response.unreadable
+                load = .loaded
+                lastRefreshed = now()
+            } catch {
+                load = .failed(error)
+            }
+        }
+        activeRefresh = task
+        await task.value
+    }
+
+    @discardableResult
+    func refreshIfStale() async -> Bool {
+        guard isStale else { return false }
+        await refresh()
+        return true
     }
 
     func setDestination(_ destination: String?, for id: String) async throws(ShiplineAPIError) {

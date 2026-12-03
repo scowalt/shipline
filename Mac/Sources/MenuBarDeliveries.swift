@@ -31,7 +31,11 @@ struct MenuBarDeliveries: View {
             footer
         }
         .frame(width: 360)
-        .task { await store.refresh() }
+        .task {
+            guard store.isStale else { return }
+            await PlacesModel.shared.sync()
+            await store.refreshIfStale()
+        }
     }
 
     @ViewBuilder private var content: some View {
