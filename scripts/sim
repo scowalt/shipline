@@ -130,6 +130,17 @@ eval "\$2"
 EOF
 }
 
+shutdown() {
+  remote "$device" <<EOF
+$prelude
+id=\$(udid "\$1")
+if [[ -z \$id ]]; then echo "\$1 does not exist"; exit 0; fi
+state=\$(xcrun simctl list devices -j | jq -r --arg u "\$id" '.devices[][] | select(.udid == \$u) | .state')
+if [[ \$state != Shutdown ]]; then xcrun simctl shutdown "\$id"; fi
+echo "\$1 is shut down"
+EOF
+}
+
 case ${1:-} in
   build) shift; build "$@" ;;
   ship) ship ;;
@@ -141,8 +152,9 @@ case ${1:-} in
   smoke) smoke ;;
   exec) shift; exec_remote "$@" ;;
   run) shift; build; ship; boot >/dev/null; install; launch "$@" ;;
+  shutdown) shutdown ;;
   *)
-    echo "usage: scripts/sim {build|ship|boot|install|launch [args]|screenshot <png>|ui|smoke|exec <cmd>|run [args]}" >&2
+    echo "usage: scripts/sim {build|ship|boot|install|launch [args]|screenshot <png>|ui|smoke|exec <cmd>|run [args]|shutdown}" >&2
     exit 2
     ;;
 esac
