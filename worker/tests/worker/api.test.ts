@@ -70,11 +70,11 @@ test("a bad shipment is a 400", async () => {
 });
 
 test("a new UPS shipment goes to the relay and comes back as a clean timeline", async () => {
-  const { id, status } = await add("ups", "1Z2EE9400306563242", "Test parcel");
+  const { id, status } = await add("ups", "1Z999AA10123456784", "Test parcel");
   expect(status).toBe("unknown");
 
   const requests = await claimed();
-  expect(requests).toContainEqual({ id, carrier: "ups", tracking_number: "1Z2EE9400306563242" });
+  expect(requests).toContainEqual({ id, carrier: "ups", tracking_number: "1Z999AA10123456784" });
   expect(await claimed()).toEqual([]);
 
   expect(await report([{ id, body: fixture("ups/delivered.json") }])).toEqual({ recorded: 1 });
@@ -269,7 +269,7 @@ test("a shipment keeps the order number it was sent", async () => {
 
 test("a package shared by several orders keeps every order's items once", async () => {
   const post = (items: string[], order_id: string) =>
-    api("/v1/shipments", { method: "POST", body: JSON.stringify({ carrier: "usps", tracking_number: "9361289691071125320001", order_id, items }) });
+    api("/v1/shipments", { method: "POST", body: JSON.stringify({ carrier: "usps", tracking_number: "9300000000000000000031", order_id, items }) });
   const { id } = (await (await post(["Manta Pro Sleep Mask"], "113-0000000-0000001")).json()) as { id: string };
   await post(["Lamicall Tablet Floor Tripod", "Manta Pro Sleep Mask"], "114-0000000-0000002");
   await api(`/v1/shipments/${id}/events`, {

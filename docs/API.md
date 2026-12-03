@@ -32,7 +32,7 @@ relay, the device events stay.
 ## Order numbers
 
 `order_id` is the retailer's order number, such as Amazon's
-`114-6563900-4233011`. The phone sends it with every Amazon package, and the
+`114-0000000-0000001`. The phone sends it with every Amazon package, and the
 email importer looks it up before adding a shipment, so one package isn't
 stored once under its carrier tracking number and again under its order
 number. `POST` and `PUT` set it when they carry one and keep the stored value

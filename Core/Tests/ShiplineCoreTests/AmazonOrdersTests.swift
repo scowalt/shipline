@@ -138,7 +138,7 @@ private let delivery = AmazonDelivery(orderID: "111-0000000-0000004", headline: 
 @Test func aSharedPackageGetsTheItemsOfEachOrderThatShipsInIt() throws {
     let package = AmazonOrders.package(inTrackPage: try page("track-ups"), now: monday, calendar: chicago)
     let number = TrackingNumber("1Z999AA10123456784")!
-    let tripod = AmazonDelivery(orderID: "114-1251035-9468260", headline: "Arriving tomorrow", titles: ["Lamicall Tablet Floor Tripod"], trackURL: delivery.trackURL)
+    let tripod = AmazonDelivery(orderID: "114-0000000-0000002", headline: "Arriving tomorrow", titles: ["Lamicall Tablet Floor Tripod"], trackURL: delivery.trackURL)
     let known = TrackedShipment(id: "u1", shipment: Shipment(trackingNumber: number, carrier: .ups, label: "Manta Pro Sleep Mask", events: []), updatedAt: monday, items: ["Manta Pro Sleep Mask"])
     guard case .add(let request) = AmazonSync.step(for: package, delivery: tripod, existing: [known]) else {
         Issue.record("expected the tripod to be added to the package")
@@ -175,35 +175,35 @@ private let delivery = AmazonDelivery(orderID: "111-0000000-0000004", headline: 
 
 @Test func itemPicturesTravelToTheServerAndBack() throws {
     let tripod = URL(string: "https://m.media-amazon.com/t.jpg")!
-    let request = try ShiplineAPI(token: "t").addShipment(AddShipmentRequest(carrier: .usps, trackingNumber: TrackingNumber("9361289691071125329891")!, items: ["Tripod"], itemImages: ["Tripod": tripod]))
+    let request = try ShiplineAPI(token: "t").addShipment(AddShipmentRequest(carrier: .usps, trackingNumber: TrackingNumber("9300000000000000000024")!, items: ["Tripod"], itemImages: ["Tripod": tripod]))
     let body = try JSONSerialization.jsonObject(with: request.body!) as? [String: Any]
     #expect(body?["item_images"] as? [String: String] == ["Tripod": tripod.absoluteString])
-    let listed = #"{"id":"s","carrier":"usps","tracking_number":"9361289691071125329891","label":null,"status":"InTransit","updated_at":"2026-12-01T00:00:00Z","events":[],"items":["Tripod","Mask"],"item_images":{"Tripod":"https://m.media-amazon.com/t.jpg"}}"#
+    let listed = #"{"id":"s","carrier":"usps","tracking_number":"9300000000000000000024","label":null,"status":"InTransit","updated_at":"2026-12-01T00:00:00Z","events":[],"items":["Tripod","Mask"],"item_images":{"Tripod":"https://m.media-amazon.com/t.jpg"}}"#
     let shipment = try JSONDecoder().decode(TrackedShipment.self, from: Data(listed.utf8))
     #expect(shipment.items == ["Tripod", "Mask"])
     #expect(shipment.itemImages == ["Tripod": tripod])
 }
 
 @Test func aSharedPackageIsFoundByAnyOfItsOrderNumbers() throws {
-    let listed = #"{"id":"s","carrier":"usps","tracking_number":"9361289691071125329891","label":null,"status":"InTransit","updated_at":"2026-12-01T00:00:00Z","events":[],"order_id":"112-0231256-7482637","order_ids":["113-0169993-3417822","114-1251035-9468260","112-0231256-7482637"]}"#
+    let listed = #"{"id":"s","carrier":"usps","tracking_number":"9300000000000000000024","label":null,"status":"InTransit","updated_at":"2026-12-01T00:00:00Z","events":[],"order_id":"112-0000000-0000003","order_ids":["113-0000000-0000001","114-0000000-0000002","112-0000000-0000003"]}"#
     let shipment = try JSONDecoder().decode(TrackedShipment.self, from: Data(listed.utf8))
-    #expect(shipment.matches(search: "114-1251035"))
-    #expect(shipment.matches(search: "113-0169993-3417822"))
-    let older = #"{"id":"s","carrier":"usps","tracking_number":"9361289691071125329891","label":null,"status":"InTransit","updated_at":"2026-12-01T00:00:00Z","events":[],"order_id":"113-0169993-3417822"}"#
-    #expect(try JSONDecoder().decode(TrackedShipment.self, from: Data(older.utf8)).orderIDs == ["113-0169993-3417822"])
+    #expect(shipment.matches(search: "114-0000000"))
+    #expect(shipment.matches(search: "113-0000000-0000001"))
+    let older = #"{"id":"s","carrier":"usps","tracking_number":"9300000000000000000024","label":null,"status":"InTransit","updated_at":"2026-12-01T00:00:00Z","events":[],"order_id":"113-0000000-0000001"}"#
+    #expect(try JSONDecoder().decode(TrackedShipment.self, from: Data(older.utf8)).orderIDs == ["113-0000000-0000001"])
 }
 
 @Test func aKnownPackageLearnsAnOrderNumberItHasNotSeen() throws {
     let package = AmazonOrders.package(inTrackPage: try page("track-ups"), now: monday, calendar: chicago)
     let number = TrackingNumber("1Z999AA10123456784")!
-    let order = AmazonDelivery(orderID: "114-1251035-9468260", headline: "Arriving tomorrow", titles: package.titles, trackURL: delivery.trackURL)
-    let known = TrackedShipment(id: "u1", shipment: Shipment(trackingNumber: number, carrier: .ups, label: nil, events: []), updatedAt: monday, orderIDs: ["113-0169993-3417822"], items: package.titles)
+    let order = AmazonDelivery(orderID: "114-0000000-0000002", headline: "Arriving tomorrow", titles: package.titles, trackURL: delivery.trackURL)
+    let known = TrackedShipment(id: "u1", shipment: Shipment(trackingNumber: number, carrier: .ups, label: nil, events: []), updatedAt: monday, orderIDs: ["113-0000000-0000001"], items: package.titles)
     guard case .add(let request) = AmazonSync.step(for: package, delivery: order, existing: [known]) else {
         Issue.record("expected the new order number to be sent")
         return
     }
-    #expect(request.orderID == "114-1251035-9468260")
+    #expect(request.orderID == "114-0000000-0000002")
     var learned = known
-    learned.orderIDs.append("114-1251035-9468260")
+    learned.orderIDs.append("114-0000000-0000002")
     #expect(AmazonSync.step(for: package, delivery: order, existing: [learned]) == .alreadyTracked(id: "u1"))
 }
