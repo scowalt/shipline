@@ -31,8 +31,8 @@ let ``FedEx is never polled more often than every 30 minutes`` () =
 [<Fact>]
 let ``a new shipment needs a known carrier and a tracking number`` () =
     Assert.Equal(
-        Ok { Carrier = Ups; TrackingNumber = "1Z2EE9400306563242"; Label = Some "Shoes"; Destination = None; OrderId = None; Items = [] },
-        parseNewShipment """{"carrier":"UPS","tracking_number":"1z2ee 9400306563242","label":"Shoes"}"""
+        Ok { Carrier = Ups; TrackingNumber = "1Z999AA10123456784"; Label = Some "Shoes"; Destination = None; OrderId = None; Items = [] },
+        parseNewShipment """{"carrier":"UPS","tracking_number":"1z999aa1 0123456784","label":"Shoes"}"""
     )
     Assert.True(Result.isError (parseNewShipment """{"carrier":"pigeon","tracking_number":"1"}"""))
     Assert.True(Result.isError (parseNewShipment """{"carrier":"ups"}"""))
@@ -214,19 +214,19 @@ let ``a USPS page without tracking yet is waiting on the carrier, not an error``
 
 [<Fact>]
 let ``a shipment can carry its order number`` () =
-    Assert.Equal(Ok(Some "114-6563900-4233011"), parseNewShipment """{"carrier":"amazon","tracking_number":"TBA1","order_id":" 114-6563900-4233011 "}""" |> Result.map (fun s -> s.OrderId))
+    Assert.Equal(Ok(Some "114-0000000-0000001"), parseNewShipment """{"carrier":"amazon","tracking_number":"TBA1","order_id":" 114-0000000-0000001 "}""" |> Result.map (fun s -> s.OrderId))
     Assert.Equal(Ok None, parseNewShipment """{"carrier":"amazon","tracking_number":"TBA1","order_id":""}""" |> Result.map (fun s -> s.OrderId))
     Assert.Equal(Ok(Some "114-1"), parseDeviceUpdate """{"order_id":"114-1"}""" |> Result.map (fun u -> u.OrderId))
     Assert.Equal(Ok [ { Title = "Tripod"; ImageUrl = Some "https://m.media-amazon.com/t.jpg" }; { Title = "Mask"; ImageUrl = None } ], parseDeviceUpdate """{"items":[" Tripod ","","Mask","Tripod"],"item_images":{"Tripod":"https://m.media-amazon.com/t.jpg","Mask":"http://x"}}""" |> Result.map (fun u -> u.Items))
 
 [<Fact>]
 let ``a 92 number USPS has no tracking for is tried at FedEx, and back`` () =
-    let groundEconomy = "9274897642143734639626"
+    let groundEconomy = "9200000000000000000018"
     let empty = ingest Usps (Fetched(fixture "usps/not-available.html"))
     Assert.Equal(Some Fedex, carrierToTryNext Usps groundEconomy None empty)
     Assert.Equal(Some Usps, carrierToTryNext Fedex groundEconomy None (Tracked { Events = []; DestinationCity = None; EstimatedDelivery = None }))
     Assert.Equal(None, carrierToTryNext Usps groundEconomy (Some InTransit) empty)
-    Assert.Equal(None, carrierToTryNext Usps "9400150105799139837940" None empty)
+    Assert.Equal(None, carrierToTryNext Usps "9400000000000000000016" None empty)
     Assert.Equal(None, carrierToTryNext Usps groundEconomy None (Unreadable "blocked"))
     let fedexPage = ingest Fedex (Fetched(fixture "fedex/ground-economy-out-for-delivery.json"))
     Assert.Equal(Some OutForDelivery, latestStatus fedexPage)

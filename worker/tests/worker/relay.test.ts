@@ -46,7 +46,7 @@ test("the relay reads a GOFO package from GOFO's tracking answer", async () => {
       return new Response(readFileSync(join(import.meta.dir, "..", "..", "..", "fixtures", "tracking", "gofo", "delivered.json")), { headers: { "content-type": "application/json" } });
     },
   });
-  const added = await api("/v1/shipments", { method: "POST", body: JSON.stringify({ carrier: "gofo", tracking_number: "GFUS01086540672897" }) });
+  const added = await api("/v1/shipments", { method: "POST", body: JSON.stringify({ carrier: "gofo", tracking_number: "GFUS00000000000001" }) });
   const { id } = (await added.json()) as { id: string };
 
   const relay = Bun.spawn(["bun", join(import.meta.dir, "..", "..", "..", "relay", "relay.ts")], {
@@ -61,7 +61,7 @@ test("the relay reads a GOFO package from GOFO's tracking answer", async () => {
       const { shipments } = (await (await api("/v1/shipments")).json()) as { shipments: ({ id: string } & NonNullable<typeof shipment>)[] };
       shipment = shipments.find((s) => s.id === id);
     }
-    expect(asked).toContainEqual({ timeZone: "UTC", numberList: ["GFUS01086540672897"] });
+    expect(asked).toContainEqual({ timeZone: "UTC", numberList: ["GFUS00000000000001"] });
     expect(shipment?.status).toBe("Delivered");
     expect(shipment?.events.length).toBe(8);
     expect(shipment?.events[0]).toMatchObject({ summary: "Delivered, Door/Yard", location: "New York, NY" });
@@ -73,7 +73,7 @@ test("the relay reads a GOFO package from GOFO's tracking answer", async () => {
 }, 30_000);
 
 test("a FedEx Ground Economy number filed under USPS is read from FedEx once USPS has no tracking", async () => {
-  const added = await api("/v1/shipments", { method: "POST", body: JSON.stringify({ carrier: "usps", tracking_number: "9274897642143734639626" }) });
+  const added = await api("/v1/shipments", { method: "POST", body: JSON.stringify({ carrier: "usps", tracking_number: "9200000000000000000018" }) });
   const { id } = (await added.json()) as { id: string };
 
   const relay = startRelay();
