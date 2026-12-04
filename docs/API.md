@@ -86,9 +86,9 @@ from `America/New_York` when there is none.
 
 ## Polling
 
-A cron runs every 5 minutes. It queues each shipment whose `next_poll_at` has
-passed for the relay, and archives shipments delivered more than 3 days ago.
-After each poll, `next_poll_at` moves by the status:
+A cron runs every 5 minutes and queues each shipment whose `next_poll_at` has
+passed for the relay. Shipments stay active until archived explicitly with
+`PATCH /v1/shipments/{id}`. After each poll, `next_poll_at` moves by the status:
 
 | Status | Next poll |
 | --- | --- |

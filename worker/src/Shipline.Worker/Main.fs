@@ -215,46 +215,72 @@ let private listShipments (db: Database) =
         return Reply.json 200 (Json.JObject [ "shipments", Json.JArray(List.map shipmentJson shipments) ] |> Json.serialize)
     }
 
-let private absorbOrderEntry (db: Database) (carrier: Carrier) (trackingNumber: string) (orderId: string option) =
+let private renameOrderEntry (db: Database) (carrier: Carrier) (trackingNumber: string) (orderId: string option) =
     match carrier, orderId with
     | Carrier.Amazon, Some order when order <> trackingNumber ->
         [ db
               .prepare(
+                  """UPDATE shipments SET tracking_number = ?1
+                     WHERE carrier = 'amazon' AND tracking_number = ?2
+                       AND NOT EXISTS (SELECT 1 FROM shipments WHERE carrier = 'amazon' AND tracking_number = ?1)"""
+              )
+              .bind(box trackingNumber, box order) ]
+    | _ -> []
+
+let private absorbOrderEntry (db: Database) (shipmentId: string) (trackingNumber: string) (orderId: string option) =
+    match orderId with
+    | Some order when order <> trackingNumber ->
+        [ db
+              .prepare(
                   """INSERT OR IGNORE INTO tracking_events (shipment_id, occurred_at, status, description, location, origin)
-                     SELECT package.id, t.occurred_at, t.status, t.description, t.location, t.origin
+                     SELECT ?1, t.occurred_at, t.status, t.description, t.location, t.origin
                      FROM shipments entry
                      JOIN tracking_events t ON t.shipment_id = entry.id
-                     JOIN shipments package ON package.carrier = 'amazon' AND package.tracking_number = ?1
-                     WHERE entry.carrier = 'amazon' AND entry.tracking_number = ?2"""
+                     WHERE entry.carrier = 'amazon' AND entry.tracking_number = ?2 AND entry.id <> ?1
+                       AND (t.origin = 'pickup' OR NOT EXISTS (
+                         SELECT 1 FROM tracking_events existing WHERE existing.shipment_id = ?1 AND existing.origin = 'carrier'))"""
               )
-              .bind(box trackingNumber, box order)
+              .bind(box shipmentId, box order)
           db
               .prepare(
                   """INSERT OR IGNORE INTO shipment_items (shipment_id, title, image_url)
-                     SELECT package.id, i.title, i.image_url
+                     SELECT ?1, i.title, i.image_url
                      FROM shipments entry
                      JOIN shipment_items i ON i.shipment_id = entry.id
-                     JOIN shipments package ON package.carrier = 'amazon' AND package.tracking_number = ?1
-                     WHERE entry.carrier = 'amazon' AND entry.tracking_number = ?2"""
+                     WHERE entry.carrier = 'amazon' AND entry.tracking_number = ?2 AND entry.id <> ?1"""
               )
-              .bind(box trackingNumber, box order)
+              .bind(box shipmentId, box order)
           db
               .prepare(
                   """INSERT OR IGNORE INTO shipment_orders (shipment_id, order_id)
-                     SELECT package.id, o.order_id
+                     SELECT ?1, o.order_id
                      FROM shipments entry
                      JOIN shipment_orders o ON o.shipment_id = entry.id
-                     JOIN shipments package ON package.carrier = 'amazon' AND package.tracking_number = ?1
-                     WHERE entry.carrier = 'amazon' AND entry.tracking_number = ?2"""
+                     WHERE entry.carrier = 'amazon' AND entry.tracking_number = ?2 AND entry.id <> ?1"""
               )
-              .bind(box trackingNumber, box order)
+              .bind(box shipmentId, box order)
           db
               .prepare(
-                  """DELETE FROM shipments WHERE carrier = 'amazon' AND tracking_number = ?2
-                     AND EXISTS (SELECT 1 FROM shipments WHERE carrier = 'amazon' AND tracking_number = ?1)"""
+                  """UPDATE shipments SET
+                       destination = CASE WHEN destination_manual = 1 THEN destination
+                                     ELSE COALESCE(destination, (SELECT destination FROM shipments WHERE carrier = 'amazon' AND tracking_number = ?2 AND id <> ?1)) END,
+                       pickup_room = COALESCE(pickup_room, (SELECT pickup_room FROM shipments WHERE carrier = 'amazon' AND tracking_number = ?2 AND id <> ?1)),
+                       pickup_location = COALESCE(pickup_location, (SELECT pickup_location FROM shipments WHERE carrier = 'amazon' AND tracking_number = ?2 AND id <> ?1)),
+                       pickup_pin = COALESCE(pickup_pin, (SELECT pickup_pin FROM shipments WHERE carrier = 'amazon' AND tracking_number = ?2 AND id <> ?1)),
+                       pickup_ready_at = COALESCE(pickup_ready_at, (SELECT pickup_ready_at FROM shipments WHERE carrier = 'amazon' AND tracking_number = ?2 AND id <> ?1)),
+                       status = CASE WHEN pickup_ready_at IS NULL
+                                      AND (SELECT pickup_ready_at FROM shipments WHERE carrier = 'amazon' AND tracking_number = ?2 AND id <> ?1) IS NOT NULL
+                                     THEN 'ReadyForPickup' ELSE status END,
+                       next_poll_at = CASE WHEN pickup_ready_at IS NULL
+                                            AND (SELECT pickup_ready_at FROM shipments WHERE carrier = 'amazon' AND tracking_number = ?2 AND id <> ?1) IS NOT NULL
+                                           THEN NULL ELSE next_poll_at END
+                     WHERE id = ?1
+                       AND EXISTS (SELECT 1 FROM shipments WHERE carrier = 'amazon' AND tracking_number = ?2 AND id <> ?1)"""
               )
-              .bind(box trackingNumber, box order)
-          db.prepare("UPDATE shipments SET tracking_number = ?1 WHERE carrier = 'amazon' AND tracking_number = ?2").bind(box trackingNumber, box order) ]
+              .bind(box shipmentId, box order)
+          db
+              .prepare("DELETE FROM shipments WHERE carrier = 'amazon' AND tracking_number = ?2 AND id <> ?1")
+              .bind(box shipmentId, box order) ]
     | _ -> []
 
 let private addShipment (db: Database) (body: string) =
@@ -262,7 +288,7 @@ let private addShipment (db: Database) (body: string) =
         match parseNewShipment body with
         | Error message -> return Routing.badRequest message
         | Ok shipment ->
-            match absorbOrderEntry db shipment.Carrier shipment.TrackingNumber shipment.OrderId with
+            match renameOrderEntry db shipment.Carrier shipment.TrackingNumber shipment.OrderId with
             | [] -> ()
             | statements ->
                 let! _ = db.batch (List.toArray statements) |> await
@@ -286,7 +312,7 @@ let private addShipment (db: Database) (body: string) =
                     .first ()
                 |> await
             let id = required row "id"
-            match insertOrder db id shipment.OrderId @ insertItems db id shipment.Items with
+            match absorbOrderEntry db id shipment.TrackingNumber shipment.OrderId @ insertOrder db id shipment.OrderId @ insertItems db id shipment.Items with
             | [] -> ()
             | statements ->
                 let! _ = db.batch (List.toArray statements) |> await
@@ -623,10 +649,7 @@ let private putShipmentEvents (env: Env) (id: string) (body: string) =
             if isNull row then
                 return notFound
             else
-                let absorb =
-                    match parseCarrier (required row "carrier") with
-                    | Some carrier -> absorbOrderEntry db carrier (required row "tracking_number") update.OrderId
-                    | None -> []
+                let absorb = absorbOrderEntry db id (required row "tracking_number") update.OrderId
                 let inserts =
                     update.Events
                     |> List.map (fun e ->
@@ -800,19 +823,14 @@ let fetch (request: Request) (env: Env) : JS.Promise<Response> =
 let scheduled (_controller: obj) (env: Env) (context: Context) : unit =
     let now = nowSeconds ()
     let work =
-        env.db.batch
-            [| env.db
-                   .prepare(
-                       """UPDATE shipments SET poll_requested_at = ?1
-                          WHERE archived_at IS NULL AND poll_requested_at IS NULL AND carrier IN ('ups', 'fedex', 'usps', 'gofo')
-                            AND next_poll_at IS NOT NULL AND next_poll_at <= ?1"""
-                   )
-                   .bind(box now)
-               env.db.prepare(
-                   """UPDATE shipments SET archived_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
-                      WHERE archived_at IS NULL AND status = 'Delivered'
-                        AND updated_at <= strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '-3 days')"""
-               ) |]
+        env.db
+            .prepare(
+                """UPDATE shipments SET poll_requested_at = ?1
+                   WHERE archived_at IS NULL AND poll_requested_at IS NULL AND carrier IN ('ups', 'fedex', 'usps', 'gofo')
+                     AND next_poll_at IS NOT NULL AND next_poll_at <= ?1"""
+            )
+            .bind(box now)
+            .run ()
         |> Async.AwaitPromise
         |> Async.Ignore
         |> Async.StartAsPromise
