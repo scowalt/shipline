@@ -323,6 +323,74 @@ test("an Amazon email entry folds into the package the phone already tracks once
   expect(forOrder[0]).toMatchObject({ label: "Zojirushi mug", events: [{ summary: "Shipped" }] });
 });
 
+test("a USPS shipment absorbs the Amazon email entry for its order on add and on order update", async () => {
+  const orderOnAdd = "113-0000000-0000092";
+  const { id: emailEntry } = await add("amazon", orderOnAdd, "Amazon: Oral Care");
+  await api(`/v1/shipments/${emailEntry}/events`, {
+    method: "PUT",
+    body: JSON.stringify({
+      source: "device",
+      order_id: orderOnAdd,
+      destination: "SoMA",
+      events: [{ occurred_at: "2026-11-30T17:41:41Z", status: "InTransit", summary: "Shipped" }],
+    }),
+  });
+
+  const created = await api("/v1/shipments", {
+    method: "POST",
+    body: JSON.stringify({
+      carrier: "usps",
+      tracking_number: "9400000000000000000092",
+      label: "CariFree toothpaste",
+      order_id: orderOnAdd,
+    }),
+  });
+  expect(created.status).toBe(201);
+  const uspsPkg = (await created.json()) as Shipment;
+  expect(uspsPkg.carrier).toBe("usps");
+  expect(uspsPkg.destination).toBe("SoMA");
+  expect(uspsPkg.order_ids).toEqual([orderOnAdd]);
+  expect(uspsPkg.events).toMatchObject([{ summary: "Shipped" }]);
+
+  const afterAdd = ((await (await api("/v1/shipments")).json()) as { shipments: Shipment[] }).shipments;
+  expect(afterAdd.filter((s) => s.order_id === orderOnAdd || s.tracking_number === orderOnAdd).map((s) => s.id)).toEqual([uspsPkg.id]);
+  expect((await claimed()).map((r) => r.id)).toContain(uspsPkg.id);
+
+  const orderOnPut = "113-0000000-0000093";
+  const { id: existingUsps } = await add("usps", "9400000000000000000093", "Thermal Henley");
+  await claimed();
+  await report([{ id: existingUsps, body: fixture("usps/delivered.html") }]);
+  const { id: laterEmail } = await add("amazon", orderOnPut, "Amazon: Tops");
+  await api(`/v1/shipments/${laterEmail}/events`, {
+    method: "PUT",
+    body: JSON.stringify({ source: "device", events: [{ occurred_at: "2026-12-01T05:17:30Z", status: "InTransit", summary: "Shipped" }] }),
+  });
+
+  await api(`/v1/shipments/${existingUsps}/events`, {
+    method: "PUT",
+    body: JSON.stringify({ source: "device", order_id: orderOnPut, events: [] }),
+  });
+
+  const afterPut = ((await (await api("/v1/shipments")).json()) as { shipments: Shipment[] }).shipments;
+  const forSecond = afterPut.filter((s) => s.order_id === orderOnPut || s.tracking_number === orderOnPut);
+  expect(forSecond.map((s) => s.id)).toEqual([existingUsps]);
+  expect(forSecond[0].events.map((e) => e.summary)).not.toContain("Shipped");
+});
+
+test("the cron never auto-archives delivered shipments", async () => {
+  const { id } = await add("amazon", "TBA000000000094", "CeraVe cleanser");
+  await api(`/v1/shipments/${id}/events`, {
+    method: "PUT",
+    body: JSON.stringify({
+      source: "device",
+      events: [{ occurred_at: "2026-11-26T13:48:33Z", status: "Delivered", summary: "Delivered" }],
+    }),
+  });
+  await worker.sql(`UPDATE shipments SET updated_at = '2026-11-20T00:00:00.000Z' WHERE id = '${id}'`);
+  expect((await fetch(`${worker.url}/__scheduled?cron=*/5+*+*+*+*`)).status).toBe(200);
+  expect((await shipment(id)).archived_at).toBeNull();
+});
+
 test("places are one shared list that a PUT replaces", async () => {
   const listed = async () => (await (await api("/v1/places")).json()) as { places: unknown[] };
   expect(await listed()).toEqual({ places: [] });
