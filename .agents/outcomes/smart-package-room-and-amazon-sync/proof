@@ -1,0 +1,202 @@
+#!/usr/bin/env python3
+from datetime import datetime, timezone
+import json
+import os
+import re
+import sqlite3
+import sys
+import time
+import urllib.error
+import urllib.request
+
+ORDER_NUMBER = re.compile(r"^\d{3}-\d{7}-\d{7}$")
+STALE_PENDING_SECONDS = 5400
+EMAIL_LOOKBACK_SECONDS = 7 * 86400
+
+
+def fail_closed(message):
+    print(message, file=sys.stderr)
+    raise SystemExit(2)
+
+
+def read_token(secrets_path):
+    if os.environ.get("SHIPLINE_API_TOKEN"):
+        return os.environ["SHIPLINE_API_TOKEN"].strip()
+    if not os.access(secrets_path, os.R_OK):
+        fail_closed(f"Shipline secrets file {secrets_path} is missing or unreadable.")
+    with open(secrets_path, encoding="utf-8") as handle:
+        for line in handle:
+            if line.startswith("SHIPLINE_API_TOKEN="):
+                token = line.split("=", 1)[1].strip().strip("'\"")
+                if token:
+                    return token
+    fail_closed(f"SHIPLINE_API_TOKEN is missing in {secrets_path}.")
+
+
+def load_shipments():
+    fixture_path = os.environ.get("SHIPLINE_SHIPMENTS_JSON")
+    if fixture_path:
+        if not os.access(fixture_path, os.R_OK):
+            fail_closed(f"Shipments file {fixture_path} is missing or unreadable.")
+        try:
+            payload = json.load(open(fixture_path, encoding="utf-8"))
+        except (OSError, ValueError) as exc:
+            fail_closed(f"Reading {fixture_path} failed: {exc}")
+    else:
+        api = os.environ.get("SHIPLINE_API", "https://shipline.scowalt.com/v1").rstrip("/")
+        token = read_token(os.environ.get("SHIPLINE_SECRETS", "/home/ScoBot/.config/scobot/integrations.env"))
+        req = urllib.request.Request(
+            f"{api}/shipments",
+            headers={"Authorization": f"Bearer {token}", "User-Agent": "shipline-keep-true"},
+        )
+        try:
+            with urllib.request.urlopen(req, timeout=30) as response:
+                if response.status != 200:
+                    fail_closed(f"Shipline API returned HTTP {response.status}.")
+                payload = json.load(response)
+        except (urllib.error.URLError, OSError, ValueError) as exc:
+            fail_closed(f"Reading Shipline API failed: {exc}")
+    if not isinstance(payload, dict) or not isinstance(payload.get("shipments"), list):
+        fail_closed("Shipline response did not contain a shipments list.")
+    shipments = payload["shipments"]
+    if not shipments:
+        fail_closed("Shipline returned an empty shipments list.")
+    return shipments
+
+
+def parse_iso_epoch(value):
+    if not value:
+        return None
+    try:
+        dt = datetime.fromisoformat(value.replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    if dt.tzinfo is None:
+        dt = dt.replace(tzinfo=timezone.utc)
+    return int(dt.timestamp())
+
+
+def normalize_tracking(value):
+    return re.sub(r"\s+", "", value or "").upper()
+
+
+def shipment_order_ids(shipment):
+    found = list(shipment.get("order_ids") or [])
+    order_id = shipment.get("order_id")
+    if order_id and order_id not in found:
+        found.append(order_id)
+    return found
+
+
+def check_sync_rows(db, table, key_column, time_column, allowed_extra, now):
+    problems = []
+    rows = db.execute(
+        f"SELECT {key_column}, {time_column}, shipline_status, COALESCE(shipline_error, '') FROM {table}"
+    ).fetchall()
+    if not rows:
+        fail_closed(f"ScoBot table {table} is empty, so there is nothing to check.")
+    for key, when_text, status, error in rows:
+        error_text = error.strip()
+        if error_text:
+            problems.append(f"{table} {key} has error: {error_text}")
+            continue
+        if status == "sent" or status in allowed_extra:
+            continue
+        if status == "pending":
+            when_epoch = parse_iso_epoch(when_text)
+            if when_epoch is None or now - when_epoch > STALE_PENDING_SECONDS:
+                problems.append(f"{table} {key} is stuck pending")
+            continue
+        problems.append(f"{table} {key} has shipline_status={status}")
+    return problems
+
+
+def check_missed_spr_emails(db, now):
+    if db.execute("SELECT count(*) FROM email_index").fetchone()[0] == 0:
+        fail_closed("ScoBot table email_index is empty, so there is nothing to check.")
+    synced_ids = {
+        (row[0] or "").strip()
+        for row in db.execute("SELECT DISTINCT message_id FROM smart_package_room_shipline")
+        if (row[0] or "").strip()
+    }
+    rows = db.execute(
+        "SELECT message_id, subject FROM email_index "
+        "WHERE lower(from_addr) = 'do-not-reply@smartpackageroom.com' "
+        "AND lower(subject) LIKE '%have been delivered%' "
+        "AND date_ts >= ? AND date_ts <= ?",
+        (now - EMAIL_LOOKBACK_SECONDS, now - STALE_PENDING_SECONDS),
+    ).fetchall()
+    problems = []
+    for message_id, subject in rows:
+        cleaned = (message_id or "").strip()
+        if not cleaned or cleaned not in synced_ids:
+            problems.append(f"missed Smart Package Room email {cleaned or '(no message_id)'}: {subject}")
+    return problems
+
+
+def check_shipline_state(db, shipments):
+    problems = []
+    real_orders = set()
+    for shipment in shipments:
+        tracking = shipment.get("tracking_number") or ""
+        if not ORDER_NUMBER.match(tracking):
+            for order_id in shipment_order_ids(shipment):
+                if order_id:
+                    real_orders.add(order_id)
+    for shipment in shipments:
+        if shipment.get("archived_at"):
+            continue
+        tracking = shipment.get("tracking_number") or ""
+        if shipment.get("carrier") == "amazon" and ORDER_NUMBER.match(tracking) and tracking in real_orders:
+            problems.append(f"active duplicate Amazon order placeholder {tracking} in Shipline")
+    specific_rooms = {
+        normalize_tracking(row[0])
+        for row in db.execute(
+            "SELECT tracking_number FROM smart_package_room_shipline "
+            "WHERE trim(room) <> '' AND lower(trim(room)) <> 'package room'"
+        )
+    }
+    for shipment in shipments:
+        pickup = shipment.get("pickup")
+        if not isinstance(pickup, dict):
+            continue
+        room = (pickup.get("room") or "").strip()
+        tracking = normalize_tracking(shipment.get("tracking_number"))
+        if room.lower() == "package room" and tracking in specific_rooms:
+            problems.append(f"Shipline pickup room overwritten to generic 'Package Room' for {tracking}")
+    return problems
+
+
+def main():
+    db_path = os.environ.get("SCOBOT_DB", "/home/ScoBot/ScoBot/knowledge.db")
+    if not os.access(db_path, os.R_OK):
+        fail_closed(f"ScoBot's database {db_path} is missing or unreadable.")
+    now_env = os.environ.get("NOW_EPOCH")
+    try:
+        now = int(now_env) if now_env else int(time.time())
+    except ValueError:
+        fail_closed(f"NOW_EPOCH must be an integer, got {now_env!r}.")
+    try:
+        db = sqlite3.connect(f"file:{db_path}?mode=ro", uri=True)
+    except sqlite3.Error as exc:
+        fail_closed(f"Opening {db_path} failed: {exc}")
+    try:
+        problems = []
+        problems += check_sync_rows(db, "smart_package_room_shipline", "tracking_number", "ready_at", {"unsupported"}, now)
+        problems += check_sync_rows(db, "amazon_shipline", "order_number", "occurred_at", set(), now)
+        problems += check_missed_spr_emails(db, now)
+        shipments = load_shipments()
+        problems += check_shipline_state(db, shipments)
+    except sqlite3.Error as exc:
+        fail_closed(f"Reading {db_path} failed: {exc}")
+    finally:
+        db.close()
+    if problems:
+        for line in sorted(set(problems)):
+            print(line)
+        raise SystemExit(1)
+    print("Smart Package Room sync and Amazon order deduplication hold.")
+
+
+if __name__ == "__main__":
+    main()
