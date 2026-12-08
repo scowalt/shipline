@@ -14,6 +14,7 @@ public struct TrackedShipment: Decodable, Hashable, Identifiable, Sendable {
     public var pickup: PickupInfo?
     public var items: [String]
     public var itemImages: [String: URL]
+    public var hasDeliveryPhoto: Bool
 
     public var carrier: Carrier { shipment.carrier }
     public var trackingNumber: TrackingNumber { shipment.trackingNumber }
@@ -23,7 +24,7 @@ public struct TrackedShipment: Decodable, Hashable, Identifiable, Sendable {
     public var isArchived: Bool { archivedAt != nil }
     public var title: String { AmazonOrders.label(for: items) ?? label ?? "\(carrier.displayName) \(trackingNumber)" }
 
-    public init(id: String, shipment: Shipment, updatedAt: Date, lastError: String? = nil, destination: String? = nil, destinationCity: String? = nil, destinationManual: Bool = false, archivedAt: Date? = nil, orderID: String? = nil, orderIDs: [String] = [], pickup: PickupInfo? = nil, items: [String] = [], itemImages: [String: URL] = [:]) {
+    public init(id: String, shipment: Shipment, updatedAt: Date, lastError: String? = nil, destination: String? = nil, destinationCity: String? = nil, destinationManual: Bool = false, archivedAt: Date? = nil, orderID: String? = nil, orderIDs: [String] = [], pickup: PickupInfo? = nil, items: [String] = [], itemImages: [String: URL] = [:], hasDeliveryPhoto: Bool = false) {
         self.id = id
         self.shipment = shipment
         self.updatedAt = updatedAt
@@ -37,11 +38,13 @@ public struct TrackedShipment: Decodable, Hashable, Identifiable, Sendable {
         self.pickup = pickup
         self.items = items
         self.itemImages = itemImages
+        self.hasDeliveryPhoto = hasDeliveryPhoto
     }
 
     enum CodingKeys: String, CodingKey {
         case id, carrier, label, events, pickup, items
         case itemImages = "item_images"
+        case hasDeliveryPhoto = "has_delivery_photo"
         case trackingNumber = "tracking_number"
         case updatedAt = "updated_at"
         case lastError = "last_error"
@@ -76,6 +79,7 @@ public struct TrackedShipment: Decodable, Hashable, Identifiable, Sendable {
         orderIDs = listed.isEmpty ? orderID.map { [$0] } ?? [] : listed
         items = try container.decodeIfPresent([String].self, forKey: .items) ?? []
         itemImages = ((try? container.decodeIfPresent([String: String].self, forKey: .itemImages)) ?? [:]).compactMapValues(URL.init(string:))
+        hasDeliveryPhoto = try container.decodeIfPresent(Bool.self, forKey: .hasDeliveryPhoto) ?? false
         pickup = try container.decodeIfPresent(WirePickup.self, forKey: .pickup)?.pickup
         archivedAt = try container.decodeIfPresent(String.self, forKey: .archivedAt).map { try WireDate.decode($0, at: container.codingPath) }
         shipment = Shipment(

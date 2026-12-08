@@ -12,12 +12,25 @@ public enum AmazonSyncStep: Hashable, Sendable {
 public enum AmazonSync {
     public static let maxOrders = 10
 
-    public static func active(_ deliveries: [AmazonDelivery]) -> [AmazonDelivery] {
-        var seen = Set<URL>()
-        return Array(deliveries.filter { $0.isActive && seen.insert($0.trackURL).inserted }.prefix(maxOrders))
+    public static func due(_ deliveries: [AmazonDelivery], existing: [TrackedShipment]) -> [AmazonDelivery] {
+        let awaitingPhoto = Set(existing.filter { $0.carrier == .amazon && !$0.hasDeliveryPhoto }.flatMap(\.orderIDs))
+        var seenURLs = Set<URL>()
+        var seenPackages = Set<String>()
+        let underway = deliveries.filter { $0.stage == .underway && seenURLs.insert($0.trackURL).inserted }
+        let delivered = deliveries.filter { delivery in
+            guard delivery.stage == .justDelivered, let order = delivery.orderID, awaitingPhoto.contains(order) else { return false }
+            return seenPackages.insert(delivery.packageKey).inserted
+        }
+        return Array((underway + delivered).prefix(maxOrders))
     }
 
-    public static func step(for package: AmazonPackage, delivery: AmazonDelivery, existing: [TrackedShipment], destination: String? = nil, timeZone: TimeZone = .current) -> AmazonSyncStep {
+    public static func photoToFetch(for package: AmazonPackage, existing: [TrackedShipment]) -> URL? {
+        guard let photo = package.deliveryPhoto, package.carrier == .amazon, let number = package.trackingNumber else { return nil }
+        let known = existing.first { $0.carrier == .amazon && $0.trackingNumber == number }
+        return known?.hasDeliveryPhoto == true ? nil : photo
+    }
+
+    public static func step(for package: AmazonPackage, delivery: AmazonDelivery, existing: [TrackedShipment], destination: String? = nil, photo: DeliveryPhoto? = nil, timeZone: TimeZone = .current) -> AmazonSyncStep {
         guard let number = package.trackingNumber, let carrier = package.carrier else { return .notShippedYet }
         let items = delivery.titles.isEmpty || package.titlesAreListed && Set(package.titles).isStrictSuperset(of: delivery.titles) ? package.titles : delivery.titles
         let images = package.images.merging(delivery.images) { _, card in card }.filter { items.contains($0.key) }
@@ -25,7 +38,7 @@ public enum AmazonSync {
         let known = existing.first { $0.carrier == carrier && $0.trackingNumber == number }
         switch carrier {
         case .amazon:
-            let update = DeviceUpdate(status: package.status, label: request.label, estimate: package.estimate, events: package.events, destination: destination, orderID: delivery.orderID, items: items, itemImages: images, timeZone: timeZone)
+            let update = DeviceUpdate(status: package.status, label: request.label, estimate: package.estimate, events: package.events, destination: destination, orderID: delivery.orderID, items: items, itemImages: images, deliveryPhoto: photo, timeZone: timeZone)
             return .report(id: known?.id, request, update)
         case _ where ShiplineAPI.trackedCarriers.contains(carrier):
             guard let known, Set(items).isSubset(of: known.items), delivery.orderID.map(known.orderIDs.contains) ?? true, images.allSatisfy({ known.itemImages[$0.key] == $0.value }) else { return .add(request) }

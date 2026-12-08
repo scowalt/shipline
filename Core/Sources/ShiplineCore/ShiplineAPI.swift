@@ -113,9 +113,10 @@ public struct DeviceUpdate: Encodable, Hashable, Sendable {
     public var orderID: String?
     public var items: [String]
     public var itemImages: [String: URL]
+    public var deliveryPhoto: DeliveryPhoto?
     public var timeZone: TimeZone
 
-    public init(status: DeliveryStatus, label: String? = nil, estimate: DeliveryEstimate?, events: [TrackingEvent], destination: String? = nil, orderID: String? = nil, items: [String] = [], itemImages: [String: URL] = [:], timeZone: TimeZone = .current) {
+    public init(status: DeliveryStatus, label: String? = nil, estimate: DeliveryEstimate?, events: [TrackingEvent], destination: String? = nil, orderID: String? = nil, items: [String] = [], itemImages: [String: URL] = [:], deliveryPhoto: DeliveryPhoto? = nil, timeZone: TimeZone = .current) {
         self.status = status
         self.label = label
         self.estimate = estimate
@@ -124,6 +125,7 @@ public struct DeviceUpdate: Encodable, Hashable, Sendable {
         self.orderID = orderID
         self.items = items
         self.itemImages = itemImages
+        self.deliveryPhoto = deliveryPhoto
         self.timeZone = timeZone
     }
 
@@ -163,6 +165,7 @@ public struct DeviceUpdate: Encodable, Hashable, Sendable {
         var order_id: String?
         var items: [String]?
         var item_images: [String: String]?
+        var delivery_photo: DeliveryPhoto?
         var events: [WireEvent]
     }
 
@@ -181,6 +184,7 @@ public struct DeviceUpdate: Encodable, Hashable, Sendable {
             order_id: orderID,
             items: items.isEmpty ? nil : items,
             item_images: itemImages.isEmpty ? nil : itemImages.mapValues(\.absoluteString),
+            delivery_photo: deliveryPhoto,
             events: events.compactMap { event in
                 Self.statusName(event.status).map { WireEvent(occurred_at: event.occurredAt.formatted(stamp), status: $0, summary: event.summary, location: event.location) }
             }
@@ -220,6 +224,10 @@ public struct ShiplineAPI: Sendable {
         built.headers["Content-Type"] = "application/json"
         built.body = try? JSONEncoder().encode(update)
         return built
+    }
+
+    public func deliveryPhoto(shipmentID: String) -> HTTPRequest {
+        request(.get, "v1/shipments/\(shipmentID)/photo")
     }
 
     public func setDestination(shipmentID: String, _ destination: String?) -> HTTPRequest {
