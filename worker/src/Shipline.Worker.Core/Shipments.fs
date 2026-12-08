@@ -1,5 +1,6 @@
 module Shipline.Worker.Core.Shipments
 
+open System.Text.RegularExpressions
 open Shipline.Worker.Core.Json
 open Shipline.Worker.Core.Tracking
 
@@ -160,9 +161,44 @@ let private pickupIn json : Result<PickupInfo option, string> =
         | _ -> Error "pickup must include room and ready_at"
     | _ -> Error "pickup must be an object or null"
 
+type DeliveryWindow = { Start: string; End: string }
+
+let private offsetInstant (value: string) : System.DateTime option =
+    let m =
+        Regex.Match(value, @"^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::(\d{2}))?(?:\.\d+)?(Z|[+-]\d{2}:\d{2})$")
+    if not m.Success then
+        None
+    else
+        let part (i: int) = if m.Groups.[i].Success then int m.Groups.[i].Value else 0
+        let offset =
+            let zone = m.Groups.[7].Value
+            if zone = "Z" then 0
+            else (if zone.[0] = '-' then -1 else 1) * (int (zone.Substring(1, 2)) * 60 + int (zone.Substring(4, 2)))
+        let inRange =
+            part 2 >= 1 && part 2 <= 12 && part 3 >= 1 && part 3 <= 31 && part 4 <= 23 && part 5 <= 59 && part 6 <= 59
+            && abs offset <= 18 * 60
+        if not inRange || part 3 > System.DateTime.DaysInMonth(part 1, part 2) then
+            None
+        else
+            Some((System.DateTime(part 1, part 2, part 3, part 4, part 5, part 6)).AddMinutes(float -offset))
+
+let private windowIn json : Result<DeliveryWindow option, string> =
+    match field "estimated_window" json with
+    | JNull -> Ok None
+    | JObject _ as window ->
+        match text (field "start" window), text (field "end" window) with
+        | Some start, Some finish ->
+            match offsetInstant start, offsetInstant finish with
+            | Some a, Some b when a < b -> Ok(Some { Start = start; End = finish })
+            | Some _, Some _ -> Error "estimated_window start must be before its end"
+            | _ -> Error "estimated_window start and end must be ISO 8601 times with an offset, such as 2026-12-08T07:00:00-06:00"
+        | _ -> Error "estimated_window must have start and end"
+    | _ -> Error "estimated_window must be an object or null"
+
 type DeviceUpdate =
     { Status: Status option
       EstimatedDelivery: string option
+      EstimatedWindow: DeliveryWindow option
       Destination: string option
       OrderId: string option
       Items: Item list
@@ -185,17 +221,21 @@ let parseDeviceUpdate (body: string) : Result<DeviceUpdate, string> =
                         Some(Display.event { OccurredAt = occurredAt; Status = status; Summary = summary; Location = text (field "location" e) })
                     | _ -> None)
             let status = text (field "status" json)
-            match status |> Option.map parseStatus, destinationIn json, pickupIn json with
-            | Some None, _, _ -> Error "status is not a known status"
+            let estimatedDelivery = text (field "estimated_delivery" json)
+            match status |> Option.map parseStatus, destinationIn json, pickupIn json, windowIn json with
+            | Some None, _, _, _ -> Error "status is not a known status"
             | _ when List.contains None events -> Error "events must each have occurred_at, a known status and summary"
-            | _, Error message, _ -> Error message
-            | _, _, Error message -> Error message
-            | parsed, Ok destination, Ok pickup ->
+            | _, Error message, _, _ -> Error message
+            | _, _, Error message, _ -> Error message
+            | _, _, _, Error message -> Error message
+            | _, _, _, Ok(Some _) when estimatedDelivery.IsNone -> Error "estimated_window needs estimated_delivery"
+            | parsed, Ok destination, Ok pickup, Ok window ->
                 let events = events |> List.choose id |> List.sortByDescending (fun e -> e.OccurredAt)
                 let newest = events |> List.tryHead |> Option.map (fun e -> e.Status)
                 Ok
                     { Status = newest |> Option.orElse (Option.flatten parsed)
-                      EstimatedDelivery = text (field "estimated_delivery" json)
+                      EstimatedDelivery = estimatedDelivery
+                      EstimatedWindow = window
                       Destination = destination
                       OrderId = orderIdIn json
                       Items = itemsIn json
@@ -298,6 +338,7 @@ type StoredShipment =
       Status: string
       Source: string
       EstimatedDelivery: string option
+      EstimatedWindow: DeliveryWindow option
       UpdatedAt: string
       NextPollAt: string option
       LastPolledAt: string option
@@ -331,6 +372,10 @@ let shipmentJson (s: StoredShipment) : Json =
           "status", JString s.Status
           "source", JString s.Source
           "estimated_delivery", optional s.EstimatedDelivery
+          "estimated_window",
+          (match s.EstimatedWindow with
+           | Some w -> JObject [ "start", JString w.Start; "end", JString w.End ]
+           | None -> JNull)
           "updated_at", JString s.UpdatedAt
           "next_poll_at", optional s.NextPollAt
           "last_polled_at", optional s.LastPolledAt

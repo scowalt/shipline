@@ -40,6 +40,8 @@ type Shipment = {
   carrier: string;
   tracking_number: string;
   status: string;
+  estimated_delivery: string | null;
+  estimated_window: { start: string; end: string } | null;
   next_poll_at: string | null;
   last_error: string | null;
   archived_at: string | null;
@@ -411,4 +413,69 @@ test("places are one shared list that a PUT replaces", async () => {
   expect(((await listed()).places as { name: string }[]).map((p) => p.name)).toEqual(["SoMA"]);
 
   expect((await fetch(`${worker.url}/v1/places`)).status).toBe(401);
+});
+
+test("an Amazon delivery window is stored with its day, replaced with it, and cleared by a day alone", async () => {
+  const { id } = await add("amazon", "TBA000000000021", "Groceries");
+  const put = (body: unknown) => api(`/v1/shipments/${id}/events`, { method: "PUT", body: JSON.stringify({ source: "device", ...(body as object) }) });
+  const morning = { start: "2026-12-08T07:00:00-06:00", end: "2026-12-08T11:00:00-06:00" };
+  const afternoon = { start: "2026-12-08T15:00:00-06:00", end: "2026-12-08T19:00:00-06:00" };
+
+  expect((await shipment(id)).estimated_window).toBeNull();
+
+  const first = await put({ estimated_delivery: "2026-12-08", estimated_window: morning });
+  expect(first.status).toBe(200);
+  const stored = (await first.json()) as Shipment;
+  expect(stored.estimated_delivery).toBe("2026-12-08");
+  expect(stored.estimated_window).toEqual(morning);
+  expect((await shipment(id)).estimated_window).toEqual(morning);
+
+  await put({ status: "InTransit", events: [] });
+  expect((await shipment(id)).estimated_window).toEqual(morning);
+
+  await put({ estimated_delivery: "2026-12-08", estimated_window: afternoon });
+  expect((await shipment(id)).estimated_window).toEqual(afternoon);
+
+  await put({ estimated_delivery: "2026-12-09" });
+  const dayOnly = await shipment(id);
+  expect(dayOnly.estimated_delivery).toBe("2026-12-09");
+  expect(dayOnly.estimated_window).toBeNull();
+
+  await put({ estimated_delivery: "2026-12-09", estimated_window: afternoon });
+  await put({ estimated_delivery: "2026-12-09", estimated_window: null });
+  expect((await shipment(id)).estimated_window).toBeNull();
+});
+
+test("a malformed delivery window is a 400 that leaves the stored window alone", async () => {
+  const { id } = await add("amazon", "TBA000000000022", "Groceries");
+  const put = (body: unknown) => api(`/v1/shipments/${id}/events`, { method: "PUT", body: JSON.stringify({ source: "device", ...(body as object) }) });
+  const window = { start: "2026-12-08T07:00:00-06:00", end: "2026-12-08T11:00:00-06:00" };
+  await put({ estimated_delivery: "2026-12-08", estimated_window: window });
+
+  const backwards = await put({ estimated_delivery: "2026-12-08", estimated_window: { start: window.end, end: window.start } });
+  expect(backwards.status).toBe(400);
+  expect(JSON.stringify(await backwards.json())).toContain("estimated_window");
+  expect((await put({ estimated_delivery: "2026-12-08", estimated_window: { start: "7 AM", end: "11 AM" } })).status).toBe(400);
+  expect((await put({ estimated_delivery: "2026-12-08", estimated_window: "soon" })).status).toBe(400);
+  expect((await put({ estimated_window: window })).status).toBe(400);
+
+  const stored = await shipment(id);
+  expect(stored.estimated_delivery).toBe("2026-12-08");
+  expect(stored.estimated_window).toEqual(window);
+});
+
+test("a relay poll that writes the estimated day clears a window", async () => {
+  const { id } = await add("usps", "9400100000000000000999", "Parcel");
+  await claimed();
+  const window = { start: "2026-12-08T07:00:00-06:00", end: "2026-12-08T11:00:00-06:00" };
+  await api(`/v1/shipments/${id}/events`, { method: "PUT", body: JSON.stringify({ source: "device", estimated_delivery: "2026-12-08", estimated_window: window }) });
+  expect((await shipment(id)).estimated_window).toEqual(window);
+
+  await report([{ id, error: "blocked" }]);
+  expect((await shipment(id)).estimated_window).toEqual(window);
+
+  await report([{ id, body: fixture("usps/pre-transit-with-estimate.html") }]);
+  const polled = await shipment(id);
+  expect(polled.estimated_delivery).toBe("2026-12-07");
+  expect(polled.estimated_window).toBeNull();
 });

@@ -6,7 +6,7 @@ project `shipline`, `prod`). `/health` is public.
 | Route | Body | Answer |
 | --- | --- | --- |
 | `POST /v1/shipments` | `{"carrier":"ups"\|"fedex"\|"usps"\|"gofo"\|"amazon"\|"lasership","tracking_number":"…","label":"…"?,"destination":"…"?,"order_id":"…"?}` | `201` with the shipment. Adding a known number again un-archives it. |
-| `PUT /v1/shipments/{id}/events` | `{"source":"device","status":"…"?,"estimated_delivery":"YYYY-MM-DD"?,"destination":"…"?,"order_id":"…"?,"events":[{"occurred_at","status","summary","location"?}]}` | `200` with the shipment. Events merge with the stored ones. An Amazon or LaserShip shipment becomes `source: "device"`. A UPS, FedEx, USPS or GOFO shipment keeps `source: "relay"`, and its device events are dropped once its carrier page shows events. `404` when there is no such shipment. |
+| `PUT /v1/shipments/{id}/events` | `{"source":"device","status":"…"?,"estimated_delivery":"YYYY-MM-DD"?,"estimated_window":{"start","end"}\|null?,"destination":"…"?,"order_id":"…"?,"events":[{"occurred_at","status","summary","location"?}]}` | `200` with the shipment. Events merge with the stored ones. An Amazon or LaserShip shipment becomes `source: "device"`. A UPS, FedEx, USPS or GOFO shipment keeps `source: "relay"`, and its device events are dropped once its carrier page shows events. `400` when `estimated_window` is malformed. `404` when there is no such shipment. |
 | `PATCH /v1/shipments/{id}` | `{"destination":"…"\|null}` or `{"archived":true\|false}` | `200` with the shipment. `destination` sets the destination by hand; later `POST` and `PUT` destinations no longer change it. `archived: true` marks the shipment done: it sets `archived_at`, which stops polling and hides it from the app's list. `archived: false` clears it. `404` when there is no such shipment. |
 | `DELETE /v1/shipments/{id}` | | `204`, deleting the shipment and its events. `404` when there is no such shipment. |
 | `GET /v1/shipments` | | `{"shipments":[…]}`, newest first, each with `events` newest first |
@@ -28,6 +28,20 @@ shipment has events, that shipment's device events are deleted and later
 device events for it are ignored, so an imported scan never shows next to the
 carrier's own copy of it. Until then, for example while FedEx blocks the
 relay, the device events stay.
+
+## Delivery estimate
+
+`estimated_delivery` is the expected day, `YYYY-MM-DD`. `estimated_window` is
+the delivery window Amazon shows for that day, `{"start","end"}`, each an
+ISO 8601 time with an offset such as `2026-12-08T07:00:00-06:00`, or `null`
+when there is none. `GET` returns both. Old app builds read only the day.
+
+`PUT` writes the window together with the day. Sending `estimated_delivery`
+without `estimated_window`, or with `null`, clears the stored window. A `PUT`
+with no `estimated_delivery` keeps both. `estimated_window` without
+`estimated_delivery` is a `400`, and so is a window whose `start` is not
+before its `end` or whose times lack an offset. A relay result that writes the
+estimated day clears the window too, because the carrier page has no window.
 
 ## Order numbers
 
