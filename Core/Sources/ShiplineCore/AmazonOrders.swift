@@ -15,10 +15,25 @@ public struct AmazonDelivery: Hashable, Sendable {
         self.images = images
     }
 
-    public var isActive: Bool {
+    public var stage: AmazonDeliveryStage {
         let text = headline.lowercased()
-        return !text.hasPrefix("delivered") && !text.contains("cancel") && !text.contains("return")
+        if text.hasPrefix("delivered today") || text.hasPrefix("delivered yesterday") { return .justDelivered }
+        if text.hasPrefix("delivered") || text.contains("cancel") || text.contains("return") { return .settled }
+        return .underway
     }
+
+    public var packageKey: String {
+        let query = URLComponents(url: trackURL, resolvingAgainstBaseURL: false)?.queryItems ?? []
+        let value = { (name: String) in query.first { $0.name.lowercased() == name }?.value }
+        guard let order = value("orderid"), let shipment = value("shipmentid") else { return trackURL.absoluteString }
+        return order + "/" + shipment
+    }
+}
+
+public enum AmazonDeliveryStage: Hashable, Sendable {
+    case underway
+    case justDelivered
+    case settled
 }
 
 public enum AmazonMilestone: String, Hashable, Sendable {
@@ -38,6 +53,7 @@ public struct AmazonPackage: Hashable, Sendable {
     public var titlesAreListed = false
     public var images: [String: URL]
     public var estimate: DeliveryEstimate?
+    public var deliveryPhoto: URL?
 
     public var carrier: Carrier? {
         let name = carrierName?.lowercased() ?? ""
@@ -149,8 +165,16 @@ public enum AmazonOrders {
             titles: titles,
             titlesAreListed: titlesAreListed,
             images: images,
-            estimate: headline.flatMap { estimate(from: $0, now: now, calendar: calendar) }
+            estimate: headline.flatMap { estimate(from: $0, now: now, calendar: calendar) },
+            deliveryPhoto: deliveryPhoto(in: html)
         )
+    }
+
+    private static func deliveryPhoto(in html: String) -> URL? {
+        guard let tag = first(#"<img\b[^>]*photo-on-delivery-img[^>]*>"#, in: html),
+              let source = attribute("data-src", in: tag) ?? attribute("src", in: tag),
+              let url = URL(string: source), url.scheme == "https" else { return nil }
+        return url
     }
 
     public static func label(for titles: [String]) -> String? {

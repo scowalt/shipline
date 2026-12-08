@@ -49,6 +49,13 @@ let ``device events route by shipment id and need the token`` () =
     Assert.True(needsToken (PutShipmentEvents "abc"))
 
 [<Fact>]
+let ``a shipment's delivery photo is read by id and needs the token`` () =
+    Assert.Equal(GetDeliveryPhoto "abc", route "GET" "/v1/shipments/abc/photo")
+    Assert.Equal(MethodNotAllowed "GET", route "PUT" "/v1/shipments/abc/photo")
+    Assert.Equal(NotFound, route "GET" "/v1/shipments//photo")
+    Assert.True(needsToken (GetDeliveryPhoto "abc"))
+
+[<Fact>]
 let ``a shipment is deleted by id with the token`` () =
     Assert.Equal(DeleteShipment "abc", route "DELETE" "/v1/shipments/abc")
     Assert.Equal(PatchShipment "abc", route "PATCH" "/v1/shipments/abc")

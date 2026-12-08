@@ -178,13 +178,26 @@ let ``a stored window is listed as an object and no window as null`` () =
         { Id = "s"; Carrier = "amazon"; TrackingNumber = "TBA000000000011"; Label = None; Status = "InTransit"; Source = "device"
           EstimatedDelivery = Some "2026-12-08"; EstimatedWindow = Some { Start = "2026-12-08T07:00:00-06:00"; End = "2026-12-08T11:00:00-06:00" }
           UpdatedAt = "2026-12-08T12:00:00Z"; NextPollAt = None; LastPolledAt = None; LastError = None; ArchivedAt = None
-          Destination = None; DestinationCity = None; DestinationManual = false; OrderId = None; OrderIds = []; Items = []; Pickup = None; Events = [] }
+          Destination = None; DestinationCity = None; DestinationManual = false; OrderId = None; OrderIds = []; Items = []; Pickup = None; HasDeliveryPhoto = false; Events = [] }
     Assert.Contains("\"estimated_window\":{\"start\":\"2026-12-08T07:00:00-06:00\",\"end\":\"2026-12-08T11:00:00-06:00\"}", Shipline.Worker.Core.Json.serialize (shipmentJson stored))
     Assert.Contains("\"estimated_window\":null", Shipline.Worker.Core.Json.serialize (shipmentJson { stored with EstimatedWindow = None }))
 
 [<Fact>]
 let ``a device update without events keeps its own status`` () =
-    Assert.Equal(Ok { Status = Some PreTransit; Label = None; EstimatedDelivery = None; EstimatedWindow = None; Destination = None; OrderId = None; Items = []; Pickup = None; Events = [] }, parseDeviceUpdate """{"status":"PreTransit"}""")
+    Assert.Equal(Ok { Status = Some PreTransit; Label = None; EstimatedDelivery = None; EstimatedWindow = None; Destination = None; OrderId = None; Items = []; Pickup = None; DeliveryPhoto = None; Events = [] }, parseDeviceUpdate """{"status":"PreTransit"}""")
+
+[<Fact>]
+let ``a device update carries the delivery photo as base64 picture bytes`` () =
+    let photoOf (photo: string) =
+        parseDeviceUpdate ("{\"status\":\"Delivered\",\"delivery_photo\":" + photo + "}") |> Result.map _.DeliveryPhoto
+    Assert.Equal(Ok(Some { ContentType = "image/jpeg"; Data = "/9j/4AAQ" }), photoOf """{"content_type":"image/jpeg","data":"\/9j\/4AAQ"}""")
+    Assert.Equal(Ok None, photoOf "null")
+    Assert.True(Result.isError (photoOf """{"content_type":"text/html","data":"/9j/4AAQ"}"""))
+    Assert.True(Result.isError (photoOf """{"content_type":"image/jpeg","data":"not base64!"}"""))
+    Assert.True(Result.isError (photoOf """{"content_type":"image/jpeg","data":""}"""))
+    Assert.True(Result.isError (photoOf "\"https://us-prod-temp.s3.amazonaws.com/imageId-1\""))
+    let tooLarge = String.replicate ((maxPhotoBytes + 2) / 3 + 1) "AAAA"
+    Assert.Equal(Error "delivery_photo is limited to 1000000 bytes", photoOf ("{\"content_type\":\"image/jpeg\",\"data\":\"" + tooLarge + "\"}"))
 
 [<Fact>]
 let ``a device update parses pickup details and ready for pickup status`` () =

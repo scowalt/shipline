@@ -28,6 +28,11 @@ public struct ShipmentService: Sendable {
         return try ShiplineAPI.decode(TrackedShipment.self, from: await transport.send(api.putEvents(shipmentID: shipmentID, update)))
     }
 
+    public func deliveryPhoto(shipmentID: String) async throws(ShiplineAPIError) -> DeliveryPhoto {
+        guard let api else { throw .notConfigured }
+        return try ShiplineAPI.decode(DeliveryPhoto.self, from: await transport.send(api.deliveryPhoto(shipmentID: shipmentID)))
+    }
+
     public func setDestination(shipmentID: String, _ destination: String?) async throws(ShiplineAPIError) -> TrackedShipment {
         guard let api else { throw .notConfigured }
         return try ShiplineAPI.decode(TrackedShipment.self, from: await transport.send(api.setDestination(shipmentID: shipmentID, destination)))

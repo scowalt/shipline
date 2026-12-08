@@ -24,7 +24,7 @@ private let monday = date(2026, 11, 30, 9, 15)
         "Arriving today", "Arriving tomorrow", "Arriving Wednesday", "Arriving Thursday", "Arriving December 7", "Arriving December 10",
     ])
     #expect(deliveries.map(\.orderID) == ["4", "6", "5", "1", "2", "3"].map { "111-0000000-000000" + $0 })
-    #expect(deliveries.filter(\.isActive).count == 6)
+    #expect(deliveries.allSatisfy { $0.stage == .underway })
     #expect(deliveries[0].titles.count == 3)
     #expect(deliveries[1].titles == ["Harborline Stainless Steel Travel Mug, 16oz, Smoky Blue"])
     #expect(deliveries[0].trackURL.absoluteString.hasPrefix("https://www.amazon.com/progress-tracker/package?"))
@@ -94,9 +94,14 @@ private let monday = date(2026, 11, 30, 9, 15)
     #expect(AmazonOrders.label(for: []) == nil)
 }
 
-@Test func deliveredHeadlinesAreNotActive() {
+@Test func aDeliveryIsJustDeliveredUntilTheDayAfterThenSettled() {
     let url = URL(string: "https://www.amazon.com/progress-tracker/package")!
-    #expect(!AmazonDelivery(orderID: nil, headline: "Delivered November 28", titles: [], trackURL: url).isActive)
+    let stage = { (headline: String) in AmazonDelivery(orderID: nil, headline: headline, titles: [], trackURL: url).stage }
+    #expect(stage("Delivered today") == .justDelivered)
+    #expect(stage("Delivered yesterday") == .justDelivered)
+    #expect(stage("Delivered November 28") == .settled)
+    #expect(stage("Return started") == .settled)
+    #expect(stage("Arriving today 3 PM – 7 PM") == .underway)
 }
 
 private let delivery = AmazonDelivery(orderID: "111-0000000-0000004", headline: "Arriving today", titles: ["Quillwork Travel Bluetooth Keyboard for Phones - Graphite", "Fernhook Tablet Case", "Brightline Stylus Pro"], trackURL: URL(string: "https://www.amazon.com/progress-tracker/package?shipmentId=Fixture02")!)
@@ -157,7 +162,7 @@ private let delivery = AmazonDelivery(orderID: "111-0000000-0000004", headline: 
 
 @Test func syncVisitsAtMostTenActiveOrders() {
     let all = (0..<14).map { AmazonDelivery(orderID: nil, headline: $0 == 0 ? "Delivered today" : "Arriving today", titles: [], trackURL: URL(string: "https://www.amazon.com/t?\($0 % 12)")!) }
-    let active = AmazonSync.active(all)
+    let active = AmazonSync.due(all, existing: [])
     #expect(active.count == 10)
     #expect(active.first?.trackURL.query() == "1")
 }
