@@ -9,7 +9,7 @@ private let cabin = Place(name: "Cabin", address: PostalAddress(lines: ["9 Test 
 private func shipment(_ id: String, status: DeliveryStatus = .inTransit, destination: String? = nil, city: String? = nil, manual: Bool = false, expected: Date? = nil) -> TrackedShipment {
     TrackedShipment(
         id: id,
-        shipment: Shipment(trackingNumber: TrackingNumber("1Z\(id)0000")!, carrier: .ups, expectedDelivery: expected, events: [TrackingEvent(occurredAt: .distantPast, status: status, summary: "x")]),
+        shipment: Shipment(trackingNumber: TrackingNumber("1Z\(id)0000")!, carrier: .ups, estimate: expected.map(DeliveryEstimate.day), events: [TrackingEvent(occurredAt: .distantPast, status: status, summary: "x")]),
         updatedAt: .distantPast,
         destination: destination,
         destinationCity: city,

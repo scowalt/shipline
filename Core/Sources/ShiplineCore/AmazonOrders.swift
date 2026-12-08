@@ -35,7 +35,9 @@ public struct AmazonPackage: Hashable, Sendable {
     public var trackingNumber: TrackingNumber?
     public var events: [TrackingEvent]
     public var titles: [String]
-    public var expectedDelivery: Date?
+    public var titlesAreListed = false
+    public var images: [String: URL]
+    public var estimate: DeliveryEstimate?
 
     public var carrier: Carrier? {
         let name = carrierName?.lowercased() ?? ""
@@ -48,9 +50,9 @@ public struct AmazonPackage: Hashable, Sendable {
 
     public var status: DeliveryStatus {
         if let newest = events.max(by: { $0.occurredAt < $1.occurredAt }) { return newest.status }
-        if headline?.lowercased().hasPrefix("delivered") == true { return .delivered(at: expectedDelivery ?? .distantPast) }
+        if headline?.lowercased().hasPrefix("delivered") == true { return .delivered(at: estimate?.day ?? .distantPast) }
         switch milestone {
-        case .delivered: return .delivered(at: expectedDelivery ?? .distantPast)
+        case .delivered: return .delivered(at: estimate?.day ?? .distantPast)
         case .outForDelivery: return .outForDelivery
         case .shipped: return .inTransit
         case .ordered, nil: return .preTransit
@@ -70,18 +72,34 @@ public enum AmazonOrders {
                   url.path().contains("progress-tracker") || url.path().contains("ship-track") else { return nil }
             let label = attribute("aria-label", in: link) ?? ""
             let headline = label.components(separatedBy: ":").first.map(clean) ?? ""
-            var titles: [String] = []
-            var images: [String: URL] = [:]
-            for tag in all(#"<img\b[^>]*>"#, in: card) {
-                guard let title = attribute("alt", in: tag), !title.isEmpty else { continue }
-                titles.append(title)
-                if let source = attribute("data-a-hires", in: tag) ?? attribute("src", in: tag), let image = URL(string: source), image.scheme == "https" {
-                    images[title] = image
-                }
-            }
+            let thumbnails = thumbnails(in: card)
+            let titles = thumbnails.map(\.title)
+            let images = images(in: thumbnails, for: titles)
             let order = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?.first { $0.name.lowercased() == "orderid" }?.value
             return AmazonDelivery(orderID: order, headline: headline, titles: titles, trackURL: url, images: images)
         }
+    }
+
+    private struct Thumbnail {
+        var title: String
+        var image: URL?
+    }
+
+    private static func thumbnails(in html: String) -> [Thumbnail] {
+        all(#"<img\b[^>]*>"#, in: html).compactMap { tag -> Thumbnail? in
+            guard let title = attribute("alt", in: tag), !title.isEmpty else { return nil }
+            let source = attribute("data-a-hires", in: tag) ?? attribute("src", in: tag)
+            return Thumbnail(title: title, image: source.flatMap(URL.init(string:)).flatMap { $0.scheme == "https" ? $0 : nil })
+        }
+    }
+
+    private static func images(in thumbnails: [Thumbnail], for titles: [String]) -> [String: URL] {
+        let wanted = Set(titles)
+        var images: [String: URL] = [:]
+        for thumbnail in thumbnails where wanted.contains(thumbnail.title) {
+            if let image = thumbnail.image { images[thumbnail.title] = image }
+        }
+        return images
     }
 
     public static func shipTo(inPage html: String) -> PostalAddress? {
@@ -115,11 +133,13 @@ public enum AmazonOrders {
         let carrierName = first(#">\s*(?:Shipped with|Delivery facilitated by|Delivered by|Carrier:)\s*([^<]+)<"#, in: html, group: 1).map(clean)
         let trackingNumber = first(#"Tracking ID:?\s*([A-Za-z0-9]+)"#, in: html, group: 1).flatMap(TrackingNumber.init)
         var titles = all(#"a-truncate-full[^"]*">([^<]*)<"#, in: html, group: 1).map(clean)
+        let titlesAreListed = !titles.isEmpty
         if titles.isEmpty {
             titles = all(#"<img\b[^>]*>"#, in: html).compactMap { attribute("alt", in: $0) }.filter { !$0.isEmpty }
         }
         var seen = Set<String>()
         titles = titles.filter { seen.insert($0).inserted }
+        let images = images(in: thumbnails(in: html), for: titles)
         return AmazonPackage(
             headline: headline,
             milestone: milestone,
@@ -127,12 +147,15 @@ public enum AmazonOrders {
             trackingNumber: trackingNumber,
             events: events(in: html, now: now, calendar: calendar),
             titles: titles,
-            expectedDelivery: headline.flatMap { expectedDelivery(from: $0, now: now, calendar: calendar) }
+            titlesAreListed: titlesAreListed,
+            images: images,
+            estimate: headline.flatMap { estimate(from: $0, now: now, calendar: calendar) }
         )
     }
 
     public static func label(for titles: [String]) -> String? {
-        guard let title = titles.first else { return nil }
+        guard let first = titles.first else { return nil }
+        let title = withoutHouseBrand(first)
         var short = title
         for separator in [" | ", " - ", " – ", ", ", ": ", " ("] {
             if let range = short.range(of: separator), short.distance(from: short.startIndex, to: range.lowerBound) >= 12 {
@@ -150,7 +173,36 @@ public enum AmazonOrders {
         return titles.count > 1 ? "\(short) + \(titles.count - 1) more" : short
     }
 
-    public static func expectedDelivery(from headline: String, now: Date, calendar: Calendar) -> Date? {
+    private static func withoutHouseBrand(_ title: String) -> String {
+        let brands = ["Grocery", "Essentials", "Saver", "Basics", "Basic Care", "Fresh"].joined(separator: "|")
+        guard let prefix = title.range(of: "^Amazon (?:" + brands + "), ", options: .regularExpression) else { return title }
+        let rest = String(title[prefix.upperBound...])
+        return rest.isEmpty ? title : rest
+    }
+
+    public static func estimate(from headline: String, now: Date, calendar: Calendar) -> DeliveryEstimate? {
+        guard let day = expectedDay(from: headline, now: now, calendar: calendar) else { return nil }
+        guard let window = window(in: headline, on: day, calendar: calendar) else { return .day(day) }
+        return .window(window)
+    }
+
+    private static func window(in headline: String, on day: Date, calendar: Calendar) -> DateInterval? {
+        let time = #"(\d{1,2})(?::(\d{2}))?\s*([AP])\.?M\.?"#
+        guard let parts = captures(time + #"\s*[–—-]\s*"# + time, in: headline, count: 6),
+              let start = clock(hour: parts[0], minute: parts[1], meridiem: parts[2], on: day, calendar: calendar),
+              let end = clock(hour: parts[3], minute: parts[4], meridiem: parts[5], on: day, calendar: calendar),
+              start < end else { return nil }
+        return DateInterval(start: start, end: end)
+    }
+
+    private static func clock(hour: String?, minute: String?, meridiem: String?, on day: Date, calendar: Calendar) -> Date? {
+        guard let hour = hour.flatMap({ Int($0) }), (1...12).contains(hour),
+              let minute = minute.map({ Int($0) }) ?? 0, (0..<60).contains(minute),
+              let meridiem else { return nil }
+        return calendar.date(bySettingHour: hour % 12 + (meridiem.lowercased() == "p" ? 12 : 0), minute: minute, second: 0, of: day)
+    }
+
+    private static func expectedDay(from headline: String, now: Date, calendar: Calendar) -> Date? {
         let text = headline.lowercased()
         guard text.hasPrefix("arriving") || text.hasPrefix("now arriving") || text.hasPrefix("expected") else { return nil }
         let today = calendar.startOfDay(for: now)
@@ -251,6 +303,11 @@ public enum AmazonOrders {
         guard let match = pattern(source).firstMatch(in: text, range: NSRange(text.startIndex..., in: text)) else { return nil }
         let values = groups.compactMap { Range(match.range(at: $0), in: text).map { String(text[$0]) } }
         return values.count == groups.count ? values : nil
+    }
+
+    private static func captures(_ source: String, in text: String, count: Int) -> [String?]? {
+        guard let match = pattern(source).firstMatch(in: text, range: NSRange(text.startIndex..., in: text)) else { return nil }
+        return (1...count).map { Range(match.range(at: $0), in: text).map { String(text[$0]) } }
     }
 
     private static func all(_ source: String, in text: String, group: Int = 0) -> [String] {

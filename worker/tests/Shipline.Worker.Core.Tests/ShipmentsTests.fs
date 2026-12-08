@@ -121,9 +121,70 @@ let ``a device update carries events and the newest status wins`` () =
         Assert.Equal(Some "2026-11-30", update.EstimatedDelivery)
         Assert.True(([ "Package is out for delivery."; "Package arrived at a carrier facility." ] = (update.Events |> List.map (fun e -> e.Summary))))
 
+let private windowBody (window: string) =
+    "{\"estimated_delivery\":\"2026-12-08\",\"estimated_window\":" + window + "}"
+
+let private windowOf (body: string) =
+    match parseDeviceUpdate body with
+    | Ok update -> update.EstimatedWindow
+    | Error message -> failwith message
+
+[<Fact>]
+let ``a device update carries a delivery window with the day it belongs to`` () =
+    match parseDeviceUpdate (windowBody """{"start":"2026-12-08T07:00:00-06:00","end":"2026-12-08T11:00:00-06:00"}""") with
+    | Error message -> failwith message
+    | Ok update ->
+        Assert.Equal(Some "2026-12-08", update.EstimatedDelivery)
+        Assert.Equal(Some { Start = "2026-12-08T07:00:00-06:00"; End = "2026-12-08T11:00:00-06:00" }, update.EstimatedWindow)
+
+[<Fact>]
+let ``a null or missing window is no window`` () =
+    Assert.Equal(None, windowOf (windowBody "null"))
+    Assert.Equal(None, windowOf """{"estimated_delivery":"2026-12-08"}""")
+
+[<Fact>]
+let ``a window is compared as instants, so offsets decide which end is first`` () =
+    Assert.True(Result.isOk (parseDeviceUpdate (windowBody """{"start":"2026-12-08T23:00:00-06:00","end":"2026-12-09T06:00:00Z"}""")))
+    Assert.True(Result.isOk (parseDeviceUpdate (windowBody """{"start":"2026-12-08T07:00:00Z","end":"2026-12-08T11:00:00-06:00"}""")))
+    Assert.True(Result.isError (parseDeviceUpdate (windowBody """{"start":"2026-12-08T07:00:00Z","end":"2026-12-08T07:00:00Z"}""")))
+    Assert.True(Result.isError (parseDeviceUpdate (windowBody """{"start":"2026-12-08T11:00:00-06:00","end":"2026-12-08T07:00:00-06:00"}""")))
+    Assert.True(Result.isError (parseDeviceUpdate (windowBody """{"start":"2026-12-08T07:00:00Z","end":"2026-12-08T00:30:00-06:00"}""")))
+
+[<Fact>]
+let ``a malformed window is refused with a message`` () =
+    let malformed =
+        [ "\"soon\""
+          "[]"
+          "{}"
+          """{"start":"2026-12-08T07:00:00-06:00"}"""
+          """{"start":"7 AM","end":"11 AM"}"""
+          """{"start":"2026-12-08T07:00:00","end":"2026-12-08T11:00:00"}"""
+          """{"start":"2026-02-30T07:00:00Z","end":"2026-03-01T11:00:00Z"}"""
+          """{"start":"2026-12-08T25:00:00Z","end":"2026-12-09T11:00:00Z"}""" ]
+    for window in malformed do
+        match parseDeviceUpdate (windowBody window) with
+        | Error message -> Assert.StartsWith("estimated_window", message)
+        | Ok _ -> failwithf "accepted %s" window
+
+[<Fact>]
+let ``a window without a day is refused`` () =
+    match parseDeviceUpdate """{"estimated_window":{"start":"2026-12-08T07:00:00Z","end":"2026-12-08T11:00:00Z"}}""" with
+    | Error message -> Assert.Equal("estimated_window needs estimated_delivery", message)
+    | Ok _ -> failwith "accepted a window with no day"
+
+[<Fact>]
+let ``a stored window is listed as an object and no window as null`` () =
+    let stored =
+        { Id = "s"; Carrier = "amazon"; TrackingNumber = "TBA000000000011"; Label = None; Status = "InTransit"; Source = "device"
+          EstimatedDelivery = Some "2026-12-08"; EstimatedWindow = Some { Start = "2026-12-08T07:00:00-06:00"; End = "2026-12-08T11:00:00-06:00" }
+          UpdatedAt = "2026-12-08T12:00:00Z"; NextPollAt = None; LastPolledAt = None; LastError = None; ArchivedAt = None
+          Destination = None; DestinationCity = None; DestinationManual = false; OrderId = None; OrderIds = []; Items = []; Pickup = None; Events = [] }
+    Assert.Contains("\"estimated_window\":{\"start\":\"2026-12-08T07:00:00-06:00\",\"end\":\"2026-12-08T11:00:00-06:00\"}", Shipline.Worker.Core.Json.serialize (shipmentJson stored))
+    Assert.Contains("\"estimated_window\":null", Shipline.Worker.Core.Json.serialize (shipmentJson { stored with EstimatedWindow = None }))
+
 [<Fact>]
 let ``a device update without events keeps its own status`` () =
-    Assert.Equal(Ok { Status = Some PreTransit; EstimatedDelivery = None; Destination = None; OrderId = None; Items = []; Pickup = None; Events = [] }, parseDeviceUpdate """{"status":"PreTransit"}""")
+    Assert.Equal(Ok { Status = Some PreTransit; Label = None; EstimatedDelivery = None; EstimatedWindow = None; Destination = None; OrderId = None; Items = []; Pickup = None; Events = [] }, parseDeviceUpdate """{"status":"PreTransit"}""")
 
 [<Fact>]
 let ``a device update parses pickup details and ready for pickup status`` () =

@@ -84,7 +84,7 @@ private func fixtureShipments() throws -> [TrackedShipment] {
     let at = Date(timeIntervalSince1970: 1_796_046_240)
     let update = DeviceUpdate(
         status: .outForDelivery,
-        estimatedDelivery: at,
+        estimate: .day(at),
         events: [TrackingEvent(occurredAt: at, status: .outForDelivery, summary: "Package is out for delivery.", location: "Springfield, US")],
         timeZone: zone
     )

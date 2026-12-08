@@ -106,7 +106,8 @@ public struct AddShipmentRequest: Encodable, Hashable, Sendable {
 
 public struct DeviceUpdate: Encodable, Hashable, Sendable {
     public var status: DeliveryStatus
-    public var estimatedDelivery: Date?
+    public var label: String?
+    public var estimate: DeliveryEstimate?
     public var events: [TrackingEvent]
     public var destination: String?
     public var orderID: String?
@@ -114,9 +115,10 @@ public struct DeviceUpdate: Encodable, Hashable, Sendable {
     public var itemImages: [String: URL]
     public var timeZone: TimeZone
 
-    public init(status: DeliveryStatus, estimatedDelivery: Date?, events: [TrackingEvent], destination: String? = nil, orderID: String? = nil, items: [String] = [], itemImages: [String: URL] = [:], timeZone: TimeZone = .current) {
+    public init(status: DeliveryStatus, label: String? = nil, estimate: DeliveryEstimate?, events: [TrackingEvent], destination: String? = nil, orderID: String? = nil, items: [String] = [], itemImages: [String: URL] = [:], timeZone: TimeZone = .current) {
         self.status = status
-        self.estimatedDelivery = estimatedDelivery
+        self.label = label
+        self.estimate = estimate
         self.events = events
         self.destination = destination
         self.orderID = orderID
@@ -146,10 +148,17 @@ public struct DeviceUpdate: Encodable, Hashable, Sendable {
         var location: String?
     }
 
+    private struct WireWindow: Encodable {
+        var start: String
+        var end: String
+    }
+
     private struct Wire: Encodable {
         var source = "device"
         var status: String?
+        var label: String?
         var estimated_delivery: String?
+        var estimated_window: WireWindow?
         var destination: String?
         var order_id: String?
         var items: [String]?
@@ -162,7 +171,12 @@ public struct DeviceUpdate: Encodable, Hashable, Sendable {
         let day = Date.ISO8601FormatStyle(timeZone: timeZone).year().month().day()
         let wire = Wire(
             status: Self.statusName(status),
-            estimated_delivery: estimatedDelivery.map { $0.formatted(day) },
+            label: label,
+            estimated_delivery: estimate.map { $0.day.formatted(day) },
+            estimated_window: estimate.flatMap { estimate in
+                guard case .window(let interval) = estimate else { return nil }
+                return WireWindow(start: interval.start.formatted(stamp), end: interval.end.formatted(stamp))
+            },
             destination: destination,
             order_id: orderID,
             items: items.isEmpty ? nil : items,

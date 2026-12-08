@@ -108,7 +108,7 @@ let private required (row: objnull) (name: string) : string =
 let private await (promise: JS.Promise<'a>) = Async.AwaitPromise promise
 
 let private shipmentsSql =
-    """SELECT id, carrier, tracking_number, label, status, source, estimated_delivery, updated_at, archived_at, last_error,
+    """SELECT id, carrier, tracking_number, label, status, source, estimated_delivery, estimated_window_start, estimated_window_end, updated_at, archived_at, last_error,
        destination, destination_city, destination_manual, order_id,
        pickup_room, pickup_location, pickup_pin, pickup_ready_at,
        strftime('%Y-%m-%dT%H:%M:%SZ', next_poll_at, 'unixepoch') AS next_poll_at,
@@ -173,6 +173,10 @@ let private loadShipments (db: Database) (onlyId: string option) : Async<StoredS
                   Status = required row "status"
                   Source = required row "source"
                   EstimatedDelivery = text row "estimated_delivery"
+                  EstimatedWindow =
+                    match text row "estimated_window_start", text row "estimated_window_end" with
+                    | Some start, Some finish -> Some { Start = start; End = finish }
+                    | _ -> None
                   UpdatedAt = required row "updated_at"
                   NextPollAt = text row "next_poll_at"
                   LastPolledAt = text row "last_polled_at"
@@ -618,7 +622,9 @@ let private record (env: Env) (result: RelayResult) =
                              poll_requested_at = CASE WHEN ?9 = 'fedex' THEN ?5 ELSE NULL END, poll_claimed_at = NULL,
                              carrier = COALESCE(?9, carrier),
                              destination_city = COALESCE(?6, destination_city),
-                             estimated_delivery = CASE WHEN ?7 = 1 THEN ?8 ELSE estimated_delivery END
+                             estimated_delivery = CASE WHEN ?7 = 1 THEN ?8 ELSE estimated_delivery END,
+                             estimated_window_start = CASE WHEN ?7 = 1 THEN NULL ELSE estimated_window_start END,
+                             estimated_window_end = CASE WHEN ?7 = 1 THEN NULL ELSE estimated_window_end END
                            WHERE id = ?1"""
                     )
                     .bind(
@@ -678,6 +684,9 @@ let private putShipmentEvents (env: Env) (id: string) (body: string) =
                     db
                         .prepare(
                             """UPDATE shipments SET status = COALESCE(?2, status), estimated_delivery = COALESCE(?3, estimated_delivery),
+                                 label = COALESCE(?12, label),
+                                 estimated_window_start = CASE WHEN ?3 IS NOT NULL THEN ?10 ELSE estimated_window_start END,
+                                 estimated_window_end = CASE WHEN ?3 IS NOT NULL THEN ?11 ELSE estimated_window_end END,
                                  source = CASE WHEN carrier IN ('ups', 'fedex', 'usps', 'gofo') THEN source ELSE 'device' END, last_error = NULL,
                                  destination = CASE WHEN destination_manual = 1 THEN destination ELSE COALESCE(?4, destination) END,
                                  order_id = COALESCE(?5, order_id),
@@ -698,7 +707,10 @@ let private putShipmentEvents (env: Env) (id: string) (body: string) =
                             nullable (update.Pickup |> Option.map _.Room),
                             nullable (update.Pickup |> Option.bind _.Location),
                             nullable (update.Pickup |> Option.bind _.Pin),
-                            nullable (update.Pickup |> Option.map _.ReadyAt)
+                            nullable (update.Pickup |> Option.map _.ReadyAt),
+                            nullable (update.EstimatedWindow |> Option.map _.Start),
+                            nullable (update.EstimatedWindow |> Option.map _.End),
+                            nullable update.Label
                         )
                 let! _ = db.batch (List.toArray (absorb @ inserts @ insertOrder db id update.OrderId @ insertItems db id update.Items @ [ updateStmt ])) |> await
                 let! stored = loadShipments db (Some id)

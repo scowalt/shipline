@@ -40,7 +40,7 @@ private let monday = date(2026, 11, 30, 9, 15)
     #expect(package.headline == "Arriving today")
     #expect(package.milestone == .outForDelivery)
     #expect(package.status == .outForDelivery)
-    #expect(package.expectedDelivery == date(2026, 11, 30))
+    #expect(package.estimate == .day(date(2026, 11, 30)))
     #expect(package.events.map(\.summary) == [
         "Package is out for delivery.",
         "Package being processed at carrier facility.",
@@ -62,7 +62,7 @@ private let monday = date(2026, 11, 30, 9, 15)
     #expect(package.events.isEmpty)
     #expect(package.milestone == .ordered)
     #expect(package.status == .preTransit)
-    #expect(package.expectedDelivery == date(2026, 12, 1))
+    #expect(package.estimate == .day(date(2026, 12, 1)))
     #expect(package.titles == ["Harborline Stainless Steel Travel Mug, 16oz, Smoky Blue"])
 }
 
@@ -70,7 +70,7 @@ private let monday = date(2026, 11, 30, 9, 15)
     let package = AmazonOrders.package(inTrackPage: try page("track-preparing"), now: monday, calendar: chicago)
     #expect(package.trackingNumber == nil)
     #expect(package.carrier == nil)
-    #expect(package.expectedDelivery == date(2026, 12, 2))
+    #expect(package.estimate == .day(date(2026, 12, 2)))
     #expect(package.titles.first?.hasPrefix("Tallpine Tablet Floor Stand 65\"") == true)
 }
 
@@ -81,10 +81,10 @@ private let monday = date(2026, 11, 30, 9, 15)
 }
 
 @Test func etaTextBecomesADay() {
-    #expect(AmazonOrders.expectedDelivery(from: "Arriving December 7", now: monday, calendar: chicago) == date(2026, 12, 7))
-    #expect(AmazonOrders.expectedDelivery(from: "Arriving January 3", now: date(2026, 12, 30), calendar: chicago) == date(2027, 1, 3))
-    #expect(AmazonOrders.expectedDelivery(from: "Arriving Thursday", now: monday, calendar: chicago) == date(2026, 12, 3))
-    #expect(AmazonOrders.expectedDelivery(from: "Delivered November 28", now: monday, calendar: chicago) == nil)
+    #expect(AmazonOrders.estimate(from: "Arriving December 7", now: monday, calendar: chicago) == .day(date(2026, 12, 7)))
+    #expect(AmazonOrders.estimate(from: "Arriving January 3", now: date(2026, 12, 30), calendar: chicago) == .day(date(2027, 1, 3)))
+    #expect(AmazonOrders.estimate(from: "Arriving Thursday", now: monday, calendar: chicago) == .day(date(2026, 12, 3)))
+    #expect(AmazonOrders.estimate(from: "Delivered November 28", now: monday, calendar: chicago) == nil)
 }
 
 @Test func labelsAreShortItemTitles() {

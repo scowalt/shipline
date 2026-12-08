@@ -164,7 +164,7 @@ public enum DeliveryGroups {
         let key = { (s: TrackedShipment) -> Date in
             switch s.status {
             case .readyForPickup, .outForDelivery: return .distantPast
-            default: return s.shipment.expectedDelivery ?? .distantFuture
+            default: return s.shipment.estimate?.day ?? .distantFuture
             }
         }
         return key(a) < key(b)
