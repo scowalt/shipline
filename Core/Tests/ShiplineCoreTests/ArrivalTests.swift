@@ -52,11 +52,23 @@ private func window(_ start: String, _ end: String) throws -> DeliveryEstimate {
     #expect(DeliveryEstimate.day(try at("2026-12-08T00:00:00-06:00")).windowText(calendar: chicago) == nil)
 }
 
-@Test func aDeliveredPackageHidesItsWindow() throws {
+@Test func onlyAPackageOnItsWayShowsItsWindow() throws {
     let estimate = try window("2026-12-08T07:00:00-06:00", "2026-12-08T11:00:00-06:00")
     let shipment = { (status: DeliveryStatus) in
         TrackedShipment(id: "1", shipment: Shipment(trackingNumber: TrackingNumber("TBA000000000001")!, carrier: .amazon, estimate: estimate, events: [TrackingEvent(occurredAt: try! at("2026-12-08T06:00:00-06:00"), status: status, summary: "x")]), updatedAt: .now)
     }
-    #expect(shipment(.inTransit).deliveryWindow(calendar: chicago) == "7–11 AM")
-    #expect(shipment(.delivered(at: .now)).deliveryWindow(calendar: chicago) == nil)
+    let morning = try at("2026-12-08T08:00:00-06:00")
+    #expect(shipment(.inTransit).deliveryWindow(now: morning, calendar: chicago) == "7–11 AM")
+    #expect(shipment(.outForDelivery).deliveryWindow(now: morning, calendar: chicago) == "7–11 AM")
+    #expect(shipment(.delivered(at: morning)).deliveryWindow(now: morning, calendar: chicago) == nil)
+    #expect(shipment(.readyForPickup(at: morning)).deliveryWindow(now: morning, calendar: chicago) == nil)
+    #expect(shipment(.readyForPickup(at: morning)).upcomingEstimate == nil)
+    #expect(shipment(.attemptFailed(reason: "No access")).deliveryWindow(now: morning, calendar: chicago) == nil)
+}
+
+@Test func aWindowThatHasPassedIsNoLongerShown() throws {
+    let estimate = try window("2026-12-07T07:00:00-06:00", "2026-12-07T11:00:00-06:00")
+    let shipment = TrackedShipment(id: "1", shipment: Shipment(trackingNumber: TrackingNumber("TBA000000000001")!, carrier: .amazon, estimate: estimate, events: [TrackingEvent(occurredAt: try at("2026-12-07T06:00:00-06:00"), status: .inTransit, summary: "x")]), updatedAt: .now)
+    #expect(shipment.deliveryWindow(now: try at("2026-12-08T08:00:00-06:00"), calendar: chicago) == nil)
+    #expect(shipment.deliveryWindow(now: try at("2026-12-07T10:00:00-06:00"), calendar: chicago) == "7–11 AM")
 }

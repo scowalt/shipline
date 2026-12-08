@@ -61,10 +61,15 @@ private struct ClockTime {
 }
 
 extension TrackedShipment {
-    public func deliveryWindow(calendar: Calendar = .current) -> String? {
+    public var upcomingEstimate: DeliveryEstimate? {
         switch status {
-        case .delivered, .returnedToSender, .readyForPickup: nil
-        default: shipment.estimate?.windowText(calendar: calendar)
+        case .preTransit, .inTransit, .outForDelivery: shipment.estimate
+        default: nil
         }
+    }
+
+    public func deliveryWindow(now: Date = .now, calendar: Calendar = .current) -> String? {
+        guard case .window(let interval) = upcomingEstimate, interval.end > now else { return nil }
+        return upcomingEstimate?.windowText(calendar: calendar)
     }
 }

@@ -78,7 +78,7 @@ struct ShipmentDetailView: View {
         List {
             Section {
                 StatusBadge(status: shipment.status).font(.title3)
-                if let estimate = shipment.shipment.estimate, !shipment.status.isTerminal {
+                if let estimate = shipment.upcomingEstimate {
                     LabeledContent("Arriving") {
                         Text([estimate.day.formatted(.dateTime.weekday(.abbreviated).month(.abbreviated).day()), shipment.deliveryWindow()].compactMap(\.self).joined(separator: " · "))
                     }
