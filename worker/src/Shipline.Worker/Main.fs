@@ -684,6 +684,7 @@ let private putShipmentEvents (env: Env) (id: string) (body: string) =
                     db
                         .prepare(
                             """UPDATE shipments SET status = COALESCE(?2, status), estimated_delivery = COALESCE(?3, estimated_delivery),
+                                 label = COALESCE(?12, label),
                                  estimated_window_start = CASE WHEN ?3 IS NOT NULL THEN ?10 ELSE estimated_window_start END,
                                  estimated_window_end = CASE WHEN ?3 IS NOT NULL THEN ?11 ELSE estimated_window_end END,
                                  source = CASE WHEN carrier IN ('ups', 'fedex', 'usps', 'gofo') THEN source ELSE 'device' END, last_error = NULL,
@@ -708,7 +709,8 @@ let private putShipmentEvents (env: Env) (id: string) (body: string) =
                             nullable (update.Pickup |> Option.bind _.Pin),
                             nullable (update.Pickup |> Option.map _.ReadyAt),
                             nullable (update.EstimatedWindow |> Option.map _.Start),
-                            nullable (update.EstimatedWindow |> Option.map _.End)
+                            nullable (update.EstimatedWindow |> Option.map _.End),
+                            nullable update.Label
                         )
                 let! _ = db.batch (List.toArray (absorb @ inserts @ insertOrder db id update.OrderId @ insertItems db id update.Items @ [ updateStmt ])) |> await
                 let! stored = loadShipments db (Some id)

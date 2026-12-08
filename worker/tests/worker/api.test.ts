@@ -251,6 +251,17 @@ test("a destination comes from the device until a manual choice overrides it", a
   expect((await api("/v1/shipments/missing", { method: "PATCH", body: JSON.stringify({ destination: "Home" }) })).status).toBe(404);
 });
 
+test("a device update renames the shipment, and one without a label keeps it", async () => {
+  const { id } = await add("amazon", "TBA000000000081", "Amazon Grocery + 1 more");
+  const put = (body: object) => api(`/v1/shipments/${id}/events`, { method: "PUT", body: JSON.stringify({ source: "device", events: [], ...body }) });
+  await put({ label: "Enriched White Long Grain Rice + 1 more" });
+  expect((await shipment(id)).label).toBe("Enriched White Long Grain Rice + 1 more");
+  await put({});
+  expect((await shipment(id)).label).toBe("Enriched White Long Grain Rice + 1 more");
+  await put({ label: "  " });
+  expect((await shipment(id)).label).toBe("Enriched White Long Grain Rice + 1 more");
+});
+
 test("a shipment keeps the order number it was sent", async () => {
   const created = await api("/v1/shipments", {
     method: "POST",

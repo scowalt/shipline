@@ -197,6 +197,7 @@ let private windowIn json : Result<DeliveryWindow option, string> =
 
 type DeviceUpdate =
     { Status: Status option
+      Label: string option
       EstimatedDelivery: string option
       EstimatedWindow: DeliveryWindow option
       Destination: string option
@@ -234,6 +235,7 @@ let parseDeviceUpdate (body: string) : Result<DeviceUpdate, string> =
                 let newest = events |> List.tryHead |> Option.map (fun e -> e.Status)
                 Ok
                     { Status = newest |> Option.orElse (Option.flatten parsed)
+                      Label = text (field "label" json) |> Option.map _.Trim() |> Option.filter ((<>) "")
                       EstimatedDelivery = estimatedDelivery
                       EstimatedWindow = window
                       Destination = destination

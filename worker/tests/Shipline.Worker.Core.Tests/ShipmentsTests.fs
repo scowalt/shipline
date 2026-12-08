@@ -184,7 +184,7 @@ let ``a stored window is listed as an object and no window as null`` () =
 
 [<Fact>]
 let ``a device update without events keeps its own status`` () =
-    Assert.Equal(Ok { Status = Some PreTransit; EstimatedDelivery = None; EstimatedWindow = None; Destination = None; OrderId = None; Items = []; Pickup = None; Events = [] }, parseDeviceUpdate """{"status":"PreTransit"}""")
+    Assert.Equal(Ok { Status = Some PreTransit; Label = None; EstimatedDelivery = None; EstimatedWindow = None; Destination = None; OrderId = None; Items = []; Pickup = None; Events = [] }, parseDeviceUpdate """{"status":"PreTransit"}""")
 
 [<Fact>]
 let ``a device update parses pickup details and ready for pickup status`` () =

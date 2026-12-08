@@ -25,7 +25,7 @@ public enum AmazonSync {
         let known = existing.first { $0.carrier == carrier && $0.trackingNumber == number }
         switch carrier {
         case .amazon:
-            let update = DeviceUpdate(status: package.status, estimate: package.estimate, events: package.events, destination: destination, orderID: delivery.orderID, items: items, itemImages: images, timeZone: timeZone)
+            let update = DeviceUpdate(status: package.status, label: request.label, estimate: package.estimate, events: package.events, destination: destination, orderID: delivery.orderID, items: items, itemImages: images, timeZone: timeZone)
             return .report(id: known?.id, request, update)
         case _ where ShiplineAPI.trackedCarriers.contains(carrier):
             guard let known, Set(items).isSubset(of: known.items), delivery.orderID.map(known.orderIDs.contains) ?? true, images.allSatisfy({ known.itemImages[$0.key] == $0.value }) else { return .add(request) }

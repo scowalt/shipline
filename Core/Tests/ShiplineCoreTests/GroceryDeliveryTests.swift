@@ -48,6 +48,7 @@ private func groceryStep(existing: [TrackedShipment] = []) throws -> (AmazonDeli
 
     let sent = try #require(try JSONSerialization.jsonObject(with: JSONEncoder().encode(update)) as? [String: Any])
     #expect(sent["items"] as? [String] == package.titles)
+    #expect(sent["label"] as? String == "Banana Bunch + 5 more")
     #expect(sent["estimated_delivery"] as? String == "2026-12-08")
     #expect(sent["estimated_window"] as? [String: String] == ["start": "2026-12-08T07:00:00-06:00", "end": "2026-12-08T11:00:00-06:00"])
 }

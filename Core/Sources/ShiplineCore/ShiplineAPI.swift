@@ -106,6 +106,7 @@ public struct AddShipmentRequest: Encodable, Hashable, Sendable {
 
 public struct DeviceUpdate: Encodable, Hashable, Sendable {
     public var status: DeliveryStatus
+    public var label: String?
     public var estimate: DeliveryEstimate?
     public var events: [TrackingEvent]
     public var destination: String?
@@ -114,8 +115,9 @@ public struct DeviceUpdate: Encodable, Hashable, Sendable {
     public var itemImages: [String: URL]
     public var timeZone: TimeZone
 
-    public init(status: DeliveryStatus, estimate: DeliveryEstimate?, events: [TrackingEvent], destination: String? = nil, orderID: String? = nil, items: [String] = [], itemImages: [String: URL] = [:], timeZone: TimeZone = .current) {
+    public init(status: DeliveryStatus, label: String? = nil, estimate: DeliveryEstimate?, events: [TrackingEvent], destination: String? = nil, orderID: String? = nil, items: [String] = [], itemImages: [String: URL] = [:], timeZone: TimeZone = .current) {
         self.status = status
+        self.label = label
         self.estimate = estimate
         self.events = events
         self.destination = destination
@@ -154,6 +156,7 @@ public struct DeviceUpdate: Encodable, Hashable, Sendable {
     private struct Wire: Encodable {
         var source = "device"
         var status: String?
+        var label: String?
         var estimated_delivery: String?
         var estimated_window: WireWindow?
         var destination: String?
@@ -168,6 +171,7 @@ public struct DeviceUpdate: Encodable, Hashable, Sendable {
         let day = Date.ISO8601FormatStyle(timeZone: timeZone).year().month().day()
         let wire = Wire(
             status: Self.statusName(status),
+            label: label,
             estimated_delivery: estimate.map { $0.day.formatted(day) },
             estimated_window: estimate.flatMap { estimate in
                 guard case .window(let interval) = estimate else { return nil }
