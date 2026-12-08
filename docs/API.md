@@ -6,10 +6,11 @@ project `shipline`, `prod`). `/health` is public.
 | Route | Body | Answer |
 | --- | --- | --- |
 | `POST /v1/shipments` | `{"carrier":"ups"\|"fedex"\|"usps"\|"gofo"\|"amazon"\|"lasership","tracking_number":"…","label":"…"?,"destination":"…"?,"order_id":"…"?}` | `201` with the shipment. Adding a known number again un-archives it. |
-| `PUT /v1/shipments/{id}/events` | `{"source":"device","status":"…"?,"label":"…"?,"estimated_delivery":"YYYY-MM-DD"?,"estimated_window":{"start","end"}\|null?,"destination":"…"?,"order_id":"…"?,"events":[{"occurred_at","status","summary","location"?}]}` | `200` with the shipment. Events merge with the stored ones. An Amazon or LaserShip shipment becomes `source: "device"`. A `label` renames the shipment, so push alerts use the phone's current title. A UPS, FedEx, USPS or GOFO shipment keeps `source: "relay"`, and its device events are dropped once its carrier page shows events. `400` when `estimated_window` is malformed. `404` when there is no such shipment. |
+| `PUT /v1/shipments/{id}/events` | `{"source":"device","status":"…"?,"label":"…"?,"estimated_delivery":"YYYY-MM-DD"?,"estimated_window":{"start","end"}\|null?,"destination":"…"?,"order_id":"…"?,"delivery_photo":{"content_type","data"}?,"events":[{"occurred_at","status","summary","location"?}]}` | `200` with the shipment. Events merge with the stored ones. An Amazon or LaserShip shipment becomes `source: "device"`. A `label` renames the shipment, so push alerts use the phone's current title. A UPS, FedEx, USPS or GOFO shipment keeps `source: "relay"`, and its device events are dropped once its carrier page shows events. `400` when `estimated_window` is malformed. `404` when there is no such shipment. |
 | `PATCH /v1/shipments/{id}` | `{"destination":"…"\|null}` or `{"archived":true\|false}` | `200` with the shipment. `destination` sets the destination by hand; later `POST` and `PUT` destinations no longer change it. `archived: true` marks the shipment done: it sets `archived_at`, which stops polling and hides it from the app's list. `archived: false` clears it. `404` when there is no such shipment. |
 | `DELETE /v1/shipments/{id}` | | `204`, deleting the shipment and its events. `404` when there is no such shipment. |
 | `GET /v1/shipments` | | `{"shipments":[…]}`, newest first, each with `events` newest first |
+| `GET /v1/shipments/{id}/photo` | | `{"content_type","data"}`, the delivery photo with its bytes in base64. `404` when the shipment has none. |
 | `GET /v1/relay/requests?wait=20` | | `{"requests":[{"id","carrier","tracking_number"}]}`. Waits up to `wait` seconds (max 20) for work and claims it for 10 minutes. |
 | `POST /v1/relay/results` | `{"results":[{"id","body"} or {"id","error"}]}` | `{"recorded":n}` |
 | `POST /v1/captures?kind=…&url=…` | The scrubbed page HTML, at most 1,900,000 bytes | `201` with `{"id"}`. `413` when too large. |
@@ -42,6 +43,23 @@ with no `estimated_delivery` keeps both. `estimated_window` without
 `estimated_delivery` is a `400`, and so is a window whose `start` is not
 before its `end` or whose times lack an offset. A relay result that writes the
 estimated day clears the window too, because the carrier page has no window.
+
+## Delivery photo
+
+Amazon's track page shows the photo the driver took at the door once a package
+is delivered. The image is a signed S3 link that expires after three days, so
+the phone downloads it and sends the bytes in `delivery_photo`:
+`content_type` is `image/jpeg`, `image/png` or `image/webp`, and `data` is the
+base64 of at most 1,000,000 bytes. Anything else is a `400`. A later photo
+replaces the stored one, and a `PUT` without `delivery_photo` keeps it.
+
+`GET /v1/shipments` marks each shipment with `has_delivery_photo`, and
+`GET /v1/shipments/{id}/photo` returns the photo. Deleting the shipment
+deletes its photo.
+
+The phone revisits a package whose order-history card says "Delivered today"
+or "Delivered yesterday" while Shipline has an Amazon shipment for that order
+without a photo, once per package, and stops when the photo arrives.
 
 ## Order numbers
 

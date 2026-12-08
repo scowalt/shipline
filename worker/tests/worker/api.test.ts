@@ -52,6 +52,7 @@ type Shipment = {
   order_ids: string[];
   items: string[];
   item_images: Record<string, string>;
+  has_delivery_photo: boolean;
   label: string | null;
   events: { occurred_at: string; status: string; summary: string; location: string | null }[];
 };
@@ -489,4 +490,32 @@ test("a relay poll that writes the estimated day clears a window", async () => {
   const polled = await shipment(id);
   expect(polled.estimated_delivery).toBe("2026-12-07");
   expect(polled.estimated_window).toBeNull();
+});
+
+test("a delivery photo from the phone is kept with the shipment and served until the shipment is deleted", async () => {
+  const { id } = await add("amazon", "5B7Q2T526FIXTURE0099", "Groceries");
+  const other = await add("amazon", "5B7Q2T526FIXTURE0098", "Other");
+  const bytes = new Uint8Array(45_000).map((_, i) => (i < 3 ? [0xff, 0xd8, 0xff][i] : i % 251));
+  const data = Buffer.from(bytes).toString("base64");
+  const put = (body: object) => api(`/v1/shipments/${id}/events`, { method: "PUT", body: JSON.stringify({ source: "device", events: [], ...body }) });
+  expect((await shipment(id)).has_delivery_photo).toBe(false);
+  expect((await api(`/v1/shipments/${id}/photo`)).status).toBe(404);
+
+  expect((await put({ status: "Delivered", delivery_photo: { content_type: "image/jpeg", data } })).status).toBe(200);
+  expect((await shipment(id)).has_delivery_photo).toBe(true);
+  expect((await shipment(other.id)).has_delivery_photo).toBe(false);
+  const served = await api(`/v1/shipments/${id}/photo`);
+  expect(served.status).toBe(200);
+  expect(await served.json()).toEqual({ content_type: "image/jpeg", data });
+  expect((await fetch(`${worker.url}/v1/shipments/${id}/photo`)).status).toBe(401);
+
+  expect((await put({ status: "Delivered" })).status).toBe(200);
+  expect((await shipment(id)).has_delivery_photo).toBe(true);
+  expect((await put({ delivery_photo: { content_type: "text/html", data: "PGh0bWw+" } })).status).toBe(400);
+  expect(((await (await api(`/v1/shipments/${id}/photo`)).json()) as { data: string }).data).toBe(data);
+
+  expect((await api(`/v1/shipments/${id}`, { method: "DELETE" })).status).toBe(204);
+  expect((await api(`/v1/shipments/${id}/photo`)).status).toBe(404);
+  const again = await add("amazon", "5B7Q2T526FIXTURE0099");
+  expect((await shipment(again.id)).has_delivery_photo).toBe(false);
 });

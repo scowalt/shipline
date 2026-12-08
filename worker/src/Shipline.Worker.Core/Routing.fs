@@ -13,6 +13,7 @@ type Route =
     | GetCapture of id: string
     | DeleteCapture of id: string
     | PutShipmentEvents of id: string
+    | GetDeliveryPhoto of id: string
     | DeleteShipment of id: string
     | PatchShipment of id: string
     | RegisterDevice of token: string
@@ -32,14 +33,16 @@ let private (|CaptureId|_|) (path: string) =
         None
 
 let private shipmentPrefix = "/v1/shipments/"
-let private eventsSuffix = "/events"
-
-let private (|ShipmentEvents|_|) (path: string) =
-    if path.StartsWith shipmentPrefix && path.EndsWith eventsSuffix then
-        let id = path.Substring(shipmentPrefix.Length, path.Length - shipmentPrefix.Length - eventsSuffix.Length)
+let private shipmentPart (suffix: string) (path: string) =
+    if path.StartsWith shipmentPrefix && path.EndsWith suffix then
+        let id = path.Substring(shipmentPrefix.Length, path.Length - shipmentPrefix.Length - suffix.Length)
         if id <> "" && not (id.Contains "/") then Some id else None
     else
         None
+
+let private (|ShipmentEvents|_|) (path: string) = shipmentPart "/events" path
+
+let private (|ShipmentPhoto|_|) (path: string) = shipmentPart "/photo" path
 
 let private (|ShipmentId|_|) (path: string) =
     if path.StartsWith shipmentPrefix then
@@ -66,6 +69,8 @@ let route (method: string) (path: string) : Route =
     | "/v1/shipments", _ -> MethodNotAllowed "GET, POST"
     | ShipmentEvents id, "PUT" -> PutShipmentEvents id
     | ShipmentEvents _, _ -> MethodNotAllowed "PUT"
+    | ShipmentPhoto id, "GET" -> GetDeliveryPhoto id
+    | ShipmentPhoto _, _ -> MethodNotAllowed "GET"
     | ShipmentId id, "DELETE" -> DeleteShipment id
     | ShipmentId id, "PATCH" -> PatchShipment id
     | ShipmentId _, _ -> MethodNotAllowed "PATCH, DELETE"
@@ -98,6 +103,7 @@ let needsToken (route: Route) : bool =
     | GetCapture _
     | DeleteCapture _
     | PutShipmentEvents _
+    | GetDeliveryPhoto _
     | DeleteShipment _
     | PatchShipment _
     | RegisterDevice _
@@ -127,6 +133,7 @@ let reply (version: string option) (route: Route) : Reply =
     | GetCapture _
     | DeleteCapture _
     | PutShipmentEvents _
+    | GetDeliveryPhoto _
     | DeleteShipment _
     | PatchShipment _
     | RegisterDevice _

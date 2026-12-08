@@ -111,6 +111,7 @@ let private shipmentsSql =
     """SELECT id, carrier, tracking_number, label, status, source, estimated_delivery, estimated_window_start, estimated_window_end, updated_at, archived_at, last_error,
        destination, destination_city, destination_manual, order_id,
        pickup_room, pickup_location, pickup_pin, pickup_ready_at,
+       EXISTS (SELECT 1 FROM delivery_photos p WHERE p.shipment_id = shipments.id) AS has_delivery_photo,
        strftime('%Y-%m-%dT%H:%M:%SZ', next_poll_at, 'unixepoch') AS next_poll_at,
        strftime('%Y-%m-%dT%H:%M:%SZ', last_polled_at, 'unixepoch') AS last_polled_at
        FROM shipments WHERE (?1 IS NULL OR id = ?1) ORDER BY created_at DESC, id"""
@@ -203,6 +204,7 @@ let private loadShipments (db: Database) (onlyId: string option) : Async<StoredS
                               Pin = text row "pickup_pin"
                               ReadyAt = readyAt }
                     | _ -> None
+                  HasDeliveryPhoto = text row "has_delivery_photo" = Some "1"
                   Events =
                     byShipment.TryFind id
                     |> Option.defaultValue []
@@ -712,7 +714,18 @@ let private putShipmentEvents (env: Env) (id: string) (body: string) =
                             nullable (update.EstimatedWindow |> Option.map _.End),
                             nullable update.Label
                         )
-                let! _ = db.batch (List.toArray (absorb @ inserts @ insertOrder db id update.OrderId @ insertItems db id update.Items @ [ updateStmt ])) |> await
+                let photo =
+                    update.DeliveryPhoto
+                    |> Option.toList
+                    |> List.map (fun p ->
+                        db
+                            .prepare(
+                                """INSERT INTO delivery_photos (shipment_id, content_type, data) VALUES (?1, ?2, ?3)
+                                   ON CONFLICT (shipment_id) DO UPDATE SET content_type = excluded.content_type, data = excluded.data,
+                                     created_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')"""
+                            )
+                            .bind(box id, box p.ContentType, box p.Data))
+                let! _ = db.batch (List.toArray (absorb @ inserts @ insertOrder db id update.OrderId @ insertItems db id update.Items @ photo @ [ updateStmt ])) |> await
                 let! stored = loadShipments db (Some id)
                 let shipment = List.head stored
                 let alert =
@@ -726,6 +739,14 @@ let private putShipmentEvents (env: Env) (id: string) (body: string) =
                 | Some alert -> do! notify env alert
                 | None -> ()
                 return Reply.json 200 (shipmentJson shipment |> Json.serialize)
+    }
+
+let private getDeliveryPhoto (db: Database) (id: string) =
+    async {
+        let! row = db.prepare("SELECT content_type, data FROM delivery_photos WHERE shipment_id = ?1").bind(box id).first () |> await
+        match text row "content_type", text row "data" with
+        | Some contentType, Some data -> return Reply.json 200 (deliveryPhotoJson { ContentType = contentType; Data = data } |> Json.serialize)
+        | _ -> return notFound
     }
 
 let private deleteShipment (db: Database) (id: string) =
@@ -796,6 +817,7 @@ let private handle (request: Request) (env: Env) (route: Routing.Route) =
         | Routing.PutShipmentEvents id ->
             let! body = request.text () |> await
             return! putShipmentEvents env id body
+        | Routing.GetDeliveryPhoto id -> return! getDeliveryPhoto env.db id
         | Routing.DeleteShipment id -> return! deleteShipment env.db id
         | Routing.RegisterDevice token ->
             let! body = request.text () |> await

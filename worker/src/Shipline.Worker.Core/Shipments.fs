@@ -195,6 +195,30 @@ let private windowIn json : Result<DeliveryWindow option, string> =
         | _ -> Error "estimated_window must have start and end"
     | _ -> Error "estimated_window must be an object or null"
 
+type DeliveryPhoto = { ContentType: string; Data: string }
+
+let maxPhotoBytes = 1_000_000
+
+let private photoTypes = [ "image/jpeg"; "image/png"; "image/webp" ]
+
+let private base64 = Regex(@"^[A-Za-z0-9+/]+={0,2}$")
+
+let private photoIn json : Result<DeliveryPhoto option, string> =
+    match field "delivery_photo" json with
+    | JNull -> Ok None
+    | JObject _ as photo ->
+        match text (field "content_type" photo), field "data" photo with
+        | Some contentType, JString data when List.contains contentType photoTypes && data.Length % 4 = 0 && base64.IsMatch data ->
+            if data.Length > (maxPhotoBytes + 2) / 3 * 4 then
+                Error(sprintf "delivery_photo is limited to %d bytes" maxPhotoBytes)
+            else
+                Ok(Some { ContentType = contentType; Data = data })
+        | _ -> Error "delivery_photo must have content_type image/jpeg, image/png or image/webp and base64 data"
+    | _ -> Error "delivery_photo must be an object or null"
+
+let deliveryPhotoJson (photo: DeliveryPhoto) : Json =
+    JObject [ "content_type", JString photo.ContentType; "data", JString photo.Data ]
+
 type DeviceUpdate =
     { Status: Status option
       Label: string option
@@ -204,6 +228,7 @@ type DeviceUpdate =
       OrderId: string option
       Items: Item list
       Pickup: PickupInfo option
+      DeliveryPhoto: DeliveryPhoto option
       Events: Event list }
 
 let parseDeviceUpdate (body: string) : Result<DeviceUpdate, string> =
@@ -223,14 +248,15 @@ let parseDeviceUpdate (body: string) : Result<DeviceUpdate, string> =
                     | _ -> None)
             let status = text (field "status" json)
             let estimatedDelivery = text (field "estimated_delivery" json)
-            match status |> Option.map parseStatus, destinationIn json, pickupIn json, windowIn json with
-            | Some None, _, _, _ -> Error "status is not a known status"
+            match status |> Option.map parseStatus, destinationIn json, pickupIn json, windowIn json, photoIn json with
+            | Some None, _, _, _, _ -> Error "status is not a known status"
             | _ when List.contains None events -> Error "events must each have occurred_at, a known status and summary"
-            | _, Error message, _, _ -> Error message
-            | _, _, Error message, _ -> Error message
-            | _, _, _, Error message -> Error message
-            | _, _, _, Ok(Some _) when estimatedDelivery.IsNone -> Error "estimated_window needs estimated_delivery"
-            | parsed, Ok destination, Ok pickup, Ok window ->
+            | _, Error message, _, _, _ -> Error message
+            | _, _, Error message, _, _ -> Error message
+            | _, _, _, Error message, _ -> Error message
+            | _, _, _, _, Error message -> Error message
+            | _, _, _, Ok(Some _), _ when estimatedDelivery.IsNone -> Error "estimated_window needs estimated_delivery"
+            | parsed, Ok destination, Ok pickup, Ok window, Ok photo ->
                 let events = events |> List.choose id |> List.sortByDescending (fun e -> e.OccurredAt)
                 let newest = events |> List.tryHead |> Option.map (fun e -> e.Status)
                 Ok
@@ -242,6 +268,7 @@ let parseDeviceUpdate (body: string) : Result<DeviceUpdate, string> =
                       OrderId = orderIdIn json
                       Items = itemsIn json
                       Pickup = pickup
+                      DeliveryPhoto = photo
                       Events = events }
 
 type RelayOutcome =
@@ -353,6 +380,7 @@ type StoredShipment =
       OrderIds: string list
       Items: Item list
       Pickup: PickupInfo option
+      HasDeliveryPhoto: bool
       Events: StoredEvent list }
 
 let private pickupJson (pickup: PickupInfo option) : Json =
@@ -391,6 +419,7 @@ let shipmentJson (s: StoredShipment) : Json =
           "items", JArray(s.Items |> List.map (fun i -> JString i.Title))
           "item_images", JObject(s.Items |> List.choose (fun i -> i.ImageUrl |> Option.map (fun u -> i.Title, JString u)))
           "pickup", pickupJson s.Pickup
+          "has_delivery_photo", JBool s.HasDeliveryPhoto
           "events",
           JArray(
               s.Events
