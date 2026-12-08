@@ -35,3 +35,36 @@ extension TrackedShipment {
         Arrival(status: status, expected: shipment.estimate?.day, now: now, calendar: calendar)
     }
 }
+
+extension DeliveryEstimate {
+    public func windowText(calendar: Calendar) -> String? {
+        guard case .window(let interval) = self else { return nil }
+        let start = ClockTime(interval.start, calendar: calendar)
+        let end = ClockTime(interval.end, calendar: calendar)
+        let first = start.meridiem == end.meridiem ? start.digits : "\(start.digits) \(start.meridiem)"
+        return "\(first)–\(end.digits) \(end.meridiem)"
+    }
+}
+
+private struct ClockTime {
+    var digits: String
+    var meridiem: String
+
+    init(_ date: Date, calendar: Calendar) {
+        let parts = calendar.dateComponents([.hour, .minute], from: date)
+        let hour = parts.hour ?? 0
+        let minute = parts.minute ?? 0
+        let twelve = hour % 12 == 0 ? 12 : hour % 12
+        digits = minute == 0 ? "\(twelve)" : String(format: "%d:%02d", twelve, minute)
+        meridiem = hour < 12 ? "AM" : "PM"
+    }
+}
+
+extension TrackedShipment {
+    public func deliveryWindow(calendar: Calendar = .current) -> String? {
+        switch status {
+        case .delivered, .returnedToSender, .readyForPickup: nil
+        default: shipment.estimate?.windowText(calendar: calendar)
+        }
+    }
+}

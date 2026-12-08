@@ -175,6 +175,12 @@ struct ShipmentRow: View {
                 Spacer()
                 Text(shipment.carrier.displayName).font(.caption).foregroundStyle(.secondary)
             }
+            if let window = shipment.deliveryWindow() {
+                Text(window)
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(shipment.status.tint)
+                    .accessibilityLabel("Arrives \(window)")
+            }
             if let pickup = shipment.pickup {
                 Text(pickup.summary)
                     .font(.subheadline.weight(.medium))
