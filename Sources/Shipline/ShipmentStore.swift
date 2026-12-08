@@ -60,6 +60,10 @@ final class ShipmentStore {
         return true
     }
 
+    func deliveryPhoto(for id: String) async throws(ShiplineAPIError) -> DeliveryPhoto {
+        try await service.deliveryPhoto(shipmentID: id)
+    }
+
     func setDestination(_ destination: String?, for id: String) async throws(ShiplineAPIError) {
         let updated = try await service.setDestination(shipmentID: id, destination)
         if let index = shipments.firstIndex(where: { $0.id == id }) { shipments[index] = updated }

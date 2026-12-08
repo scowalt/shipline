@@ -1,5 +1,6 @@
 import ShiplineCore
 import CoreImage.CIFilterBuiltins
+import ImageIO
 import SwiftUI
 
 struct PickupQRCode: View {
@@ -96,6 +97,9 @@ struct ShipmentDetailView: View {
                     Label(error, systemImage: "exclamationmark.triangle").foregroundStyle(.orange)
                 }
             }
+            if shipment.hasDeliveryPhoto {
+                DeliveryPhotoSection(store: store, shipmentID: shipment.id)
+            }
             if !shipment.items.isEmpty {
                 Section(shipment.items.count == 1 ? "Item in this package" : "Items in this package") {
                     ForEach(shipment.items, id: \.self) { item in
@@ -157,6 +161,55 @@ struct ShipmentDetailView: View {
                 .disabled(saving)
             }
         }
+    }
+}
+
+private struct DeliveryPhotoSection: View {
+    let store: ShipmentStore
+    let shipmentID: String
+    @State private var image: CGImage?
+    @State private var failure: String?
+
+    var body: some View {
+        Section("Delivery photo") {
+            if let image {
+                Image(decorative: image, scale: 1)
+                    .resizable()
+                    .scaledToFit()
+                    .clipShape(.rect(cornerRadius: 8))
+                    .frame(maxWidth: .infinity, maxHeight: 420)
+                    .accessibilityLabel("Photo the driver took at delivery")
+            } else if let failure {
+                Label(failure, systemImage: "exclamationmark.triangle").foregroundStyle(.orange)
+            } else {
+                ProgressView().frame(maxWidth: .infinity)
+            }
+        }
+        .task(id: shipmentID) { await load() }
+    }
+
+    private func load() async {
+        do throws(ShiplineAPIError) {
+            let photo = try await store.deliveryPhoto(for: shipmentID)
+            guard let decoded = Self.decode(photo.data) else {
+                failure = "Shipline couldn't read the delivery photo."
+                return
+            }
+            image = decoded
+            failure = nil
+        } catch {
+            failure = error.message
+        }
+    }
+
+    private static func decode(_ data: Data) -> CGImage? {
+        guard let source = CGImageSourceCreateWithData(data as CFData, nil) else { return nil }
+        let options: [CFString: Any] = [
+            kCGImageSourceCreateThumbnailFromImageAlways: true,
+            kCGImageSourceCreateThumbnailWithTransform: true,
+            kCGImageSourceThumbnailMaxPixelSize: 1600,
+        ]
+        return CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary)
     }
 }
 

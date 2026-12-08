@@ -60,7 +60,7 @@ final class AmazonSyncer {
         do {
             let existing = try await service.shipments().shipments
             let history = try await load(AmazonPage.orderHistory.url)
-            let deliveries = AmazonSync.active(AmazonOrders.deliveries(inOrderHistory: history))
+            let deliveries = AmazonSync.due(AmazonOrders.deliveries(inOrderHistory: history), existing: existing)
             if deliveries.isEmpty { lines.append("No active Amazon deliveries.") }
             for (index, delivery) in deliveries.enumerated() {
                 state = .syncing(page: index + 2, of: deliveries.count + 1)
@@ -72,7 +72,8 @@ final class AmazonSyncer {
                     let shipTo = try await shipTo(onTrackPage: page, delivery: delivery)
                     let place = shipTo.flatMap { PlaceMatcher.place(for: $0, in: places) }
                     if let shipTo, place == nil, !unmatched.contains(shipTo) { unmatched.append(shipTo) }
-                    let result = try await apply(AmazonSync.step(for: package, delivery: delivery, existing: existing, destination: place?.name))
+                    let photo = await download(AmazonSync.photoToFetch(for: package, existing: existing))
+                    let result = try await apply(AmazonSync.step(for: package, delivery: delivery, existing: existing, destination: place?.name, photo: photo))
                     lines.append("\(name): \(result)\(place.map { " · \($0.name)" } ?? "")")
                 } catch let error as SyncError {
                     if case .signedOut = error { throw error }
@@ -127,8 +128,15 @@ final class AmazonSyncer {
                 shipmentID = try await service.add(request).id
             }
             _ = try await service.report(shipmentID: shipmentID, update)
-            return "\(update.events.count) update\(update.events.count == 1 ? "" : "s") from Amazon"
+            let updates = "\(update.events.count) update\(update.events.count == 1 ? "" : "s") from Amazon"
+            return update.deliveryPhoto == nil ? updates : updates + " and the delivery photo"
         }
+    }
+
+    private func download(_ url: URL?) async -> DeliveryPhoto? {
+        guard let url, let (data, response) = try? await URLSession.shared.data(from: url),
+              (response as? HTTPURLResponse)?.statusCode == 200 else { return nil }
+        return DeliveryPhoto(data: data)
     }
 
     private func shipTo(onTrackPage page: String, delivery: AmazonDelivery) async throws -> PostalAddress? {
