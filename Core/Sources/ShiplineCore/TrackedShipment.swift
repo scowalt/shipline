@@ -49,9 +49,17 @@ public struct TrackedShipment: Decodable, Hashable, Identifiable, Sendable {
         case destinationCity = "destination_city"
         case destinationManual = "destination_manual"
         case estimatedDelivery = "estimated_delivery"
+        case estimatedWindow = "estimated_window"
         case archivedAt = "archived_at"
         case orderID = "order_id"
         case orderIDs = "order_ids"
+    }
+
+    private static func estimate(in container: KeyedDecodingContainer<CodingKeys>) throws -> DeliveryEstimate? {
+        if let window = try? container.decodeIfPresent(WireWindow.self, forKey: .estimatedWindow), let interval = window.interval {
+            return .window(interval)
+        }
+        return try container.decodeIfPresent(String.self, forKey: .estimatedDelivery).flatMap(WireDate.day).map(DeliveryEstimate.day)
     }
 
     public init(from decoder: any Decoder) throws {
@@ -74,7 +82,7 @@ public struct TrackedShipment: Decodable, Hashable, Identifiable, Sendable {
             trackingNumber: try container.decode(TrackingNumber.self, forKey: .trackingNumber),
             carrier: try container.decode(Carrier.self, forKey: .carrier),
             label: try container.decodeIfPresent(String.self, forKey: .label),
-            expectedDelivery: try container.decodeIfPresent(String.self, forKey: .estimatedDelivery).flatMap(WireDate.day),
+            estimate: try Self.estimate(in: container),
             events: events.map(\.event)
         )
     }
@@ -110,6 +118,16 @@ public struct ShipmentsResponse: Decodable, Hashable, Sendable {
         init(from decoder: any Decoder) throws {
             shipment = try? TrackedShipment(from: decoder)
         }
+    }
+}
+
+private struct WireWindow: Decodable {
+    var start: String
+    var end: String
+
+    var interval: DateInterval? {
+        guard let start = try? WireDate.decode(start, at: []), let end = try? WireDate.decode(end, at: []), start < end else { return nil }
+        return DateInterval(start: start, end: end)
     }
 }
 

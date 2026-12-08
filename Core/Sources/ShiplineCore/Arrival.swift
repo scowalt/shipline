@@ -32,6 +32,6 @@ public enum Arrival: Hashable, Sendable {
 
 extension TrackedShipment {
     public func arrival(now: Date = .now, calendar: Calendar = .current) -> Arrival {
-        Arrival(status: status, expected: shipment.expectedDelivery, now: now, calendar: calendar)
+        Arrival(status: status, expected: shipment.estimate?.day, now: now, calendar: calendar)
     }
 }

@@ -58,19 +58,31 @@ public struct TrackingEvent: Codable, Hashable, Sendable {
     }
 }
 
+public enum DeliveryEstimate: Codable, Hashable, Sendable {
+    case day(Date)
+    case window(DateInterval)
+
+    public var day: Date {
+        switch self {
+        case .day(let date): date
+        case .window(let interval): interval.start
+        }
+    }
+}
+
 public struct Shipment: Codable, Hashable, Identifiable, Sendable {
     public var id: TrackingNumber { trackingNumber }
     public var trackingNumber: TrackingNumber
     public var carrier: Carrier
     public var label: String?
-    public var expectedDelivery: Date?
+    public var estimate: DeliveryEstimate?
     public var events: [TrackingEvent]
 
-    public init(trackingNumber: TrackingNumber, carrier: Carrier, label: String? = nil, expectedDelivery: Date? = nil, events: [TrackingEvent] = []) {
+    public init(trackingNumber: TrackingNumber, carrier: Carrier, label: String? = nil, estimate: DeliveryEstimate? = nil, events: [TrackingEvent] = []) {
         self.trackingNumber = trackingNumber
         self.carrier = carrier
         self.label = label
-        self.expectedDelivery = expectedDelivery
+        self.estimate = estimate
         self.events = events
     }
 

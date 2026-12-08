@@ -35,6 +35,6 @@ private func at(_ text: String) throws -> Date { try Date(text, strategy: .iso86
       "estimated_delivery":"2026-12-03","events":[]}]}
     """
     let response = try ShiplineAPI.decode(ShipmentsResponse.self, from: HTTPResponse(status: 200, body: Data(body.utf8)))
-    let expected = try #require(response.shipments.first?.shipment.expectedDelivery)
+    let expected = try #require(response.shipments.first?.shipment.estimate?.day)
     #expect(Calendar.current.dateComponents([.year, .month, .day], from: expected) == DateComponents(year: 2026, month: 12, day: 3))
 }
