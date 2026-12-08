@@ -19,7 +19,7 @@ public enum AmazonSync {
 
     public static func step(for package: AmazonPackage, delivery: AmazonDelivery, existing: [TrackedShipment], destination: String? = nil, timeZone: TimeZone = .current) -> AmazonSyncStep {
         guard let number = package.trackingNumber, let carrier = package.carrier else { return .notShippedYet }
-        let items = delivery.titles.isEmpty || Set(package.titles).isStrictSuperset(of: delivery.titles) ? package.titles : delivery.titles
+        let items = delivery.titles.isEmpty || package.titlesAreListed && Set(package.titles).isStrictSuperset(of: delivery.titles) ? package.titles : delivery.titles
         let images = package.images.merging(delivery.images) { _, card in card }.filter { items.contains($0.key) }
         let request = AddShipmentRequest(carrier: carrier, trackingNumber: number, label: AmazonOrders.label(for: items), destination: destination, orderID: delivery.orderID, items: items, itemImages: images)
         let known = existing.first { $0.carrier == carrier && $0.trackingNumber == number }

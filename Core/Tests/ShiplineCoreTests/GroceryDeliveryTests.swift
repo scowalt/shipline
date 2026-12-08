@@ -103,3 +103,17 @@ private func groceryStep(existing: [TrackedShipment] = []) throws -> (AmazonDeli
     #expect(AmazonOrders.label(for: ["Amazon Echo Dot, 5th Gen Smart Speaker"]) == "Amazon Echo Dot")
     #expect(AmazonOrders.label(for: ["Amazon Grocery, Rice"]) == "Rice")
 }
+
+@Test func pictureAltTextNeverReplacesTheCardsItems() throws {
+    let card = try #require(AmazonOrders.deliveries(inOrderHistory: historyCard).first)
+    let page = try trackPage("track-grocery-window")
+        .replacingOccurrences(of: "a-truncate-full", with: "a-truncate-gone")
+        + #"<img alt="App Icon" src="https://m.media-amazon.com/icon.png"><img alt="Pur Luv Chicken Jerky Dog Treats" src="https://m.media-amazon.com/ad.jpg">"#
+    let package = AmazonOrders.package(inTrackPage: page, now: tuesday, calendar: chicago)
+    guard case .report(_, let request, _) = AmazonSync.step(for: package, delivery: card, existing: [], timeZone: chicago.timeZone) else {
+        Issue.record("expected a report")
+        return
+    }
+    #expect(request.items == card.titles)
+    #expect(request.label == "Banana Bunch + 2 more")
+}

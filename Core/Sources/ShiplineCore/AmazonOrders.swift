@@ -35,6 +35,7 @@ public struct AmazonPackage: Hashable, Sendable {
     public var trackingNumber: TrackingNumber?
     public var events: [TrackingEvent]
     public var titles: [String]
+    public var titlesAreListed = false
     public var images: [String: URL]
     public var estimate: DeliveryEstimate?
 
@@ -132,6 +133,7 @@ public enum AmazonOrders {
         let carrierName = first(#">\s*(?:Shipped with|Delivery facilitated by|Delivered by|Carrier:)\s*([^<]+)<"#, in: html, group: 1).map(clean)
         let trackingNumber = first(#"Tracking ID:?\s*([A-Za-z0-9]+)"#, in: html, group: 1).flatMap(TrackingNumber.init)
         var titles = all(#"a-truncate-full[^"]*">([^<]*)<"#, in: html, group: 1).map(clean)
+        let titlesAreListed = !titles.isEmpty
         if titles.isEmpty {
             titles = all(#"<img\b[^>]*>"#, in: html).compactMap { attribute("alt", in: $0) }.filter { !$0.isEmpty }
         }
@@ -145,6 +147,7 @@ public enum AmazonOrders {
             trackingNumber: trackingNumber,
             events: events(in: html, now: now, calendar: calendar),
             titles: titles,
+            titlesAreListed: titlesAreListed,
             images: images,
             estimate: headline.flatMap { estimate(from: $0, now: now, calendar: calendar) }
         )
