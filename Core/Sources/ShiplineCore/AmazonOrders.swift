@@ -151,7 +151,8 @@ public enum AmazonOrders {
     }
 
     public static func label(for titles: [String]) -> String? {
-        guard let title = titles.first else { return nil }
+        guard let first = titles.first else { return nil }
+        let title = withoutHouseBrand(first)
         var short = title
         for separator in [" | ", " - ", " – ", ", ", ": ", " ("] {
             if let range = short.range(of: separator), short.distance(from: short.startIndex, to: range.lowerBound) >= 12 {
@@ -167,6 +168,13 @@ public enum AmazonOrders {
             if short.isEmpty { short = String(title.prefix(maxLabelLength)) }
         }
         return titles.count > 1 ? "\(short) + \(titles.count - 1) more" : short
+    }
+
+    private static func withoutHouseBrand(_ title: String) -> String {
+        let brands = ["Grocery", "Essentials", "Saver", "Basics", "Basic Care", "Fresh"].joined(separator: "|")
+        guard let prefix = title.range(of: "^Amazon (?:" + brands + "), ", options: .regularExpression) else { return title }
+        let rest = String(title[prefix.upperBound...])
+        return rest.isEmpty ? title : rest
     }
 
     public static func estimate(from headline: String, now: Date, calendar: Calendar) -> DeliveryEstimate? {
