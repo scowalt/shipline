@@ -63,3 +63,36 @@ server; production leaves it unset.
 The apps read `ShiplineAPNSEnvironment` from Info.plist: `sandbox` in the
 repository, and `scripts/testflight` sets it to `production` when it signs a
 TestFlight build.
+
+## Alerting
+
+Scott hears about the Worker through the alerts router at
+`https://alerts.scowalt.com` (`ALERTS_URL` in `wrangler.jsonc`), under the
+router source `shipline`.
+
+| Secret | Meaning |
+| --- | --- |
+| `ERROR_TRACKING_HOST` | `https://us.i.posthog.com` |
+| `ERROR_TRACKING_KEY` | The PostHog project token (`phc_...`) |
+| `ALERTS_HEARTBEAT_TOKEN` | The router's bearer token for source `shipline` |
+
+An unexpected failure in a request or the cron tick still answers 500 or
+rethrows, and also posts a `$exception` event with library `shipline-worker`
+to PostHog project 308110 ("Shipline, Skyline and Steam Value", shared by the
+three apps). The PostHog destination turns a new issue into the P3 router alert
+`posthog:shipline:<issue id>`. Reports scrub bearer tokens, URL queries, the
+APNs key and device tokens. See the
+[error tracking standard](https://github.com/scowalt/mission-control/blob/main/docs/standards/error-tracking.md).
+
+Each cron tick that finishes its due-shipments update posts these heartbeats to
+`<ALERTS_URL>/heartbeat/shipline/<job>?every=<interval>`:
+
+| Job | Interval | Sent when |
+| --- | --- | --- |
+| `poller` | `15m` | Every successful tick, every 5 minutes. |
+| `relay` | `30m` | A successful tick, and the beegent relay called `GET /v1/relay/requests` within the last 180 seconds. |
+
+A failing tick sends no heartbeat, so the router raises the silence. The
+`relay_heartbeat` table keeps when the relay last polled. With a missing URL or
+token, nothing is sent. A refused or unreachable router or PostHog is logged and
+never fails a request or a tick.

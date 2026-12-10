@@ -13,6 +13,8 @@
     <Compile Include="CapturesTests.fs" />
     <Compile Include="PushTests.fs" />
     <Compile Include="PlacesTests.fs" />
+    <Compile Include="ErrorTrackingTests.fs" />
+    <Compile Include="HeartbeatTests.fs" />
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="FSharp.Core" />

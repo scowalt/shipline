@@ -58,8 +58,17 @@ type Env =
     [<Emit("$0.APNS_ORIGIN")>]
     abstract apnsOrigin: string option
 
-type Context =
-    abstract waitUntil: JS.Promise<unit> -> unit
+    [<Emit("$0.ERROR_TRACKING_HOST")>]
+    abstract errorTrackingHost: string option
+
+    [<Emit("$0.ERROR_TRACKING_KEY")>]
+    abstract errorTrackingKey: string option
+
+    [<Emit("$0.ALERTS_URL")>]
+    abstract alertsUrl: string option
+
+    [<Emit("$0.ALERTS_HEARTBEAT_TOKEN")>]
+    abstract alertsHeartbeatToken: string option
 
 [<Emit("new URL($0).pathname")>]
 let private pathname (url: string) : string = jsNative
@@ -556,8 +565,23 @@ let private claim (db: Database) =
                   TrackingNumber = required row "tracking_number" })
     }
 
+let private recordRelayPoll (db: Database) =
+    async {
+        let! _ =
+            db
+                .prepare(
+                    """INSERT INTO relay_heartbeat (id, last_polled_at) VALUES (1, ?1)
+                       ON CONFLICT (id) DO UPDATE SET last_polled_at = excluded.last_polled_at"""
+                )
+                .bind(box (nowSeconds ()))
+                .run ()
+            |> await
+        ()
+    }
+
 let private relayRequests (db: Database) (url: string) =
     async {
+        do! recordRelayPoll db
         let wait =
             queryParam url "wait"
             |> Option.bind (fun w ->
@@ -835,7 +859,15 @@ let private handle (request: Request) (env: Env) (route: Routing.Route) =
             return Routing.reply version other
     }
 
-let fetch (request: Request) (env: Env) : JS.Promise<Response> =
+let private alerting (env: Env) =
+    Alerting.settings
+        env.errorTrackingHost
+        env.errorTrackingKey
+        env.alertsUrl
+        env.alertsHeartbeatToken
+        (env.versionMetadata |> Option.map (fun metadata -> metadata.id))
+
+let fetch (request: Request) (env: Env) (context: Alerting.Context) : JS.Promise<Response> =
     let route = Routing.route request.method (pathname request.url)
     async {
         let token = env.apiToken |> Option.defaultValue ""
@@ -848,13 +880,48 @@ let fetch (request: Request) (env: Env) : JS.Promise<Response> =
                         return! handle request env route
                     with ex ->
                         JS.console.error ("request failed", ex)
+                        Alerting.report (alerting env) context (ErrorTracking.Fetch(request.method, request.url)) ex
                         return Reply.error 500 "INTERNAL" "Internal Server Error"
                 }
         return toResponse (request.method <> "HEAD") reply
     }
     |> Async.StartAsPromise
 
-let scheduled (_controller: obj) (env: Env) (context: Context) : unit =
+let private relayLastPolledAt (db: Database) =
+    async {
+        let! row = db.prepare("SELECT last_polled_at FROM relay_heartbeat WHERE id = 1").first () |> await
+
+        return
+            text row "last_polled_at"
+            |> Option.bind (fun polledAt ->
+                match Int32.TryParse polledAt with
+                | true, seconds -> Some seconds
+                | _ -> None)
+    }
+
+let private afterTick (env: Env) (context: Alerting.Context) (expression: string) (now: int) (tick: JS.Promise<unit>) =
+    async {
+        let settings = alerting env
+        let! ticked = tick |> Async.AwaitPromise |> Async.Catch
+
+        match ticked with
+        | Choice2Of2 failure ->
+            Alerting.report settings context (ErrorTracking.Cron expression) failure
+            return raise failure
+        | Choice1Of2() ->
+            let! polledAt = relayLastPolledAt env.db |> Async.Catch
+
+            do!
+                Alerting.sendHeartbeats
+                    settings
+                    now
+                    (match polledAt with
+                     | Choice1Of2 seen -> seen
+                     | Choice2Of2 _ -> None)
+    }
+    |> Async.StartAsPromise
+
+let scheduled (controller: obj) (env: Env) (context: Alerting.Context) : unit =
     let now = nowSeconds ()
     let work =
         env.db
@@ -868,6 +935,7 @@ let scheduled (_controller: obj) (env: Env) (context: Context) : unit =
         |> Async.AwaitPromise
         |> Async.Ignore
         |> Async.StartAsPromise
-    context.waitUntil work
+    let expression: string option = controller?cron
+    context.waitUntil (afterTick env context (Option.defaultValue "*/5 * * * *" expression) now work)
 
 exportDefault (createObj [ "fetch" ==> fetch; "scheduled" ==> scheduled ])

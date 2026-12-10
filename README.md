@@ -80,6 +80,12 @@ Tailscale SSH, so they need `tailscaled` (the Homebrew Cellar path) granted
 Screen Recording and Device Control and Data Access, again after each Tailscale
 upgrade.
 
+## Alerting
+
+The Worker reports errors to PostHog and sends `poller` and `relay` heartbeats
+to the alerts router as source `shipline`. See
+[worker/README.md](worker/README.md#alerting).
+
 ## API token
 
 The app reads its bearer token from the `ShiplineAPIToken` key in
