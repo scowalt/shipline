@@ -286,7 +286,7 @@ let private upsDay (value: string) =
 let private upsWindow (detail: Json) : Due option =
     let clockTime (key: string) =
         text (field key detail)
-        |> Option.filter (fun t -> Regex.IsMatch(t, @"^\d{2}:\d{2}:\d{2}$"))
+        |> Option.filter (fun t -> Regex.IsMatch(t, @"^([01]\d|2[0-3]):[0-5]\d:[0-5]\d$"))
     match text (field "sdd" detail) |> Option.bind upsDay, clockTime "sdst", clockTime "sdt" with
     | Some day, Some start, Some finish -> windowWithin day (day + "T" + start) (day + "T" + finish)
     | _ -> None

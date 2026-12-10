@@ -187,7 +187,7 @@ let private withFedexWindow (start: string) (finish: string) =
 
 [<Fact>]
 let ``a UPS or FedEx page with no usable window promises only the day`` () =
-    for start, finish in [ "", "16:00:00"; "12:00:00", ""; "16:00:00", "12:00:00"; "noon", "4pm" ] do
+    for start, finish in [ "", "16:00:00"; "12:00:00", ""; "16:00:00", "12:00:00"; "noon", "4pm"; "12:00:00", "25:99:99"; "24:00:00", "24:30:00" ] do
         Assert.Equal(Some(Day "2026-10-08"), upsEstimate (withUpsWindow start finish))
     Assert.Equal(Some(Day "2026-10-08"), upsEstimate ((fixture "ups/out-for-delivery-window.json").Replace("\"sdd\": \"20261008\"", "\"sdd\": \"20261009\"")))
     for start, finish in
