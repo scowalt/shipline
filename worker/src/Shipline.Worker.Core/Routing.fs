@@ -18,6 +18,8 @@ type Route =
     | PatchShipment of id: string
     | RegisterDevice of token: string
     | UnregisterDevice of token: string
+    | RegisterLiveActivity of key: string * deviceToken: string
+    | UnregisterLiveActivity of key: string * deviceToken: string
     | ListPlaces
     | ReplacePlaces
     | MethodNotAllowed of allowed: string
@@ -60,6 +62,16 @@ let private (|DeviceToken|_|) (path: string) =
     else
         None
 
+let private liveActivityPrefix = "/v1/live-activities/"
+
+let private (|LiveActivityDevice|_|) (path: string) =
+    if path.StartsWith liveActivityPrefix then
+        match path.Substring(liveActivityPrefix.Length).Split '/' with
+        | [| key; "devices"; token |] when key <> "" && token <> "" -> Some(key, token)
+        | _ -> None
+    else
+        None
+
 let route (method: string) (path: string) : Route =
     match path, method with
     | p, ("GET" | "HEAD") when p = Health.path -> Health
@@ -87,6 +99,9 @@ let route (method: string) (path: string) : Route =
     | DeviceToken token, "PUT" -> RegisterDevice token
     | DeviceToken token, "DELETE" -> UnregisterDevice token
     | DeviceToken _, _ -> MethodNotAllowed "PUT, DELETE"
+    | LiveActivityDevice(key, token), "PUT" -> RegisterLiveActivity(key, token)
+    | LiveActivityDevice(key, token), "DELETE" -> UnregisterLiveActivity(key, token)
+    | LiveActivityDevice _, _ -> MethodNotAllowed "PUT, DELETE"
     | "/v1/places", "GET" -> ListPlaces
     | "/v1/places", "PUT" -> ReplacePlaces
     | "/v1/places", _ -> MethodNotAllowed "GET, PUT"
@@ -108,6 +123,8 @@ let needsToken (route: Route) : bool =
     | PatchShipment _
     | RegisterDevice _
     | UnregisterDevice _
+    | RegisterLiveActivity _
+    | UnregisterLiveActivity _
     | ListPlaces
     | ReplacePlaces -> true
     | Health
@@ -138,6 +155,8 @@ let reply (version: string option) (route: Route) : Reply =
     | PatchShipment _
     | RegisterDevice _
     | UnregisterDevice _
+    | RegisterLiveActivity _
+    | UnregisterLiveActivity _
     | ListPlaces
     | ReplacePlaces
     | NotFound -> error 404 "NOT_FOUND" "Not Found"

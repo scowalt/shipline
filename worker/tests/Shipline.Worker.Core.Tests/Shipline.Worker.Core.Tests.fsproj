@@ -12,6 +12,7 @@
     <Compile Include="ShipmentsTests.fs" />
     <Compile Include="CapturesTests.fs" />
     <Compile Include="PushTests.fs" />
+    <Compile Include="LiveActivityTests.fs" />
     <Compile Include="PlacesTests.fs" />
     <Compile Include="ErrorTrackingTests.fs" />
     <Compile Include="HeartbeatTests.fs" />

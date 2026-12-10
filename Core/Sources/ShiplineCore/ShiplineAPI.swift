@@ -46,6 +46,11 @@ public struct PushDeviceToken: Hashable, Sendable {
     public init(_ data: Data) {
         hex = data.map { String(format: "%02x", $0) }.joined()
     }
+
+    public init?(hex: String) {
+        guard !hex.isEmpty, hex.count.isMultiple(of: 2), hex.allSatisfy(\.isHexDigit) else { return nil }
+        self.hex = hex.lowercased()
+    }
 }
 
 public struct HTTPRequest: Hashable, Sendable {
@@ -266,10 +271,19 @@ public struct ShiplineAPI: Sendable {
         return built
     }
 
-    public func registerDevice(_ token: PushDeviceToken, platform: PushPlatform, environment: PushEnvironment) -> HTTPRequest {
+    public func registerDevice(_ token: PushDeviceToken, platform: PushPlatform, environment: PushEnvironment, liveActivityStartToken: PushDeviceToken? = nil) -> HTTPRequest {
         var built = request(.put, "v1/devices/\(token.hex)")
         built.headers["Content-Type"] = "application/json"
-        built.body = try? JSONSerialization.data(withJSONObject: ["platform": platform.rawValue, "environment": environment.rawValue], options: .sortedKeys)
+        var body = ["platform": platform.rawValue, "environment": environment.rawValue]
+        body["live_activity_start_token"] = liveActivityStartToken?.hex
+        built.body = try? JSONSerialization.data(withJSONObject: body, options: .sortedKeys)
+        return built
+    }
+
+    public func registerLiveActivity(key: String, device: PushDeviceToken, pushToken: PushDeviceToken) -> HTTPRequest {
+        var built = request(.put, "v1/live-activities/\(key)/devices/\(device.hex)")
+        built.headers["Content-Type"] = "application/json"
+        built.body = try? JSONSerialization.data(withJSONObject: ["push_token": pushToken.hex], options: .sortedKeys)
         return built
     }
 

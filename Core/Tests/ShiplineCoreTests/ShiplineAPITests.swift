@@ -199,3 +199,22 @@ private func fixtureShipments() throws -> [TrackedShipment] {
     #expect(removed.method == .delete)
     #expect(removed.url.absoluteString == "https://shipline.scowalt.com/v1/devices/0aff10")
 }
+
+@Test func aDeviceRegistrationCarriesItsPushToStartToken() throws {
+    let api = ShiplineAPI(token: "t")
+    let device = try #require(PushDeviceToken(hex: "0AFF10"))
+    #expect(device.hex == "0aff10")
+    #expect(PushDeviceToken(hex: "0afg") == nil)
+    #expect(PushDeviceToken(hex: "abc") == nil)
+    let start = PushDeviceToken(Data([0xc0, 0xde]))
+    let registered = api.registerDevice(device, platform: .ios, environment: .production, liveActivityStartToken: start)
+    #expect(String(decoding: try #require(registered.body), as: UTF8.self) == #"{"environment":"production","live_activity_start_token":"c0de","platform":"ios"}"#)
+}
+
+@Test func anActivityPushTokenIsFiledUnderItsActivityAndDevice() throws {
+    let api = ShiplineAPI(token: "t")
+    let registered = api.registerLiveActivity(key: "2026-12-08-1", device: PushDeviceToken(Data([0x0a, 0xff])), pushToken: PushDeviceToken(Data([0xbe, 0xef])))
+    #expect(registered.method == .put)
+    #expect(registered.url.absoluteString == "https://shipline.scowalt.com/v1/live-activities/2026-12-08-1/devices/0aff")
+    #expect(String(decoding: try #require(registered.body), as: UTF8.self) == #"{"push_token":"beef"}"#)
+}

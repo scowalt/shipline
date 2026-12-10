@@ -1,17 +1,26 @@
+import ShiplineCore
 import ShiplineKit
 import SwiftUI
 import UIKit
 
 final class ShiplineAppDelegate: NSObject, UIApplicationDelegate {
     func application(_ application: UIApplication, didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
-        if !ProcessInfo.processInfo.arguments.contains(DemoShipmentSource.launchArgument) {
+        let arguments = ProcessInfo.processInfo.arguments
+        if arguments.contains(DemoShipmentSource.launchArgument) {
+            let scenes = SampleDeliveryDays.scenes(in: arguments)
+            Task { await LiveActivities.shared.startSamples(scenes.isEmpty ? [.three] : scenes) }
+        } else {
+            LiveActivities.shared.observe()
             Task { await PushRegistration.start() }
         }
         return true
     }
 
     func application(_ application: UIApplication, didRegisterForRemoteNotificationsWithDeviceToken deviceToken: Data) {
-        Task { await PushRegistration.didRegister(deviceToken: deviceToken) }
+        Task {
+            await PushRegistration.didRegister(deviceToken: deviceToken)
+            await LiveActivities.shared.deviceTokenChanged()
+        }
     }
 }
 
@@ -23,6 +32,9 @@ struct ShiplineApp: App {
     var body: some Scene {
         WindowGroup {
             DeliveryListView(store: store)
+                .onChange(of: store.shipments) { _, shipments in
+                    Task { await LiveActivities.shared.endFinished(shipments) }
+                }
         }
     }
 }
