@@ -9,11 +9,12 @@ public enum SampleDeliveryDays {
         case three
         case landing
         case landed
+        case late
 
         public var place: String {
             switch self {
             case .one: "Parents"
-            case .two, .three, .landing, .landed: "SoMA"
+            case .two, .three, .landing, .landed, .late: "SoMA"
             }
         }
     }
@@ -27,7 +28,8 @@ public enum SampleDeliveryDays {
         let hour = 3_600
         let seconds = Int(now.timeIntervalSince1970)
         let nextHour = Int((calendar.dateInterval(of: .hour, for: now)?.end ?? now).timeIntervalSince1970)
-        let truckLeft = Int((calendar.dateInterval(of: .hour, for: now)?.start ?? now).timeIntervalSince1970) - 3 * hour + 11 * 60
+        let thisHour = Int((calendar.dateInterval(of: .hour, for: now)?.start ?? now).timeIntervalSince1970)
+        let truckLeft = thisHour - 3 * hour + 11 * 60
         func package(_ id: String, _ title: String, _ carrier: Carrier, _ phase: DeliveryLiveState.Phase, due: DeliveryLiveState.Due? = nil, depot: String? = "New York, NY", outSince: Int? = nil) -> DeliveryLiveState {
             DeliveryLiveState(id: "demo_live_\(id)", title: title, carrier: carrier, phase: phase, outSince: outSince ?? truckLeft, due: due, depot: depot)
         }
@@ -47,6 +49,12 @@ public enum SampleDeliveryDays {
             return DeliveryDay([thermometer(.out), toothpaste(.out), henley(.delivered(at: deliveredAt))])
         case .landed:
             return DeliveryDay([henley(.delivered(at: deliveredAt)), thermometer(.delivered(at: deliveredAt)), toothpaste(.delivered(at: deliveredAt))])
+        case .late:
+            return DeliveryDay([
+                package("henley", "Thermal henley", .usps, .late, due: .window(start: thisHour - 4 * hour, end: thisHour)),
+                package("thermometer", "Folding probe thermometer", .usps, .late, due: .by(deadline: thisHour - 40 * 60)),
+                riceCooker,
+            ])
         }
     }
 }

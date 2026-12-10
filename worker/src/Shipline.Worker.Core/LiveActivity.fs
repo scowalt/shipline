@@ -6,6 +6,7 @@ open Shipline.Worker.Core.Json
 type Phase =
     | Out
     | Nearby
+    | Late
     | Delivered of at: int
     | Attempted
     | Delayed
@@ -58,7 +59,8 @@ let private windowLead = 3 * hour
 let isOut (phase: Phase) =
     match phase with
     | Out
-    | Nearby -> true
+    | Nearby
+    | Late -> true
     | Delivered _
     | Attempted
     | Delayed -> false
@@ -101,7 +103,13 @@ let private startRule (zone: Zones.Zone) (day: string) (outSince: int) (due: Due
         | None -> []
     List.max (outSince :: Zones.unixAt zone (wallOn day earliestStart) :: promise)
 
-let private run (zoneOf: string option -> Zones.Zone) (p: Package) : Run option =
+let private hasPassed (now: int) (due: Due option) =
+    match due with
+    | Some(Window(_, finish)) -> now >= finish
+    | Some(By deadline) -> now >= deadline
+    | None -> false
+
+let private run (zoneOf: string option -> Zones.Zone) (now: int) (p: Package) : Run option =
     let timed = p.Events |> List.choose (fun e -> Zones.unixOf e.OccurredAt |> Option.map (fun t -> t, e))
     let scans = timed |> List.filter (fun (_, e) -> e.Status = Tracking.OutForDelivery)
     if List.isEmpty scans then
@@ -118,18 +126,21 @@ let private run (zoneOf: string option -> Zones.Zone) (p: Package) : Run option 
             |> List.sort
             |> List.tryHead
             |> Option.defaultValue (timed |> List.map fst |> List.max)
+        let due = dueOn zone day p
         let phase =
             match p.Status with
             | Tracking.Delivered
-            | Tracking.ReadyForPickup -> Delivered landedAt
-            | Tracking.AttemptFailed -> Attempted
+            | Tracking.ReadyForPickup -> Some(Delivered landedAt)
+            | Tracking.AttemptFailed -> Some Attempted
             | Tracking.Exception
-            | Tracking.ReturnedToSender -> Delayed
-            | Tracking.OutForDelivery
+            | Tracking.ReturnedToSender -> Some Delayed
+            | Tracking.OutForDelivery when driverNearby newestScan -> Some Nearby
+            | Tracking.OutForDelivery when hasPassed now due -> Some Late
+            | Tracking.OutForDelivery -> Some Out
             | Tracking.InTransit
-            | Tracking.PreTransit -> if driverNearby newestScan then Nearby else Out
-        let due = dueOn zone day p
-        Some
+            | Tracking.PreTransit -> None
+        phase
+        |> Option.map (fun phase ->
             { Package = p
               Group = { Day = day; Place = p.Place }
               StartsAt = startRule zone day outSince due
@@ -140,7 +151,7 @@ let private run (zoneOf: string option -> Zones.Zone) (p: Package) : Run option 
                   Phase = phase
                   OutSince = outSince
                   Due = due
-                  Depot = firstScan.Location } }
+                  Depot = firstScan.Location } })
 
 let private rank (row: Row) =
     let dueAt =
@@ -150,7 +161,8 @@ let private rank (row: Row) =
         | None -> Int32.MaxValue
     match row.Phase with
     | Nearby -> 0, 0, row.OutSince
-    | Out -> 1, dueAt, row.OutSince
+    | Out
+    | Late -> 1, dueAt, row.OutSince
     | Attempted
     | Delayed -> 2, 0, row.OutSince
     | Delivered at -> 3, at, row.OutSince
@@ -172,7 +184,7 @@ let private alertFor (rows: Row list) : Push.ActivityAlert =
 
 let decide (packages: Package list) (running: Running list) (now: int) : Decision list =
     let zoneOf = zoneOfPlace packages
-    let runs = packages |> List.choose (run zoneOf)
+    let runs = packages |> List.choose (run zoneOf now)
     let byId = runs |> List.map (fun r -> r.Package.Id, r) |> Map.ofList
     let today (place: string option) = Zones.dayOf (zoneOf place) now
     let current = runs |> List.filter (fun r -> r.Group.Day = today r.Group.Place)
@@ -186,6 +198,8 @@ let decide (packages: Package list) (running: Running list) (now: int) : Decisio
             |> ordered
         if today activity.Group.Place <> activity.Group.Day || now >= activity.StartedAt + activityLimit then
             Some(End(activity.Key, rows, now))
+        elif List.isEmpty rows then
+            Some(End(activity.Key, activity.Rows, now))
         elif not (List.exists (fun (row: Row) -> isOut row.Phase) rows) then
             Some(End(activity.Key, rows, now + lingerWhenDone))
         elif rows <> activity.Rows then
@@ -219,6 +233,7 @@ let private phaseJson (phase: Phase) : Json =
     match phase with
     | Out -> JObject [ "out", JObject [] ]
     | Nearby -> JObject [ "nearby", JObject [] ]
+    | Late -> JObject [ "late", JObject [] ]
     | Delivered at -> JObject [ "delivered", JObject [ "at", number at ] ]
     | Attempted -> JObject [ "attempted", JObject [] ]
     | Delayed -> JObject [ "delayed", JObject [] ]
@@ -264,6 +279,7 @@ let private phaseIn (json: Json) : Phase option =
     match json with
     | JObject [ "out", _ ] -> Some Out
     | JObject [ "nearby", _ ] -> Some Nearby
+    | JObject [ "late", _ ] -> Some Late
     | JObject [ "attempted", _ ] -> Some Attempted
     | JObject [ "delayed", _ ] -> Some Delayed
     | JObject [ "delivered", at ] -> whole (field "at" at) |> Option.map Delivered

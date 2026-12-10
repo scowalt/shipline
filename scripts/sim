@@ -29,7 +29,12 @@ set -euo pipefail
 udid() { xcrun simctl list devices -j | jq -r --arg n "$1" ".devices[][] | select(.name == \$n and .isAvailable) | .udid" | head -1; }'
 
 build() {
-  (cd "$root" && xtool dev build --triple arm64-apple-ios-simulator "$@")
+  local push=()
+  if [[ ${1:-} == --push ]]; then
+    push=(SHIPLINE_SIM_PUSH_ENTITLEMENTS="$root/Support/Shipline.entitlements")
+    shift
+  fi
+  (cd "$root" && env "${push[@]}" xtool dev build --triple arm64-apple-ios-simulator "$@")
 }
 
 ship() {
@@ -196,10 +201,14 @@ case ${1:-} in
   smoke) smoke ;;
   snapshot) snapshot ;;
   exec) shift; exec_remote "$@" ;;
-  run) shift; build; ship; boot >/dev/null; install; launch "$@" ;;
+  run)
+    shift
+    if [[ ${1:-} == --push ]]; then shift; build --push; else build; fi
+    ship; boot >/dev/null; install; launch "$@"
+    ;;
   shutdown) shutdown ;;
   *)
-    echo "usage: scripts/sim {build|ship|boot|install|launch [args]|screenshot <png>|frame <png> [expand]|ui|smoke|snapshot|exec <cmd>|run [args]|shutdown}" >&2
+    echo "usage: scripts/sim {build [--push]|ship|boot|install|launch [args]|screenshot <png>|frame <png> [expand]|ui|smoke|snapshot|exec <cmd>|run [--push] [args]|shutdown}" >&2
     exit 2
     ;;
 esac

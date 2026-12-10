@@ -30,13 +30,14 @@ public struct DeliveryLiveState: Codable, Hashable, Identifiable, Sendable {
     public enum Phase: Codable, Hashable, Sendable {
         case out
         case nearby
+        case late
         case delivered(at: Int)
         case attempted
         case delayed
 
         public var isOut: Bool {
             switch self {
-            case .out, .nearby: true
+            case .out, .nearby, .late: true
             case .delivered, .attempted, .delayed: false
             }
         }
@@ -147,6 +148,7 @@ extension DeliveryLiveState {
     func line(calendar: Calendar) -> DeliveryDay.Line {
         let (symbol, tone): (String, DeliveryDay.Tone) = switch phase {
         case .out, .nearby: ("truck.box.fill", .out)
+        case .late: ("truck.box.fill", .problem)
         case .delivered: ("checkmark.circle.fill", .done)
         case .attempted: ("door.left.hand.closed", .problem)
         case .delayed: ("exclamationmark.triangle.fill", .problem)
@@ -160,12 +162,26 @@ extension DeliveryLiveState {
         case .delivered(let at): DeliveryDay.Badge(text: ClockText.time(at, calendar: calendar, meridiem: meridiem), tone: .done)
         case .attempted: DeliveryDay.Badge(text: "Retry", tone: .problem)
         case .delayed: DeliveryDay.Badge(text: "Delayed", tone: .problem)
-        case .out:
-            switch due {
-            case .window(let start, let end): DeliveryDay.Badge(text: ClockText.window(start, end, calendar: calendar, meridiem: meridiem), tone: .out)
-            case .by(let deadline): DeliveryDay.Badge(text: "by \(ClockText.time(deadline, calendar: calendar, meridiem: meridiem))", tone: .out)
-            case nil: DeliveryDay.Badge(text: carrier.displayName, tone: .quiet)
+        case .late:
+            if meridiem, let due = dueText(calendar: calendar, meridiem: meridiem) {
+                DeliveryDay.Badge(text: "late, was \(due)", tone: .problem)
+            } else {
+                DeliveryDay.Badge(text: "late", tone: .problem)
             }
+        case .out:
+            if let due = dueText(calendar: calendar, meridiem: meridiem) {
+                DeliveryDay.Badge(text: due, tone: .out)
+            } else {
+                DeliveryDay.Badge(text: carrier.displayName, tone: .quiet)
+            }
+        }
+    }
+
+    private func dueText(calendar: Calendar, meridiem: Bool) -> String? {
+        switch due {
+        case .window(let start, let end): ClockText.window(start, end, calendar: calendar, meridiem: meridiem)
+        case .by(let deadline): "by \(ClockText.time(deadline, calendar: calendar, meridiem: meridiem))"
+        case nil: nil
         }
     }
 

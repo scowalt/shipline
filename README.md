@@ -69,6 +69,21 @@ delivered, and all delivered. `screenshot` leaves out the Dynamic Island, so
 `aps-environment` from the app and the widget extension before installing,
 because the simulator refuses to launch an ad hoc build that has it.
 
+`build --push` and `run --push` also link `Support/Shipline.entitlements` into
+the app's `__TEXT,__entitlements` section. The simulator reads entitlements
+from that section, so the app gets a Live Activity push-to-start token and real
+APNs sandbox pushes reach it. Launch without `-demo`, because the demo doesn't
+ask for tokens. The app keeps the token in its preferences:
+
+```sh
+scripts/sim run --push
+scripts/sim exec 'c=$(xcrun simctl get_app_container "$SIM" com.scowalt.shipline data)
+  /usr/libexec/PlistBuddy -c "Print :ShiplineLiveActivityStartToken" "$c/Library/Preferences/com.scowalt.shipline.plist"'
+```
+
+Send a `liveactivity` push to that token at `api.sandbox.push.apple.com` with
+the APNs key from Infisical project `shipline`.
+
 ## Mac app
 
 xtool builds iOS only, so `scripts/mac` syncs the source to a Mac over SSH

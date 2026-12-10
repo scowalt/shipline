@@ -61,7 +61,7 @@ const register = (token: string, body: unknown) => api(`/v1/devices/${token}`, {
 
 const liveActivityPushes = () => received.filter((push) => push.pushType === "liveactivity");
 
-test("an out-for-delivery package starts, fills in and ends one live activity", async () => {
+test("out-for-delivery packages start, update and end one live activity", async () => {
   expect((await register(device, { platform: "ios", environment: "sandbox", live_activity_start_token: startToken })).status).toBe(204);
   expect((await register(goneDevice, { platform: "ios", environment: "production", live_activity_start_token: goneStartToken })).status).toBe(204);
   expect((await register(device, { platform: "ios", environment: "sandbox", live_activity_start_token: "nope" })).status).toBe(400);
@@ -97,18 +97,40 @@ test("an out-for-delivery package starts, fills in and ends one live activity", 
   expect((await token(`/v1/live-activities/2001-01-01-1/devices/${device}`, { push_token: activityToken })).status).toBe(404);
   expect((await token(`/v1/live-activities/${key}/devices/${device}`, { push_token: "zz" })).status).toBe(400);
 
+  const second = await api("/v1/shipments", { method: "POST", body: JSON.stringify({ carrier: "amazon", tracking_number: "TBA000000000102", label: "Dress shoes" }) });
+  const { id: shoesId } = (await second.json()) as { id: string };
+  const putShoes = (events: unknown[]) => api(`/v1/shipments/${shoesId}/events`, { method: "PUT", body: JSON.stringify({ source: "device", events }) });
+  received.length = 0;
+  expect((await putShoes([{ ...out, occurred_at: minutesAgo(5) }])).status).toBe(200);
+  const [joined, ...afterJoin] = liveActivityPushes();
+  expect(afterJoin).toEqual([]);
+  expect(joined).toMatchObject({ token: activityToken, priority: "10" });
+  expect(joined.body.aps).toMatchObject({ event: "update", "content-state": { out: 2, delivered: 0 } });
+
   const delivered = { occurred_at: minutesAgo(1), status: "Delivered", summary: "Package delivered to reception.", location: daytimeCity };
+  received.length = 0;
   expect((await put([out, delivered])).status).toBe(200);
+  const [green, ...afterGreen] = liveActivityPushes();
+  expect(afterGreen).toEqual([]);
+  expect(green).toMatchObject({ token: activityToken, topic: "com.scowalt.shipline.push-type.liveactivity", priority: "10" });
+  expect(green.body.aps).toMatchObject({
+    event: "update",
+    "content-state": { out: 1, delivered: 1, packages: [{ id: shoesId, phase: { out: {} } }, { id, phase: { delivered: {} } }] },
+  });
+  expect(await worker.rows("SELECT ended_at FROM live_activity_starts")).toEqual([{ ended_at: null }]);
+
+  received.length = 0;
+  expect((await putShoes([{ ...out, occurred_at: minutesAgo(5) }, delivered])).status).toBe(200);
   const [end, ...extra] = liveActivityPushes();
   expect(extra).toEqual([]);
   expect(end).toMatchObject({ token: activityToken, topic: "com.scowalt.shipline.push-type.liveactivity", priority: "10" });
-  expect(end.body.aps).toMatchObject({ event: "end", "content-state": { out: 0, delivered: 1, packages: [{ id, phase: { delivered: {} } }] } });
+  expect(end.body.aps).toMatchObject({ event: "end", "content-state": { out: 0, delivered: 2 } });
   expect((end.body.aps["dismissal-date"] as number) - (end.body.aps.timestamp as number)).toBe(30 * 60);
 
   expect(await worker.rows("SELECT activity_key, ended_at IS NOT NULL AS ended FROM live_activity_starts")).toEqual([{ activity_key: key, ended: 1 }]);
   expect(await worker.rows("SELECT * FROM live_activities")).toEqual([]);
 
   received.length = 0;
-  expect((await put([out, delivered])).status).toBe(200);
+  expect((await putShoes([{ ...out, occurred_at: minutesAgo(5) }, delivered])).status).toBe(200);
   expect(liveActivityPushes()).toEqual([]);
 }, 60_000);

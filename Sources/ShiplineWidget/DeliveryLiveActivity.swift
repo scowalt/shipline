@@ -147,13 +147,16 @@ private struct ExpandedRows: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
-            ForEach(day.lines(calendar: .current)) { line in
-                HStack(alignment: .firstTextBaseline, spacing: 5) {
-                    Text(line.detail.text)
-                        .fontWeight(.semibold)
-                        .foregroundStyle(line.detail.tone.color())
-                        .frame(width: 82, alignment: .leading)
-                    Text(line.title).lineLimit(1).foregroundStyle(.white.opacity(line.isSettled ? 0.62 : 1))
+            Grid(alignment: .leadingFirstTextBaseline, horizontalSpacing: 5, verticalSpacing: 2) {
+                ForEach(day.lines(calendar: .current)) { line in
+                    GridRow {
+                        Text(line.detail.text)
+                            .fontWeight(.semibold)
+                            .foregroundStyle(line.detail.tone.color())
+                            .fixedSize()
+                            .frame(minWidth: 82, alignment: .leading)
+                        Text(line.title).lineLimit(1).foregroundStyle(.white.opacity(line.isSettled ? 0.62 : 1))
+                    }
                 }
             }
             .font(.system(size: 12))
