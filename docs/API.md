@@ -51,9 +51,13 @@ A relay result writes the day the carrier page names. USPS writes a window into
 its out-for-delivery scan, such as "Expected Delivery Between 12:00pm and
 4:00pm", and the Worker stores it as the window, at the scan's local time. A
 USPS deadline such as "Expected Delivery by 5:30pm" is stored as a window with
-no start, and `GET` shows only its day. A page without a window keeps the stored
-window while it names the same day, and clears it when it names another day or
-none.
+no start, and `GET` shows only its day. FedEx writes the window as
+`estDelTimeWindow`, with its own offset. UPS writes `sdd`, `sdst` and `sdt`, the
+day and the start and end times at the recipient's local time, and the Worker
+adds the delivery city's offset. Either window applies only when it starts
+before it ends on the day the page expects. A page without a window keeps the
+stored window while it names the same day, and clears it when it names another
+day or none.
 
 ## Live Activity
 

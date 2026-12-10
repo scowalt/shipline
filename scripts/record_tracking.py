@@ -9,10 +9,12 @@ PAGES = {
 }
 
 UPS_PACKAGE = ["trackingNumber", "packageStatus", "packageStatusType", "packageStatusCode", "progressBarType", "scheduledDeliveryDate", "deliveredDate", "deliveredTime", "shipmentProgressActivities"]
+UPS_WINDOW = ["sdd", "sdst", "sdt"]
 UPS_SHIP_TO = ["city", "state", "country"]
 UPS_ACTIVITY = ["date", "time", "location", "activityScan", "milestoneName", "actCode", "gmtDate", "gmtTime", "gmtOffset"]
 FEDEX_PACKAGE = ["trackingNbr", "keyStatus", "keyStatusCD", "mainStatus", "statusWithDetails", "estDeliveryDt", "actDeliveryDt", "scanEventList"]
 FEDEX_RECIPIENT = ["city", "stateOrProvinceCode", "countryCode"]
+FEDEX_WINDOW = ["estDelTmWindowStart", "estDelTmWindowEnd"]
 ONTRAC_TRACKING = "https://webtrack.ontrac.com/PackageServices/tracking/{}"
 ONTRAC_PACKAGE = ["Tracking", "ExpectedDeliveryDate", "UtcExpectedDeliveryDateTime", "UtcDeliveryDateTime", "TenderedDate", "Consignee", "Events"]
 ONTRAC_EVENT = ["UtcEventDateTime", "EventCode", "Status", "EventShortDescription", "EventLongDescription", "ZonedEventDateTime", "TimeZone", "City", "State"]
@@ -78,6 +80,7 @@ class TrackingUnavailable(Exception):
     pass
 
 
+TRACK_SECTION = '<div class="track-bar-container">'
 WANTED = {"ups": "/track/api/Track/GetStatus", "fedex": "/track/v2/shipments", "usps": None}
 
 
@@ -103,6 +106,7 @@ def ups(body, number):
     package["shipmentProgressActivities"] = [pick(a, UPS_ACTIVITY) for a in package["shipmentProgressActivities"] or []]
     if found.get("shipToAddress"):
         package["shipToAddress"] = pick(found["shipToAddress"], UPS_SHIP_TO)
+    package.update({key: found[key] for key in UPS_WINDOW if key in found})
     return as_json({"trackDetails": [package]}, number)
 
 
@@ -113,6 +117,8 @@ def fedex(body, number):
     package["scanEventList"] = [pick(e, FEDEX_EVENT) for e in package["scanEventList"] or []]
     if found.get("recipientAddress"):
         package["recipientAddress"] = pick(found["recipientAddress"], FEDEX_RECIPIENT)
+    if found.get("estDelTimeWindow"):
+        package["estDelTimeWindow"] = pick(found["estDelTimeWindow"], FEDEX_WINDOW)
     return as_json({"output": {"packages": [package]}}, number)
 
 
@@ -139,8 +145,17 @@ def record_ontrac(ctx, number, out):
     print(path)
 
 
+def describe_page(markup):
+    title = re.search(r"<title>(.*?)</title>", markup, flags=re.S | re.I)
+    heading = re.search(r"<h1[^>]*>(.*?)</h1>", markup, flags=re.S | re.I)
+    parts = [re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", match.group(1))).strip() for match in (title, heading) if match]
+    return f"{len(markup)} bytes, title and heading: {' | '.join(parts) or 'none'}"
+
+
 def usps_section(markup):
-    start = markup.index('<div class="track-bar-container">')
+    if TRACK_SECTION not in markup:
+        raise TrackingUnavailable(f"usps page has no tracking result ({describe_page(markup)})")
+    start = markup.index(TRACK_SECTION)
     end = markup.index('<div class="tracking-progress-bar-status-container"', start) if '<div class="tracking-progress-bar-status-container"' in markup[start:] else start + 40000
     return re.sub(r"<script.*?</script>|<!--.*?-->", "", markup[start:end], flags=re.S)
 

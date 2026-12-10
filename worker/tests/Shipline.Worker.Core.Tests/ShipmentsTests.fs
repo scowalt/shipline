@@ -329,6 +329,25 @@ let ``a USPS promise is kept at the delivery city's local time with its day`` ()
     Assert.Equal({ Date = None; WindowStart = None; WindowEnd = None }, estimateColumns None)
 
 [<Fact>]
+let ``a UPS or FedEx window is kept at the carrier's local time with its day`` () =
+    for carrier, page, window in
+        [ Ups,
+          fixture "ups/out-for-delivery-window.json",
+          Window("2026-10-08T12:00:00-04:00", "2026-10-08T16:00:00-04:00")
+          Fedex,
+          fixture "fedex/out-for-delivery-window.json",
+          Window("2026-12-02T09:30:00-05:00", "2026-12-02T13:30:00-05:00") ] do
+        match ingest carrier (Fetched page) with
+        | Tracked tracked ->
+            Assert.Equal(Some OutForDelivery, latestStatus (Tracked tracked))
+            Assert.Equal(Some window, tracked.EstimatedDelivery)
+            match window with
+            | Window(start, finish) ->
+                Assert.Equal({ Date = Some(start.Substring(0, 10)); WindowStart = Some start; WindowEnd = Some finish }, estimateColumns tracked.EstimatedDelivery)
+            | _ -> failwith "expected a window"
+        | Unreadable reason -> failwith reason
+
+[<Fact>]
 let ``a USPS page without tracking yet is waiting on the carrier, not an error`` () =
     match ingest Usps (Fetched(fixture "usps/not-available.html")) with
     | Tracked page ->

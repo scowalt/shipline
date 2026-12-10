@@ -1,0 +1,889 @@
+<!DOCTYPE html><html lang="en" class="js flexbox flexboxlegacy canvas canvastext webgl no-touch geolocation postmessage no-websqldatabase indexeddb hashchange history draganddrop websockets rgba hsla multiplebgs backgroundsize borderimage borderradius boxshadow textshadow opacity cssanimations csscolumns cssgradients no-cssreflections csstransforms csstransforms3d csstransitions fontface generatedcontent video audio localstorage sessionstorage webworkers no-applicationcache svg inlinesvg smil svgclippaths"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="alternate" media="handheld" href="https://m.usps.com/m/TrackConfirmAction">
+<link rel="alternate" media="only screen and (max-width: 640px)" href="https://m.usps.com/m/TrackConfirmAction">
+<title>USPS.com® - USPS Tracking®</title>
+<link rel="stylesheet" href="styles/libs/jquery-ui.min.css">
+<link rel="stylesheet" href="styles/default-styles.css">
+<link rel="stylesheet" href="styles/tracking-widget.css">
+<link rel="stylesheet" href="styles/tracking-cross-sell.css">
+<link rel="stylesheet" href="styles/libs/bootstrap.min.css">
+<link rel="stylesheet" href="styles/main.css">
+<link rel="stylesheet" href="styles/tracking-reskin.css">
+<link rel="stylesheet" href="styles/tracking-progress-bar.css">
+</head>
+<body class="tracking_reskin">
+	<div id="tracking_page_wrapper" class="landing_container tracking_reskin">
+<link href="https://tools.usps.com/global-elements/header/css/megamenu-v4.css" type="text/css" rel="stylesheet"> 
+<div class="nav-utility" id="nav-utility">
+	<div class="utility-links" id="utility-header">
+	<a tabindex="0" id="skiptomain" href="#endnav" class="hidden-skip keyboard">Skip to Main Content</a>
+		<div class="lang-select">
+			<a id="link-lang" href="#">
+				<span class="visuallyhidden">Current language:</span>
+				English
+			</a>
+			<ul class="lang-list">
+				<li class="lang-option">
+					<a class="multi-lang-link" tabindex="-1" lang="en" href="javascript:OneLink('en');">English</a>
+				</li>
+				<li class="lang-option">
+					<a class="multi-lang-link" tabindex="-1" lang="es" href="javascript:OneLink('es');">Español</a>
+				</li>
+				<li class="lang-option last">
+					<a class="multi-lang-link" tabindex="-1" href="javascript:OneLink('zh');"><span class="visuallyhidden">Chinese</span></a>
+				</li>
+			</ul>
+		</div>
+		<a id="link-locator" href="https://tools.usps.com/locations/">Locations</a>
+		<a id="link-customer" href="https://www.usps.com/help/contact-us.htm">Support</a>
+		<a id="link-myusps" href="https://informeddelivery.usps.com">Informed Delivery</a>
+		<a id="login-register-header" class="link-reg" href="https://verified.usps.com/login?goto=https%3A%2F%2Ftools.usps.com%2Ftracking%2F%3FtLabels%3D">Register / Sign In</a>
+		<div id="link-cart" style="display: inline-block;"></div>
+	</div>
+</div>
+<div class="global--navigation" id="g-navigation">
+	<a tabindex="-1" name="skipallnav" id="skipallnav" href="#endnav" class="hidden-skip">Skip all category navigation links</a>
+<div class="nav-full">
+  <a class="global-logo" href="https://www.usps.com/" style="vertical-align: baseline;">
+    <img src="https://www.usps.com/global-elements/header/images/utility-header/logo-sb.svg" alt="USPS.com" aria-label="USPS.com">
+  </a>
+	<div class="mobile-header">
+		<a class="mobile-hamburger" href="#"><img src="https://www.usps.com/assets/images/home/hamburger.svg" alt="hamburger menu Icon"></a>
+		<a class="mobile-logo" href="https://www.usps.com/"><img src="https://www.usps.com/assets/images/home/logo_mobile.svg" alt="USPS mobile logo"></a>
+		<a class="mobile-search" href="#"><img src="https://www.usps.com/assets/images/home/search.svg" alt="Search Icon"></a>
+	</div>
+<nav aria-label="Main">
+  	<div class="mobile-log-state">
+		<div id="msign" class="mobile-utility">
+			<div class="mobile-sign"><a href="https://verified.usps.com/login?goto=https%3A%2F%2Ftools.usps.com%2Ftracking%2F%3FtLabels%3D">Sign In</a></div>
+		</div>
+	</div>
+    <ul class="nav-list" role="menubar">
+      <li class="qt-nav menuheader">
+	  	<a tabindex="-1" name="navquicktools" id="navquicktools" href="#navmailship" class="hidden-skip">Skip Quick Tools Links</a>
+		<a aria-expanded="false" role="menuitem" tabindex="0" aria-haspopup="true" class="nav-first-element menuitem" href="#">Quick Tools</a>
+        <div class="">
+			<ul role="menu" aria-hidden="true">
+				<li>
+					<a role="menuitem" tabindex="-1" href="https://tools.usps.com/tracking/">    
+						<img src="https://www.usps.com/assets/images/home/tracking.svg" alt="">
+						<p>Track a Package</p> 
+					</a>
+				</li>
+				<li>
+					<a role="menuitem" tabindex="-1" href="https://informeddelivery.usps.com/">
+						<img src="https://www.usps.com/global-elements/header/images/utility-header/mailman.svg" alt="">
+						<p>Informed Delivery</p>
+					</a>
+				</li>
+				<li>
+					<a role="menuitem" tabindex="-1" href="https://tools.usps.com/locations/">
+						<img src="https://www.usps.com/assets/images/home/location.svg" alt="">
+						<p>Find USPS Locations</p>
+					</a>
+				</li>
+				<li>
+					<a role="menuitem" tabindex="-1" href="https://store.usps.com/store/stamps">
+						<img src="https://www.usps.com/assets/images/home/stamps.svg" alt="">
+						<p>Buy Stamps</p>
+					</a>
+				</li>
+				<li>
+					<a role="menuitem" tabindex="-1" href="https://tools.usps.com/rcas.htm">
+						<img src="https://www.usps.com/global-elements/header/images/book-passport-appt.svg" alt="">
+						<p>Book Passport Appointment</p>
+					</a>
+				</li>				
+				<li>
+					<a role="menuitem" tabindex="-1" href="https://tools.usps.com/schedule-pickup-steps.htm">
+						<img src="https://www.usps.com/assets/images/home/schedule_pickup.svg" alt="">
+						<p>Schedule a Pickup</p>
+					</a>
+				</li>
+				<li>
+					<a role="menuitem" tabindex="-1" href="https://postcalc.usps.com/">
+						<img src="https://www.usps.com/assets/images/home/calculate_price.svg" alt="">
+						<p>Calculate a Price</p>
+					</a>
+				</li>
+				<li>
+					<a role="menuitem" tabindex="-1" href="https://tools.usps.com/zip-code-lookup.htm">
+						<img src="https://www.usps.com/assets/images/home/find_zip.svg" alt="">
+						<p>Look Up a <br>ZIP Code<sup>™</sup></p>
+					</a>
+				</li>
+				<li>
+					<a role="menuitem" tabindex="-1" href="https://holdmail.usps.com/holdmail/">
+						<img src="https://www.usps.com/assets/images/home/holdmail.svg" alt="">
+						<p>Hold Mail</p>
+					</a>
+				</li>
+				<li>	
+					<a role="menuitem" tabindex="-1" href="https://www.usps.com/service-standards/">
+						<img src="https://www.usps.com/global-elements/header/images/transit-time.svg" alt="">
+						<p>Transit Time Map</p>
+					</a>
+				</li>				
+				<li>
+					<a role="menuitem" tabindex="-1" href="https://moversguide.usps.com/?referral=MG82">
+						<img src="https://www.usps.com/assets/images/home/change_address.svg" alt="">
+						<p>Change My Address</p>
+					</a>
+				</li>
+				<li>
+					<a role="menuitem" tabindex="-1" href="https://www.usps.com/manage/po-boxes.htm">
+						<img src="https://www.usps.com/assets/images/home/po_box.svg" alt="">
+						<p>Rent/Renew a <br>PO Box</p>
+					</a>
+				</li>
+				<li>	
+					<a role="menuitem" tabindex="-1" href="https://store.usps.com/store/results/free-shipping-supplies/shipping-supplies/_/N-alnx4jZ7d0v8v">
+						<img src="https://www.usps.com/assets/images/home/free_boxes.svg" alt="">
+						<p>Free Boxes</p>
+					</a>
+				</li>
+				<li>
+					<a role="menuitem" tabindex="-1" href="https://cns.usps.com/">
+						<img src="https://www.usps.com/assets/images/home/featured_clicknship.svg" alt="">
+						<p>Click-N-Ship</p>
+					</a>
+				</li>
+				<li>
+					<a role="menuitem" tabindex="-1" href="https://tools.usps.com/hscode">
+						<img src="https://www.usps.com/assets/images/home/hs-code-search.svg" alt="">
+						<p>Look Up HS&nbsp;Codes</p>
+					</a>
+				</li>				
+			</ul>
+        </div>
+      </li>
+      <li class="menuheader">
+	  	<a tabindex="-1" name="navmailship" id="navmailship" href="#navtrackmanage" class="hidden-skip">Skip Send Links</a>
+		<a id="mail-ship-width" aria-expanded="false" class="menuitem" role="menuitem" tabindex="0" aria-haspopup="true" href="https://www.usps.com/ship/">Send</a>
+        <div class="repos">
+          <ul role="menu" aria-hidden="true" class="tools">
+            <h3>Tools</h3>
+            <li class="tool-cns"><a role="menuitem" tabindex="-1" href="https://cns.usps.com/">Click-N-Ship</a></li>
+            <li class="tool-stamps"><a role="menuitem" tabindex="-1" href="https://store.usps.com/store/">Stamps &amp; Supplies</a></li>
+            <li class="tool-zip"><a role="menuitem" tabindex="-1" href="https://tools.usps.com/zip-code-lookup.htm">Look Up a ZIP Code<sup>™</sup></a></li>			
+            <li class="tool-calc"><a role="menuitem" tabindex="-1" href="https://postcalc.usps.com/">Calculate a Price</a></li>
+            <li class="tool-pick"><a role="menuitem" tabindex="-1" href="https://tools.usps.com/schedule-pickup-steps.htm">Schedule a Pickup</a></li>
+            <li class="tool-find"><a role="menuitem" tabindex="-1" href="https://tools.usps.com/locations/">Find USPS Locations</a></li>
+            <li class="tool-track"><a role="menuitem" tabindex="-1" href="https://tools.usps.com/tracking/">Tracking</a></li>
+            <li class="tool-ssm"><a role="menuitem" tabindex="-1" href="https://www.usps.com/service-standards/">Transit Time Map</a></li>			
+          </ul>
+          <ul role="menu" aria-hidden="true">
+            <h3>Learn About</h3> 
+            <li><a role="menuitem" tabindex="-1" href="https://www.usps.com/ship/">Sending</a></li>
+				<ul>
+					<li><a role="menuitem" tabindex="-1" href="https://www.usps.com/ship/letters.htm">Sending Mail</a></li>
+					<li><a role="menuitem" tabindex="-1" href="https://www.usps.com/ship/packages.htm">Sending Packages</a></li>
+					<li><a role="menuitem" tabindex="-1" href="https://www.usps.com/ship/insurance-extra-services.htm">Insurance &amp; Extra Services</a></li>
+					<li><a role="menuitem" tabindex="-1" href="https://www.usps.com/ship/shipping-restrictions.htm">Shipping Restrictions</a></li>				
+				</ul>
+            <li><a role="menuitem" tabindex="-1" href="https://www.usps.com/ship/online-shipping.htm">Online Shipping</a></li>
+				<ul>
+					<li><a role="menuitem" tabindex="-1" href="https://www.usps.com/smart-lockers/package-shippers.htm">Ship to USPS Smart Locker</a></li>
+					<li><a role="menuitem" tabindex="-1" href="https://www.usps.com/ship/label-broker.htm">Label Broker</a></li>		
+				</ul>
+            <li><a role="menuitem" tabindex="-1" href="https://www.usps.com/ship/custom-mail.htm">Custom Mail, Cards, &amp; Envelopes</a></li>
+            <li><a role="menuitem" tabindex="-1" href="https://www.usps.com/business/prices.htm">Postage Prices</a></li>			
+          </ul>
+		  <ul role="menu" aria-hidden="true">
+            <h3 aria-hidden="true" class="desktop-only">&nbsp;</h3>
+			<li><a role="menuitem" tabindex="-1" href="https://www.usps.com/ship/mail-shipping-services.htm">Mail &amp; Shipping Services</a></li>
+				<ul>
+				  <li><a role="menuitem" tabindex="-1" href="https://www.usps.com/ship/priority-mail-express.htm">Priority Mail Express</a></li>
+				  <li><a role="menuitem" tabindex="-1" href="https://www.usps.com/ship/priority-mail.htm">Priority Mail</a></li>
+				  <li><a role="menuitem" tabindex="-1" href="https://www.usps.com/ship/ground-advantage.htm">USPS Ground Advantage</a></li>				  
+				  <li><a role="menuitem" tabindex="-1" href="https://www.usps.com/ship/first-class-mail.htm">First-Class Mail</a></li>
+				  <li><a role="menuitem" tabindex="-1" href="https://www.usps.com/ship/apo-fpo-dpo.htm">Military &amp; Diplomatic Mail</a></li>
+			   </ul>
+            <li><a role="menuitem" tabindex="-1" href="https://www.usps.com/manage/package-intercept.htm">Redirecting a Package</a></li>			   
+            <li><a role="menuitem" tabindex="-1" href="https://www.usps.com/shop/money-orders.htm">Money Orders</a></li>
+			<li><a role="menuitem" tabindex="-1" href="https://www.usps.com/help/claims.htm">Filing a Claim</a></li>
+			<li><a role="menuitem" tabindex="-1" href="https://www.usps.com/help/refunds.htm">Requesting a Refund</a></li>			
+		   <div class="desktop-only mailship-addition"><a role="menuitem" tabindex="-1" href="https://www.usps.com/ship/go-now.htm"><img src="https://www.usps.com/ship/go-now.png" alt=" "><span class="visuallyhidden">Print and ship from home. Start Click-N-Ship.</span></a></div>
+		  </ul>
+		 <form method="get" class="search global-header--search" tabindex="-1" action="https://www.usps.com/search">
+			<span aria-hidden="false" tabindex="-1" class="input--wrap">
+				<label tabindex="-1" class="visuallyhidden" for="global-header--search-track-mail-ship">Search USPS.com</label>
+				<input tabindex="-1" autocomplete="off" placeholder="Search or Enter a Tracking Number" class="search--track-input input--field q global-header--search-track" id="global-header--search-track-mail-ship" maxlength="256" name="q" type="text">
+				<div class="autocorrect"><ul></ul></div>
+				<input tabindex="-1" value="Search" class="input--search search--submit" type="submit">
+			</span>
+			</form>
+        </div>
+      </li>
+      <li class="menuheader">
+	  	<a tabindex="-1" name="navtrackmanage" id="navtrackmanage" href="#navpostalstore" class="hidden-skip">Skip Receive Links</a>
+		<a aria-expanded="false" class="menuitem" role="menuitem" tabindex="0" aria-haspopup="true" href="https://www.usps.com/manage/">Receive</a>
+        <div>
+          <ul role="menu" aria-hidden="true" class="tools">
+            <h3>Tools</h3>
+            <li class="tool-track"><a role="menuitem" tabindex="-1" href="https://tools.usps.com/tracking/">Tracking</a></li>
+            <li class="tool-informed"><a role="menuitem" tabindex="-1" href="https://informeddelivery.usps.com">Informed Delivery</a></li>
+            <li class="tool-intercept"><a role="menuitem" tabindex="-1" href="https://retail-pi.usps.com/retailpi/actions/index.action">Intercept a Package</a></li>
+            <li class="tool-redelivery"><a role="menuitem" tabindex="-1" href="https://tools.usps.com/redelivery.htm">Schedule a Redelivery</a></li>
+            <li class="tool-hold"><a role="menuitem" tabindex="-1" href="https://holdmail.usps.com/holdmail/">Hold Mail</a></li>
+            <li class="tool-change"><a role="menuitem" tabindex="-1" href="https://moversguide.usps.com/?referral=MG80">Change of Address</a></li>
+            <li class="tool-pobol"><a role="menuitem" tabindex="-1" href="https://www.usps.com/manage/po-boxes.htm">Rent or Renew PO Box</a></li>
+          </ul>
+          <ul role="menu" aria-hidden="true">
+            <h3>Learn About</h3>            
+            <li><a role="menuitem" tabindex="-1" href="https://www.usps.com/manage/">Managing Mail</a></li>
+            <li><a role="menuitem" tabindex="-1" href="https://informeddelivery.usps.com/">Informed Delivery</a></li>
+            <li><a role="menuitem" tabindex="-1" href="https://www.usps.com/manage/forward.htm">Forwarding Mail</a></li>
+            <li><a role="menuitem" tabindex="-1" href="https://www.usps.com/manage/package-intercept.htm">Redirecting a Package</a></li>
+			<li><a role="menuitem" tabindex="-1" href="https://www.usps.com/smart-lockers/package-recipients.htm">USPS Smart Lockers</a></li>			
+            <li><a role="menuitem" tabindex="-1" href="https://www.usps.com/manage/po-boxes.htm">PO Boxes</a></li>
+            <li><a role="menuitem" tabindex="-1" href="https://www.usps.com/manage/mailboxes.htm">Mailbox Guidelines</a></li>
+            <li><a role="menuitem" tabindex="-1" href="https://www.usps.com/manage/mail-for-deceased.htm">Mail for the Deceased</a></li>
+			<div class="desktop-only manage-addition"><a role="menuitem" tabindex="-1" href="https://www.usps.com/manage/go-now.htm"><img src="https://www.usps.com/manage/go-now.png" alt=" "></a></div>
+          </ul>
+		  <form tabindex="-1" role="search" method="get" class="search global-header--search  track-manage" action="https://www.usps.com/search">
+			<span tabindex="-1" aria-hidden="false" class="input--wrap">
+				<label tabindex="-1" class="visuallyhidden" for="global-header--search-track-track-manage">Search USPS.com</label>
+				<input tabindex="-1" autocomplete="off" placeholder="Search or Enter a Tracking Number" class="search--track-input input--field q global-header--search-track" id="global-header--search-track-track-manage" maxlength="256" name="q" type="text">
+				<div class="autocorrect"><ul></ul></div>
+				<input tabindex="-1" value="Search" class="input--search search--submit" type="submit">
+			</span>
+			</form>
+        </div>
+      </li>
+      <li class="menuheader">
+	  	<a tabindex="-1" name="navpostalstore" id="navpostalstore" href="#navbusiness" class="hidden-skip">Skip Shop Links</a>
+		<a aria-expanded="false" class="menuitem" role="menuitem" tabindex="0" aria-haspopup="true" href="https://store.usps.com/store">Shop</a>
+        <div class="repos">
+          <ul role="menu" aria-hidden="true" class="tools">
+            <h3>Shop</h3>
+            <li class="tool-stamps"><a role="menuitem" tabindex="-1" href="https://store.usps.com/store/stamps">Stamps</a></li>
+            <li class="tool-supplies"><a role="menuitem" tabindex="-1" href="https://store.usps.com/store/shipping-supplies">Shipping Supplies</a></li>
+            <li class="tool-cards"><a role="menuitem" tabindex="-1" href="https://store.usps.com/store/cards-envelopes">Cards &amp; Envelopes</a></li>
+            <li class="tool-pse"><a role="menuitem" tabindex="-1" href="https://store.usps.com/store/pse/">Personalized Stamped Envelopes</a></li>
+			<li class="tool-coll"><a role="menuitem" tabindex="-1" href="https://store.usps.com/store/collectors">Collectors</a></li>
+            <li class="tool-gifts"><a role="menuitem" tabindex="-1" href="https://store.usps.com/store/gifts">Gifts</a></li>
+            <li class="tool-business"><a role="menuitem" tabindex="-1" href="https://store.usps.com/store/business-supplies">Business Supplies</a></li>
+          </ul>
+          <ul role="menu" aria-hidden="true">
+            <h3>Learn About</h3>
+            <li><a role="menuitem" tabindex="-1" href="https://www.usps.com/shop/money-orders.htm">Money Orders</a></li>
+            <li><a role="menuitem" tabindex="-1" href="https://www.usps.com/shop/returns-exchanges.htm">Returns &amp; Exchanges</a></li>
+            <div class="desktop-only shop-addition">
+              <a role="menuitem" tabindex="-1" href="https://www.usps.com/store/go-now.htm"><img src="https://www.usps.com/store/go-now.png" alt=" "><span class="visuallyhidden">Shop Forever Stamps. Shop now.</span></a>
+			</div>
+          </ul>
+		  <form tabindex="-1" role="search" method="get" class="search global-header--search" action="https://www.usps.com/search">
+			<span tabindex="-1" aria-hidden="false" class="input--wrap">
+				<label class="visuallyhidden" tabindex="-1" for="global-header--search-track-store">Search the Postal Store: Keyword or SKU</label>
+				<input tabindex="-1" autocomplete="off" placeholder="Search the Postal Store: Keyword or SKU" class="search--track-input input--field q global-header--search-track" id="global-header--search-track-store" maxlength="256" name="q" type="text">
+				<div class="autocorrect"><ul></ul></div>
+				<input tabindex="-1" value="Search" class="input--search search--submit" type="submit">
+			</span>
+			</form>
+        </div>
+      </li>
+      <li class="menuheader">
+	  	<a tabindex="-1" name="navbusiness" id="navbusiness" href="#navinternational" class="hidden-skip">Skip Business Links</a>
+		<a aria-expanded="false" class="menuitem" tabindex="0" aria-haspopup="true" role="menuitem" href="https://www.usps.com/business/">Business</a>
+        <div class="repos">
+          <ul role="menu" aria-hidden="true" class="tools">
+            <h3>Tools</h3>
+            <li class="tool-calc"><a role="menuitem" tabindex="-1" href="https://postcalc.usps.com/business">Calculate a Business Price</a></li>
+            <li class="tool-eddm"><a role="menuitem" tabindex="-1" href="https://eddm.usps.com/eddm/customer/routeSearch.action">Every Door Direct Mail</a></li>
+            <li class="tool-ssm"><a role="menuitem" tabindex="-1" href="https://www.usps.com/service-standards/">Transit Time Map</a></li>			
+            <div class="desktop-only business-addition">
+              <a role="menuitem" tabindex="-1" href="https://www.usps.com/business/go-now.htm"><img src="https://www.usps.com/business/go-now.png" alt=" "><span class="visuallyhidden">Grow your business with Every Door Direct Mail. Try EDDM now.</span></a>
+			</div>
+          </ul>
+          <ul role="menu" aria-hidden="true">
+            <h3>Learn About</h3>            
+            <li><a role="menuitem" tabindex="-1" href="https://www.usps.com/business/business-shipping.htm">Business Shipping</a></li>
+            <ul>
+			  <li><a role="menuitem" tabindex="-1" href="https://www.usps.com/business/ground-advantage.htm">Ground Advantage for Business</a></li>
+			  <li><a role="menuitem" tabindex="-1" href="https://www.usps.com/smart-lockers/business.htm">Ship to USPS Smart Locker</a></li>
+			</ul>
+            <li><a role="menuitem" tabindex="-1" href="https://www.usps.com/business/advertise-with-mail.htm">Advertising with Mail</a></li>
+            <ul>
+              <li><a role="menuitem" tabindex="-1" href="https://www.usps.com/business/every-door-direct-mail.htm">Using EDDM</a></li>
+              <li><a role="menuitem" tabindex="-1" href="https://www.usps.com/business/vendors.htm">Mailing &amp; Printing Services</a></li>
+              <li><a role="menuitem" tabindex="-1" href="https://www.usps.com/business/customized-direct-mail.htm">Customized Direct Mail</a></li>
+              <li><a role="menuitem" tabindex="-1" href="https://www.usps.com/business/political-mail.htm">Political Mail</a></li>
+              <li><a role="menuitem" tabindex="-1" href="https://www.usps.com/business/promotions-incentives.htm">Promotions &amp; Incentives</a></li>
+              <li><a role="menuitem" tabindex="-1" href="https://www.usps.com/business/informed-delivery.htm">Informed Delivery Marketing</a></li>
+            </ul>
+          </ul>
+          <ul role="menu" aria-hidden="true">
+            <h3 aria-hidden="true" class="desktop-only">&nbsp;</h3>
+            <li><a role="menuitem" tabindex="-1" href="https://www.usps.com/business/connect/">USPS Connect</a></li>
+            <ul>          
+              <li><a role="menuitem" tabindex="-1" href="https://www.usps.com/business/connect/ecommerce.htm">eCommerce</a></li>
+			  <li><a role="menuitem" tabindex="-1" href="https://www.usps.com/business/connect/local.htm">Local</a></li>
+            </ul>            
+            <li><a role="menuitem" tabindex="-1" href="https://www.usps.com/business/postage-options.htm">Postage Options</a></li>
+            <ul>          
+              <li><a role="menuitem" tabindex="-1" href="https://www.usps.com/business/verify-postage.htm">Verifying Postage</a></li>
+            </ul>
+            <li><a role="menuitem" tabindex="-1" href="https://www.usps.com/business/return-services.htm">Returns Services</a></li>
+            <li><a role="menuitem" tabindex="-1" href="https://www.usps.com/business/label-broker.htm">Label Broker for Business</a></li>			
+            <li><a role="menuitem" tabindex="-1" href="https://www.usps.com/business/international-shipping.htm">International Business Shipping</a></li>
+            <li><a role="menuitem" tabindex="-1" href="https://www.usps.com/business/manage-mail.htm">Managing Business Mail</a></li>
+            <li><a role="menuitem" tabindex="-1" href="https://www.usps.com/business/web-tools-apis/">USPS &amp; Web Tools APIs</a></li>
+            <li><a role="menuitem" tabindex="-1" href="https://www.usps.com/business/prices.htm">Prices</a></li>
+          </ul>
+		  <form tabindex="-1" role="search" method="get" class="search global-header--search business-bottom" action="https://www.usps.com/search">
+			<span tabindex="-1" aria-hidden="false" class="input--wrap">
+				<label tabindex="-1" class="visuallyhidden" for="global-header--search-track-business">Search USPS.com</label>
+				<input tabindex="-1" autocomplete="off" placeholder="Search or Enter a Tracking Number" class="search--track-input input--field q global-header--search-track" id="global-header--search-track-business" maxlength="256" name="q" type="text">
+				<div class="autocorrect"><ul></ul></div>
+				<input tabindex="-1" value="Search" class="input--search search--submit" type="submit">
+			</span>
+			</form>
+        </div>
+      </li>
+      <li class="menuheader">
+		<a tabindex="-1" name="navinternational" id="navinternational" href="#navhelp" class="hidden-skip">Skip International Links</a>
+		<a class="menuitem" tabindex="0" aria-expanded="false" aria-haspopup="true" role="menuitem" href="https://www.usps.com/international/">International</a>
+        <div class="repos">
+          <ul role="menu" aria-hidden="true" class="tools">
+            <h3>Tools</h3>
+            <li class="tool-calc"><a role="menuitem" tabindex="-1" href="https://postcalc.usps.com/?country=10440">Calculate International Prices</a></li>
+            <li class="tool-international-labels"><a role="menuitem" tabindex="-1" href="https://cns.usps.com/">Print International Labels</a></li>
+            <li class="tool-hscodes"><a role="menuitem" tabindex="-1" href="https://tools.usps.com/hscode">Look Up HS Codes</a></li>			
+            <li class="tool-international-forms"><a role="menuitem" tabindex="-1" href="https://cfo.usps.com/cfo-web/labelInformation.html">Print Customs Forms</a></li>			
+            <div class="desktop-only international-addition">
+              <a role="menuitem" tabindex="-1" href="https://www.usps.com/international/go-now.htm"><img src="https://www.usps.com/international/go-now.png" alt=" "><span class="visuallyhidden">Use our online scheduler to make a passport appointment. Schedule Today.</span></a>
+			</div>
+          </ul>
+          <ul role="menu" aria-hidden="true">
+            <h3>Learn About</h3>
+            <li><a role="menuitem" tabindex="-1" href="https://www.usps.com/international/">International Sending</a></li>			         
+            <ul>
+			  <li><a role="menuitem" tabindex="-1" href="https://www.usps.com/international/letters.htm">How to Send a Letter Internationally</a></li>
+			  <li><a role="menuitem" tabindex="-1" href="https://www.usps.com/international/preparing-international-shipments.htm">How to Send a Package Internationally</a></li>					  
+              <li><a role="menuitem" tabindex="-1" href="https://www.usps.com/international/shipping-restrictions.htm">International Shipping Restrictions</a></li>
+			  <li><a role="menuitem" tabindex="-1" href="https://www.usps.com/international/international-how-to.htm">Shipping Internationally Online</a></li>			  
+			  <li><a role="menuitem" tabindex="-1" href="https://www.usps.com/international/insurance-extra-services.htm">International Insurance &amp; Extra Services</a></li>
+			  <li><a role="menuitem" tabindex="-1" href="https://www.usps.com/international/customs-forms.htm">Completing Customs Forms</a></li>
+            </ul>
+            <li><a role="menuitem" tabindex="-1" href="https://www.usps.com/ship/apo-fpo-dpo.htm?pov=international">Military &amp; Diplomatic Mail</a></li>
+            <li><a role="menuitem" tabindex="-1" href="https://www.usps.com/international/money-transfers.htm">Sending Money Abroad</a></li>
+            <li><a role="menuitem" tabindex="-1" href="https://www.usps.com/international/passports.htm">Passports</a></li>
+          </ul>
+          <ul role="menu" aria-hidden="true">
+            <h3 aria-hidden="true" class="desktop-only">&nbsp;</h3>
+            <li><a role="menuitem" tabindex="-1" href="https://www.usps.com/international/mail-shipping-services.htm">Comparing International Shipping Services</a></li>  
+            <ul>
+              <li><a role="menuitem" tabindex="-1" href="https://www.usps.com/international/priority-mail-express-international.htm">Priority Mail Express International</a></li>
+              <li><a role="menuitem" tabindex="-1" href="https://www.usps.com/international/priority-mail-international.htm">Priority Mail International</a></li>
+              <li><a role="menuitem" tabindex="-1" href="https://www.usps.com/international/first-class-package-international-service.htm">First-Class Package International Service</a></li>
+              <li><a role="menuitem" tabindex="-1" href="https://www.usps.com/international/first-class-mail-international.htm">First-Class Mail International</a></li>			  
+            </ul>		
+            <li><a role="menuitem" tabindex="-1" href="https://www.usps.com/help/international-claims.htm">Filing an International Claim</a></li>
+            <li><a role="menuitem" tabindex="-1" href="https://www.usps.com/help/international-refunds.htm">Requesting an International Refund</a></li>			
+          </ul>		  
+		<form tabindex="-1" role="search" method="get" class="search global-header--search" action="https://www.usps.com/search">
+		<span tabindex="-1" aria-hidden="false" class="input--wrap">
+			<label tabindex="-1" class="visuallyhidden" for="global-header--search-track-international">Search USPS.com</label>
+			<input tabindex="-1" autocomplete="off" placeholder="Search or Enter a Tracking Number" class="search--track-input input--field q global-header--search-track" id="global-header--search-track-international" maxlength="256" name="q" type="text">
+			<div class="autocorrect"><ul></ul></div>
+			<input tabindex="-1" value="Search" class="input--search search--submit" type="submit">
+		</span>
+		</form>
+        </div>
+      </li>
+      <li class="menuheader">
+	  	<a tabindex="-1" name="navhelp" id="navhelp" href="#navsearch" class="hidden-skip">Skip Help Links</a>
+		<a aria-expanded="false" class="menuitem" tabindex="0" aria-haspopup="true" role="menuitem" href="https://faq.usps.com/s/">Help</a>
+			<div class="repos">
+			  <ul role="menu" aria-hidden="true">
+				<li><a role="menuitem" tabindex="-1" href="https://faq.usps.com/s/">FAQs</a></li>
+				<li><a role="menuitem" tabindex="-1" href="https://www.usps.com/help/missing-mail.htm">Finding Missing Mail</a></li>
+				<li><a role="menuitem" tabindex="-1" href="https://www.usps.com/help/claims.htm">Filing a Claim</a></li>
+				<li><a role="menuitem" tabindex="-1" href="https://www.usps.com/help/refunds.htm">Requesting a Refund</a></li>
+			  </ul>
+			</div>
+      </li>
+	  <li class="nav-search menuheader">
+	  	<a tabindex="-1" name="navsearch" id="navsearch" href="#endnav" class="hidden-skip">Skip Search</a>
+		<a aria-expanded="false" class="menuitem" tabindex="0" aria-haspopup="true" role="menuitem" href="#">Search USPS.com</a>
+		<div class="repos">
+		<span aria-hidden="false" class="input--wrap-label">
+			<label class="visuallyhidden" for="styleguide-header--search-track">Search USPS.com</label>
+		</span>
+		<form tabindex="-1" role="search" method="get" class="search global-header--search" action="https://www.usps.com/search/results.htm?PNO=1&amp;keyword=">
+			<span tabindex="-1" aria-hidden="false" class="input--wrap">
+				<label tabindex="-1" class="visuallyhidden" for="global-header--search-track-search">Search USPS.com</label>
+				<input tabindex="-1" autocomplete="off" placeholder="Search or Enter a Tracking Number" class="search--track-input input--field q global-header--search-track" id="global-header--search-track-search" maxlength="256" name="q" type="text">
+				<div class="autocorrect"><ul></ul></div>
+				<input tabindex="-1" value="Search" class="input--search search--submit" type="submit">
+			</span>
+		</form>
+		<div class="empty-search">
+			<p>Top Searches</p>
+			<ul>
+			  <li><a role="menuitem" tabindex="-1" href="https://www.usps.com/search/results.htm?PNO=1&amp;keyword=PO%20Boxes">PO BOXES</a></li>
+			  <li><a role="menuitem" tabindex="-1" href="https://www.usps.com/search/results.htm?PNO=1&amp;keyword=Passports">PASSPORTS</a></li>
+			  <li><a role="menuitem" tabindex="-1" href="https://www.usps.com/search/results.htm?PNO=1&amp;keyword=Free%20Boxes">FREE BOXES</a></li>
+			</ul>
+		</div>
+		</div>
+	  </li>
+    </ul>
+  </nav>
+	<div class="search--wrapper-hidden" id="search--display">
+			<span aria-hidden="false" class="input--wrap-label">
+			</span>
+		<form role="search" method="get" class="search global-header--search" action="https://www.usps.com/search/results.htm?PNO=1&amp;keyword=">
+			<span aria-hidden="false" class="input--wrap">
+				<div class="easy-autocomplete search-box">
+					<label class="visuallyhidden" for="global-header--search-track-mob-search">Enter Search term for Search USPS.com</label>
+					<input autocomplete="off" placeholder="Search or Enter a Tracking Number" class="search--track-input input--field q fsrVisible global-header--search-track" id="global-header--search-track-mob-search" maxlength="256" name="q" type="text">
+					<input value="Search" class="input--search search--submit" type="submit">
+				</div>
+                    <div class="autocorrect"><ul></ul></div>
+			</span>
+		</form>
+				<div class="empty-search">
+					<p>Top Searches</p>
+					<ul>
+						<li><a role="menuitem" tabindex="-1" href="https://www.usps.com/search/results.htm?PNO=1&amp;keyword=PO%20Boxes">PO BOXES</a></li>
+						<li><a role="menuitem" tabindex="-1" href="https://www.usps.com/search/results.htm?PNO=1&amp;keyword=Passports">PASSPORTS</a></li>
+						<li><a role="menuitem" tabindex="-1" href="https://www.usps.com/search/results.htm?PNO=1&amp;keyword=Free%20Boxes">FREE BOXES</a></li>
+					</ul>
+				</div>
+	</div>
+	<a name="endnav" id="endnav" class="hidden-skip">&nbsp;</a>
+</div></div>
+		<div class="container-fluid full-subheader">
+			<h1>
+				USPS Tracking<sup>®</sup>
+			</h1>
+			<div class="subheader_links" style="margin-top: 8px;">
+				<a href="#" class="active">Tracking <i class="icon-carat_right"></i></a>
+				<a class="header-faqs" id="faqHeader"><strong>FAQs</strong> <i class="icon-carat_right"></i></a>
+			</div>
+		</div>
+		<div class="container-fluid tracking_form_container">
+			<div class="row">
+				<div class="col-sm-12">
+					<div class="container-fluid informed_delivery_container">
+						<div class="hidden-xs">
+							<a href="https://reg.usps.com/xsell?app=UspsTools&amp;ref=homepageBanner&amp;appURL=https%3A%2F%2Finformeddelivery.usps.com/box/pages/intro/start.action" id="crossSellBanner" class="informed-delivery-content-wrapper" target="_blank">
+								<div class="banner-blue-section">
+									<img src="images/idxs-icon.svg" class="mailman-icon" alt="Icon of a mailman">
+									<p class="banner-header">
+										Track Packages<br>Anytime, Anywhere
+									</p>
+								</div>
+								<div class="banner-gray-section">
+									<p>
+										Get the free Informed Delivery<sup>®</sup> feature to
+										receive automated notifications on your packages
+									</p>
+									<button class="button informed-delivery-btn" type="">Learn
+										More</button>
+								</div>
+							</a>
+						</div>
+					</div>
+				</div>
+			</div>
+			<div class="row tracking-group">
+                        <div class="col-sm-10">
+                            <div class="form-group">
+                                <textarea class="form-control" id="tracking-input" placeholder="Enter up to 35 tracking or barcode numbers"></textarea>
+                                <div class="help-block with-errors maxTrackingReached"></div>
+                            </div>
+                            <span id="descriptionfeedbackErrorMessage" class="error-message textErrorStyle">Please enter a tracking number.</span>
+                        </div>
+                        <div class="col-sm-2 track-btn-ctn">
+                            <button class="button tracking-btn" id="trackBtn" style="margin-top: 24px;" type="submit">Track</button>
+                        </div>
+			</div>
+		</div>
+		<div class="container-fluid accord-container" id="accord-contain">
+			<div class="row">
+				<div class="col-sm-12 accord-column">
+					<div class="panel-group tracking-number-collapse mobileAccordion" id="accordion" role="tablist" aria-multiselectable="true">
+						<div class="panel panel-default panel-first">
+							<div class="panel-heading collapser" role="tab" data-parent="#accordion" aria-expanded="true" aria-contro="">
+								<h4 class="panel-title">
+									<a role="button" href="#" tabindex="0" data-parent="#accordion" aria-expanded="true" aria-controls="collapseOne" class="collapsed" id="headingOneAnchor"> <span class="panel-word">What does my tracking number look
+											like?</span> <span role="button" data-parent="#accordion" aria-expanded="true" aria-controls="collapseOne" class="down-arr"><span class="icon-carat_down"></span></span><span role="button" data-parent="#accordion" aria-expanded="true" aria-controls="collapseOne" class="up-arr"><span class="icon-carat_up"></span></span>
+									</a>
+								</h4>
+							</div>
+							<div class="panel-collapse collapse" role="tabpanel">
+								<div class="panel-body mini_faq sample-number-panel">
+									<div class="container-fluid">
+										<div class="row">
+											<div class="col-sm-6">
+												<h5>
+													<span>Service</span> <i class="tabletOnly">/</i> <span>Sample
+														Number</span>
+												</h5>
+												<p>
+													<span class="service">USPS Tracking<sup>®</sup></span>
+													<span class="sample">9400 1000 0000 0000 0000 00</span>
+												</p>
+												<p>
+													<span class="service">Priority Mail<sup>®</sup></span>
+													<span class="sample">9205 5000 0000 0000 0000 00</span>
+												</p>
+												<p>
+													<span class="service">Certified Mail<sup>®</sup></span>
+													<span class="sample">9407 3000 0000 0000 0000 00</span>
+												</p>
+												<p>
+													<span class="service">Collect On Delivery Hold For
+														Pickup</span> <span class="sample">9303 3000 0000 0000
+														0000 00</span>
+												</p>
+												<p>
+												</p>
+											</div>
+											<div class="col-sm-6">
+												<h5 class="desktopOnly">
+													<span>Service</span> <i class="tabletOnly">/</i> <span>Sample
+														Number</span>
+												</h5>
+												<p>
+													<span class="service">Priority Mail Express
+														International<sup>®</sup>
+													</span> <span class="sample">EC 000 000 000 US</span>
+												</p>
+												<p>
+													<span class="service">Priority Mail Express<sup>®</sup></span>
+													<span class="sample">9270 1000 0000 0000 0000 00 <br>
+														EA 000 000 000 US
+													</span>
+												</p>
+												<p>
+													<span class="service">Priority Mail International<sup>®</sup></span>
+													<span class="sample">CP 000 000 000 US</span>
+												</p>
+												<p>
+													<span class="service">Registered Mail™</span> <span class="sample">9208 8000 0000 0000 0000 00</span>
+												</p>
+												<p>
+													<span class="service">Signature Confirmation™</span>
+													<span class="sample">9202 1000 0000 0000 0000 00</span>
+												</p>
+											</div>
+										</div>
+									</div>
+								</div>
+							</div>
+						</div>
+						<div class="panel panel-default">
+							<div class="panel-heading collapser" role="tab" data-parent="#accordion" aria-expanded="true" aria-controls="collapseone">
+								<h4 class="panel-title">
+									<a role="button" href="#" tabindex="0" data-parent="#accordion" aria-expanded="true" aria-controls="collapseone" class="collapsed"> <span class="panel-word">Where
+											do I find my tracking number?</span> <span role="button" data-parent="#accordion" aria-expanded="true" aria-controls="collapseOne" class="down-arr"> <span class="icon-carat_down"></span>
+									</span> <span role="button" tabindex="0" data-parent="#accordion" aria-expanded="true" aria-controls="collapseOne" class="up-arr"> <span class="icon-carat_up"> </span>
+									</span>
+									</a>
+								</h4>
+							</div>
+							<div class="panel-collapse collapse" role="tabpanel">
+								<div class="panel-body mini_faq">
+									<h5>Your tracking number can be found in the following
+										places:</h5>
+									<div class="container-fluid">
+										<div class="row">
+											<div class="col-sm-6">
+												<ul class="show-bullets">
+													<li><span>Your Post Office™ shipping
+															receipt </span></li>
+													<li><span>Your sales receipt if you bought
+															insurance at the Post Office™ </span></li>
+													<li><span>Your email confirmation if you
+															shipped from USPS.com </span></li>
+												</ul>
+											</div>
+											<div class="col-sm-6">
+												<ul class="show-bullets">
+													<li><span>The shipping confirmation email you
+															received from an online retailer </span></li>
+													<li><span>The bottom peel-off portion of your
+															USPS Tracking<sup>®</sup> label
+													</span></li>
+												</ul>
+											</div>
+										</div>
+									</div>
+								</div>
+							</div>
+						</div>
+						<div class="panel panel-default">
+							<div class="panel-heading collapser" role="tab" data-parent="#accordion" aria-expanded="true" aria-controls="collapseone">
+								<h4 class="panel-title">
+									<a role="button" href="#" tabindex="0" data-parent="#accordion" aria-expanded="true" aria-controls="collapseone" class="collapsed"> <span class="panel-word">How can
+											I leave delivery instructions?</span> <span role="button" data-parent="#accordion" aria-expanded="true" aria-controls="collapseOne" class="down-arr"> <span class="icon-carat_down"></span>
+									</span> <span role="button" tabindex="0" data-parent="#accordion" aria-expanded="true" aria-controls="collapseOne" class="up-arr"> <span class="icon-carat_up"> </span>
+									</span>
+									</a>
+								</h4>
+							</div>
+							<div class="panel-collapse collapse" role="tabpanel">
+								<div class="panel-body mini_faq">
+									<p style="margin-top: 30px;">If a package qualifies for the
+										USPS Delivery Instructions™ service, you can tell USPS
+										where to leave a package at your address, send it to a
+										different address, or send it to your Post Office.</p>
+									<p style="margin-top: 20px;">
+										Click <strong>Change Delivery Instructions</strong> on the
+										tracking results page to leave your request. If you do not see
+										the <strong>Change Delivery Instructions</strong> link, your
+										package is not eligible for the Delivery Instructions service.
+									</p>
+									<h5>
+										<strong>No "Delivery Instructions" Link</strong>
+									</h5>
+									<p style="margin-top: 20px;">There are several reasons a
+										package may not be eligible for Delivery Instructions.</p>
+									<p style="margin-top: 20px; margin-bottom: 20px;">Ineligible
+										packages may have:</p>
+									<div class="container-fluid">
+										<div class="row">
+											<div class="col-sm-4">
+												<ul class="show-bullets">
+													<li><span>Already left the Post Office for
+															delivery </span></li>
+													<li><span>A Hold Mail request</span></li>
+													<li><span>A Forward Mail request</span></li>
+												</ul>
+											</div>
+											<div class="col-sm-4">
+												<ul class="show-bullets">
+													<li><span>A military (APO/FPO) or DPO address</span></li>
+													<li><span>An international sender</span></li>
+													<li><span>A Delivery Signature request</span></li>
+												</ul>
+											</div>
+											<div class="col-sm-4">
+												<ul class="show-bullets">
+													<li><span>A Collect on Delivery (COD) request</span></li>
+													<li><span>An active USPS Package Intercept®
+															order</span></li>
+													<li><span>Insurance for $500 or more</span></li>
+												</ul>
+											</div>
+										</div>
+									</div>
+									<h5>
+										<a href="http://faq.usps.com/?articleId=220721" target="_blank">Delivery Instructions FAQs</a>
+									</h5>
+								</div>
+							</div>
+						</div>
+					</div>
+				</div>
+			</div>
+		</div>
+		<div class="container-fluid find-FAQs hidden-xs">
+			<div class="row">
+				<div class="col-sm-12">
+					<h2>Can’t find what you’re looking for?</h2>
+					<p>Go to our FAQs section to find answers to your tracking
+						questions.</p>
+					<a href="#" id="idxsFAQBtn" class="button">FAQs</a>
+				</div>
+			</div>
+		</div>
+		<div class="modal fade in" id="track-package-modal" data-backdrop="static" data-keyboard="false" role="dialog" tabindex="-1" style="display: none;">
+			<div class="modal-dialog medium">
+				<div class="modal-content modal-container">
+					<div class="modal-header">
+						<a href="#" type="button" class="close" data-dismiss="modal" tabindex="0"><span class="visuallyhidden">Close Modal</span></a>
+						<h3 class="modal-title">Track Your Packages Automatically</h3>
+					</div>
+					<div class="modal-body">
+						<div class="body-content">
+							<p>
+								Get the free Informed Delivery<sup>®</sup> feature to track
+								all your incoming packages automatically with email alerts. You
+								can also add and manage packages you've shipped using the online
+								dashboard or app. Learn more about <a href="https://informeddelivery.usps.com/box/pages/intro/start.action" class="inline-link right-chevron">Informed Delivery</a>
+							</p>
+							<div class="radio-wrap required-field">
+								<span role="alert" class="error-message">Please make a
+									selection before continuing.</span>
+								<div class="radio-container signup-confirm">
+									<input id="trackradio1" type="radio" class="radio-button" name="track-package-rb" tabindex="0"> <label for=""><strong>Yes,
+											I would like to sign up.</strong></label>
+									<p class="signup-txt">Mail and packages will begin to
+										populate your dashboard and daily notifications in 2 to 5
+										business days. You may unsubscribe at any time.</p>
+								</div>
+								<div class="radio-container">
+									<input id="trackradio2" type="radio" class="radio-button" name="track-package-rb" tabindex="0"> <label for=""><strong>No,
+											I am not interested at this time.</strong></label>
+								</div>
+							</div>
+						</div>
+					</div>
+					<div class="modal-buttons">
+						<div class="button-container">
+							<button id="crossSellSubmit" class="button submit-btn" type="" tabindex="0">Submit</button>
+						</div>
+					</div>
+				</div>
+			</div>
+		</div>
+	</div>
+	<div class="container-fluid find-FAQs mobileOnly">
+		<div class="row">
+			<div class="col-sm-12">
+				<h2>Can’t find what you’re looking for?</h2>
+				<p>Go to our FAQs section to find answers to your tracking
+					questions.</p>
+				<a href="https://faq.usps.com/s/article/Where-is-my-package" class="button" target="blank">FAQs</a>
+			</div>
+		</div>
+	</div>
+<div id="global-footer--wrap" class="global-footer--wrap">
+<link type="text/css" rel="stylesheet" href="https://tools.usps.com/global-elements/footer/css/main-sb.css">
+<link type="text/css" rel="stylesheet" href="https://tools.usps.com/global-elements/footer/css/footer-sb.css">
+<footer class="global-footer">
+<a href="https://www.usps.com/" class="global-footer--logo-link"></a>
+<nav aria-label="footer" class="global-footer--navigation">
+<ol>
+<li style="color:#333366;" class="global-footer--navigation-category">
+						Helpful Links
+						<ol class="global-footer--navigation-options">
+<li>
+<a href="https://www.usps.com/help/contact-us.htm">Contact Us</a>
+</li>
+<li>
+<a href="https://www.usps.com/globals/site-index.htm">Site Index</a>
+</li>
+<li>
+<a href="https://faq.usps.com/s/">FAQs</a></li>
+<li style="margin-top: 15px;width: 100%;color:#333366;" class="global-footer--navigation-category">
+									USPS Jobs
+									<ol class="global-footer--navigation-options">
+<li>
+<a href="https://about.usps.com/careers/">Careers</a>
+</li>
+</ol>
+</li>
+</ol>
+</li>
+</ol>
+<ol style="display:inline;">	
+<li style="color:#333366;" class="global-footer--navigation-category">
+						On About.USPS.com
+						<ol class="global-footer--navigation-options">
+<li>
+<a href="https://about.usps.com/">About USPS Home</a>
+</li>
+<li>
+<a href="https://about.usps.com/newsroom/">Newsroom</a>
+</li>
+<li>
+<a href="https://about.usps.com/newsroom/service-alerts/">USPS Service Updates</a>
+</li>
+<li>
+<a href="https://about.usps.com/resources/">Forms &amp; Publications</a>
+</li>
+<li>
+<a href="https://about.usps.com/what/government-services/">Government Services</a>
+</li>
+<li>
+<a href="https://about.usps.com/what/business-services/rights-permissions/">Rights &amp; Permissions</a>
+</li>
+</ol>
+</li>
+<li style="color:#333366;" class="global-footer--navigation-category">
+						Other USPS Sites
+						<ol class="global-footer--navigation-options">
+<li>
+<a href="https://gateway.usps.com/">Business Customer Gateway</a>
+</li>
+<li>
+<a href="https://www.uspis.gov/">Postal Inspectors</a>
+</li>
+<li>
+<a href="https://www.uspsoig.gov/">Inspector General</a>
+</li>
+<li>
+<a href="https://pe.usps.com">Postal Explorer</a>
+</li>
+<li>
+<a href="https://postalmuseum.si.edu/">National Postal Museum</a>
+</li>
+<li>
+<a href="https://www.usps.com/business/web-tools-apis/">Resources for Developers</a>
+</li>
+<li>
+<a href="https://postalpro.usps.com/">PostalPro</a>
+</li>
+</ol>
+</li>
+<li style="color:#333366;" class="global-footer--navigation-category">
+						Legal Information
+						<ol class="global-footer--navigation-options">
+<li>
+<a href="https://about.usps.com/who/legal/privacy-policy/">Privacy Policy</a>
+</li>
+<li>
+<a href="https://about.usps.com/who/legal/terms-of-use.htm">Terms of Use</a>
+</li>
+<li>
+<a href="https://about.usps.com/who/legal/foia/">FOIA</a>
+</li>
+<li>
+<a href="https://about.usps.com/who/legal/no-fear-act/">No FEAR Act/EEO Contacts</a>
+</li>
+<li>
+<a href="https://about.usps.com/who/legal/fair-chance-act/">Fair Chance Act</a>
+</li>
+<li>
+<a href="https://about.usps.com/who/legal/accessibility-statement/">Accessibility Statement</a>
+</li>
+</ol>
+</li>
+</ol>
+</nav>
+			<div class="global-footer--copyright">Copyright © 2026 USPS.  All Rights Reserved.</div>
+<ul class="global-footer--social">
+<li>
+    <a target="_blank" style="text-decoration: none;" href="https://www.facebook.com/USPS?rf=108501355848630">
+        <img alt="Facebook" src="https://www.usps.com/global-elements/footer/images/facebook_logo.png">
+    </a>
+</li>
+<li>
+	<a target="_blank" style="text-decoration: none;" href="https://www.instagram.com/uspostalservice/?hl=en">
+        <img alt="Instagram" src="https://www.usps.com/global-elements/footer/images/instagram_logo.png">
+    </a>
+</li>
+<li>
+	<a target="_blank" style="text-decoration: none;" href="http://www.pinterest.com/uspsstamps/">
+        <img alt="Pinterest" src="https://www.usps.com/global-elements/footer/images/pinterest_logo.png">
+    </a>
+</li>
+<li>
+    <a target="_blank" style="text-decoration: none;" href="https://www.threads.net/@uspostalservice?hl=en">
+	  <img alt="Threads" src="https://www.usps.com/global-elements/footer/images/threads_logo.png">
+    </a>
+</li>
+<li>
+    <a target="_blank" style="text-decoration: none;" href="https://twitter.com/usps">
+	  <img alt="X" src="https://www.usps.com/global-elements/footer/images/x_logo.png">
+    </a>
+</li>
+<li>
+    <a target="_blank" style="text-decoration: none;" href="https://www.youtube.com/usps">
+     <img alt="Image of Youtube social media icon." src="https://www.usps.com/global-elements/footer/images/youtube_logo.png">
+    </a> 
+</li>
+</ul>
+</footer>
+</div>
+<noscript><iframe src="https://www.googletagmanager.com/ns.html?id=GTM-MVCC8H"
+height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
+</body></html>

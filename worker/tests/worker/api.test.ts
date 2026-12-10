@@ -547,6 +547,22 @@ test("a UPS, FedEx or USPS package out for delivery has its destination city bef
   }
 });
 
+test("a UPS or FedEx package out for delivery stores the window its carrier gives, at the carrier's local time", async () => {
+  const ups = await add("ups", "1Z999AA10123456786", "Boots");
+  const fedex = await add("fedex", "385000000010", "Rice cooker");
+  await claimed();
+  await report([
+    { id: ups.id, body: fixture("ups/out-for-delivery-window.json") },
+    { id: fedex.id, body: fixture("fedex/out-for-delivery-window.json") },
+  ]);
+  const upsOut = await shipment(ups.id);
+  expect(upsOut).toMatchObject({ status: "OutForDelivery", estimated_delivery: "2026-10-08" });
+  expect(upsOut.estimated_window).toEqual({ start: "2026-10-08T12:00:00-04:00", end: "2026-10-08T16:00:00-04:00" });
+  const fedexOut = await shipment(fedex.id);
+  expect(fedexOut).toMatchObject({ status: "OutForDelivery", estimated_delivery: "2026-12-02" });
+  expect(fedexOut.estimated_window).toEqual({ start: "2026-12-02T09:30:00-05:00", end: "2026-12-02T13:30:00-05:00" });
+});
+
 test("a relay poll that moves the estimated day clears a window", async () => {
   const { id } = await add("usps", "9400100000000000000999", "Parcel");
   await claimed();
