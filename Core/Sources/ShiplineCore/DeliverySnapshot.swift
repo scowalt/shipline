@@ -6,13 +6,15 @@ public struct UpcomingDelivery: Codable, Hashable, Identifiable, Sendable {
     public var carrier: Carrier
     public var status: DeliveryStatus
     public var estimate: DeliveryEstimate?
+    public var pickup: PickupInfo?
 
     public init(_ shipment: TrackedShipment) {
         id = shipment.id
         title = shipment.title
         carrier = shipment.carrier
         status = shipment.status
-        estimate = shipment.upcomingEstimate
+        estimate = shipment.shipment.estimate
+        pickup = shipment.pickup
     }
 
     public func arrival(now: Date, calendar: Calendar = .current) -> Arrival {
@@ -34,8 +36,6 @@ public struct DeliverySnapshot: Codable, Hashable, Sendable {
         self.init(writtenAt: writtenAt, deliveries: DeliveryGroups.stableSorted(upcoming, by: DeliveryGroups.expectedOrder).map(UpcomingDelivery.init))
     }
 
-    public var next: UpcomingDelivery? { deliveries.first }
-
     public func encoded() throws -> Data {
         try Self.encoder.encode(self)
     }
@@ -56,18 +56,4 @@ public struct DeliverySnapshot: Codable, Hashable, Sendable {
         decoder.dateDecodingStrategy = .iso8601
         return decoder
     }()
-}
-
-extension Arrival {
-    public var phrase: String? {
-        switch self {
-        case .inDays(0): "Today"
-        case .inDays(1): "Tomorrow"
-        case .inDays(let days): "In \(days) days"
-        case .readyForPickup: "Ready for pickup"
-        case .delivered: "Delivered"
-        case .overdue: "Late"
-        case .unknown: nil
-        }
-    }
 }

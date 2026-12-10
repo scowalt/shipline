@@ -45,8 +45,8 @@ private enum StatusKind: CaseIterable {
         "Desk lamp",
         "Etsy order",
     ])
-    #expect(snapshot.next?.carrier == .amazon)
-    #expect(snapshot.next?.status == .outForDelivery)
+    #expect(snapshot.deliveries.first?.carrier == .amazon)
+    #expect(snapshot.deliveries.first?.status == .outForDelivery)
 }
 
 @Test func theSnapshotSurvivesTheAppGroupFile() throws {
@@ -55,27 +55,8 @@ private enum StatusKind: CaseIterable {
     #expect(try DeliverySnapshot.decode(data) == snapshot)
 }
 
-@Test func anEmptySnapshotHasNoNextDelivery() throws {
+@Test func anEmptySnapshotSurvivesTheAppGroupFile() throws {
     let snapshot = DeliverySnapshot(shipments: [], writtenAt: now)
-    #expect(snapshot.next == nil)
     let data = try snapshot.encoded()
     #expect(try DeliverySnapshot.decode(data).deliveries.isEmpty)
-}
-
-@Test func theNextDeliveryCountsDaysFromTheWidgetsClock() throws {
-    let snapshot = DeliverySnapshot(shipments: SampleShipments.all(now: now, calendar: chicago), writtenAt: now)
-    let shoes = try #require(snapshot.deliveries.first { $0.title == "Running shoes" })
-    #expect(shoes.arrival(now: now, calendar: chicago).phrase == "Tomorrow")
-    #expect(shoes.arrival(now: now + 86_400, calendar: chicago).phrase == "Today")
-    #expect(shoes.arrival(now: now + 2 * 86_400, calendar: chicago).phrase == "Late")
-}
-
-@Test func everyArrivalHasAPhraseExceptAnUnknownOne() {
-    #expect(Arrival.inDays(0).phrase == "Today")
-    #expect(Arrival.inDays(1).phrase == "Tomorrow")
-    #expect(Arrival.inDays(4).phrase == "In 4 days")
-    #expect(Arrival.readyForPickup.phrase == "Ready for pickup")
-    #expect(Arrival.delivered.phrase == "Delivered")
-    #expect(Arrival.overdue.phrase == "Late")
-    #expect(Arrival.unknown.phrase == nil)
 }
