@@ -160,7 +160,7 @@ public enum DeliveryGroups {
         }
     }
 
-    private static func expectedOrder(_ a: TrackedShipment, _ b: TrackedShipment) -> Bool {
+    static func expectedOrder(_ a: TrackedShipment, _ b: TrackedShipment) -> Bool {
         let key = { (s: TrackedShipment) -> Date in
             switch s.status {
             case .readyForPickup, .outForDelivery: return .distantPast
@@ -178,7 +178,7 @@ public enum DeliveryGroups {
         return key(a) > key(b)
     }
 
-    private static func stableSorted(_ shipments: [TrackedShipment], by before: (TrackedShipment, TrackedShipment) -> Bool) -> [TrackedShipment] {
+    static func stableSorted(_ shipments: [TrackedShipment], by before: (TrackedShipment, TrackedShipment) -> Bool) -> [TrackedShipment] {
         shipments.enumerated().sorted { x, y in
             if before(x.element, y.element) { return true }
             if before(y.element, x.element) { return false }

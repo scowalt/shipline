@@ -51,8 +51,9 @@ jobs:
           scripts/sim ship
           scripts/sim boot
           scripts/sim install
-          scripts/sim launch
+          scripts/sim launch -demo
           scripts/sim smoke
+          scripts/sim snapshot
       - name: Screenshot
         if: always()
         run: scripts/sim screenshot "$RUNNER_TEMP/shipline.png" || true
