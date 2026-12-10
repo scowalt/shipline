@@ -14,6 +14,16 @@ extension ShipmentService: ShipmentSource {}
 public struct DemoShipmentSource: ShipmentSource {
     public static let launchArgument = "-demo"
 
+    public static let openArgument = "-open"
+
+    public static var isActive: Bool { ProcessInfo.processInfo.arguments.contains(launchArgument) }
+
+    public static var openedShipmentID: String? {
+        let arguments = ProcessInfo.processInfo.arguments
+        guard isActive, let index = arguments.firstIndex(of: openArgument), arguments.indices.contains(index + 1) else { return nil }
+        return arguments[index + 1]
+    }
+
     private static let readOnly = ShiplineAPIError.invalidRequest("Demo mode doesn't change deliveries.")
 
     public init() {}

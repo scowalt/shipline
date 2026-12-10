@@ -5,7 +5,7 @@ import SwiftUI
 
 @Observable
 final class PlacesModel {
-    static let shared = PlacesModel()
+    static let shared = DemoShipmentSource.isActive ? PlacesModel(demo: [SampleShipments.home]) : PlacesModel()
 
     private static let joinedKey = "placesJoinedSharedList"
     private static let unsentKey = "placesHaveUnsentChanges"
@@ -17,12 +17,22 @@ final class PlacesModel {
     private let service: ShipmentService
     private let defaults: UserDefaults
     private var syncing: Task<Void, Never>?
+    private let isDemo: Bool
 
     init(store: PlaceStore = PlaceStore(), service: ShipmentService = ShipmentService(), defaults: UserDefaults = AppGroup.defaults) {
         self.store = store
         self.service = service
         self.defaults = defaults
         places = store.load()
+        isDemo = false
+    }
+
+    private init(demo places: [Place]) {
+        store = PlaceStore()
+        service = ShipmentService()
+        defaults = AppGroup.defaults
+        self.places = places
+        isDemo = true
     }
 
     func upsert(_ place: Place) {
@@ -45,6 +55,7 @@ final class PlacesModel {
     }
 
     func sync() async {
+        guard !isDemo else { return }
         let previous = syncing
         let next = Task {
             await previous?.value
@@ -55,6 +66,7 @@ final class PlacesModel {
     }
 
     private func changed() {
+        guard !isDemo else { return }
         persist()
         defaults.set(true, forKey: Self.unsentKey)
         Task { await sync() }

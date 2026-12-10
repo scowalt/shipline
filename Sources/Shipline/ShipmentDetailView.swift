@@ -76,7 +76,13 @@ struct ShipmentDetailView: View {
     }
 
     private func details(_ shipment: TrackedShipment) -> some View {
-        List {
+        let route = Route(shipment: shipment, places: places.places)
+        return List {
+            if route.showsMap(status: shipment.status) {
+                Section {
+                    RouteCard(route: route, shipment: shipment).listRowInsets(EdgeInsets())
+                }
+            }
             Section {
                 StatusBadge(status: shipment.status).font(.title3)
                 if let estimate = shipment.upcomingEstimate {

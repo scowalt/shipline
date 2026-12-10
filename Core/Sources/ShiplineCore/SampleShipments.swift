@@ -1,6 +1,22 @@
 import Foundation
 
 public enum SampleShipments {
+    public static let home = Place(
+        id: UUID(uuidString: "00000000-0000-4000-8000-000000000001")!,
+        name: "Home",
+        address: PostalAddress(lines: ["600 Example St", "San Francisco, CA 94107"])
+    )
+
+    public static let coordinates: [String: Coordinate] = [
+        "600 Example St, San Francisco, CA 94107": Coordinate(latitude: 37.7786, longitude: -122.3893),
+        "San Francisco, CA": Coordinate(latitude: 37.7793, longitude: -122.4193),
+        "Oakland, CA": Coordinate(latitude: 37.8044, longitude: -122.2712),
+        "Sacramento, CA": Coordinate(latitude: 38.5816, longitude: -121.4944),
+        "Salt Lake City, UT": Coordinate(latitude: 40.7608, longitude: -111.8910),
+        "Louisville, KY": Coordinate(latitude: 38.2527, longitude: -85.7585),
+        "Reno, NV": Coordinate(latitude: 39.5296, longitude: -119.8138),
+    ]
+
     public static func all(now: Date, calendar: Calendar = .current) -> [TrackedShipment] {
         let hour: TimeInterval = 3_600
         let day: TimeInterval = 86_400
@@ -30,7 +46,12 @@ public enum SampleShipments {
                      pickup: PickupInfo(room: "Smart Package Room", location: "Lobby", pin: "482913", readyAt: readyAt)),
             shipment("in_transit", .ups, "1Z0000000000000001", label: "Running shoes",
                      estimate: .day(today + day),
-                     events: [TrackingEvent(occurredAt: now - 6 * hour, status: .inTransit, summary: "Departed facility", location: "Oakland, CA")]),
+                     events: [
+                        TrackingEvent(occurredAt: now - 3 * day, status: .inTransit, summary: "Departed facility", location: "Louisville, KY"),
+                        TrackingEvent(occurredAt: now - 2 * day, status: .inTransit, summary: "Arrived at facility", location: "Salt Lake City, UT"),
+                        TrackingEvent(occurredAt: now - day, status: .inTransit, summary: "Arrived at facility", location: "Sacramento, CA"),
+                        TrackingEvent(occurredAt: now - 6 * hour, status: .inTransit, summary: "Departed facility", location: "Oakland, CA"),
+                     ]),
             shipment("pre_transit", .fedex, "000000000001", label: "Desk lamp",
                      estimate: .day(today + 4 * day),
                      events: [TrackingEvent(occurredAt: now - day, status: .preTransit, summary: "Label created")]),
