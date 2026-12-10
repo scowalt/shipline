@@ -322,7 +322,7 @@ let ingest (carrier: Carrier) (outcome: RelayOutcome) : Poll =
         match carrier with
         | Ups -> ups, upsDestination, upsEstimate
         | Fedex -> fedex, fedexDestination, fedexEstimate
-        | Usps -> usps, none, uspsEstimate
+        | Usps -> usps, uspsDestination, uspsEstimate
         | Amazon -> (fun _ -> Error "Amazon shipments are tracked by the phone"), none, none
         | Gofo -> gofo, none, gofoEstimate
         | Lasership
