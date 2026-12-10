@@ -9,11 +9,17 @@ struct AddShipmentView: View {
     @State private var chosenCarrier: Carrier?
     @State private var saving = false
     @State private var error: ShiplineAPIError?
+    @State private var scanning = false
+    @State private var choosingPhoto = false
+    @State private var unreadableLabel = false
     @FocusState private var numberFocused: Bool
 
-    private var trackingNumber: TrackingNumber? { TrackingNumber(number) }
-    private var detected: Carrier? { trackingNumber.flatMap(CarrierDetector.detect) }
-    private var carrier: Carrier? { chosenCarrier ?? detected.flatMap { ShiplineAPI.trackedCarriers.contains($0) ? $0 : nil } }
+    private var trackingNumber: TrackingNumber? { LabelScan.trackingNumber(fromPayload: number) ?? TrackingNumber(number) }
+    private var outcome: ScanOutcome? { trackingNumber.map { ScanOutcome.classify($0, among: store.shipments) } }
+    private var detected: Carrier? {
+        if case .new(_, let carrier) = outcome { carrier } else { nil }
+    }
+    private var carrier: Carrier? { chosenCarrier ?? detected }
 
     var body: some View {
         NavigationStack {
@@ -25,12 +31,27 @@ struct AddShipmentView: View {
                         .monospaced()
                         .focused($numberFocused)
                     PasteButton(payloadType: String.self) { strings in
-                        if let first = strings.first { number = first }
+                        if let first = strings.first { fill(first) }
                     }
+                    scanButton
                     TextField("Label (optional)", text: $label)
                 } footer: {
-                    if let detected {
-                        Text("Looks like \(detected.displayName).")
+                    footer
+                }
+                if case .tracked(let shipment) = outcome {
+                    Section("Already tracking") {
+                        NavigationLink(value: shipment) { ShipmentRow(shipment: shipment) }
+                    }
+                }
+                if case .amazonNotSynced = outcome {
+                    Section {
+                        Button("Sync Amazon", systemImage: "arrow.triangle.2.circlepath") {
+                            Task {
+                                await AmazonSyncer.shared.sync()
+                                await store.refresh()
+                            }
+                        }
+                        .disabled(AmazonSyncer.shared.isSyncing)
                     }
                 }
                 Section {
@@ -44,16 +65,80 @@ struct AddShipmentView: View {
                 }
             }
             .onAppear { numberFocused = true }
+            .onChange(of: number) { unreadableLabel = false }
             .navigationTitle("Add Delivery")
             .inlineNavigationTitle()
+            .navigationDestination(for: TrackedShipment.self) { ShipmentDetailView(store: store, shipmentID: $0.id) }
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Add") { Task { await save() } }
-                        .disabled(trackingNumber == nil || carrier == nil || saving)
+                        .disabled(outcome?.canAdd != true || carrier == nil || saving)
                 }
             }
+            #if os(iOS)
+            .fullScreenCover(isPresented: $scanning) { LabelScannerView { fill($0.value) } }
+            #endif
+            .fileImporter(isPresented: $choosingPhoto, allowedContentTypes: [.image]) { result in
+                if case .success(let url) = result { Task { await read(url) } }
+            }
         }
+    }
+
+    @ViewBuilder private var scanButton: some View {
+        #if os(iOS)
+        if LabelScannerView.isSupported || LabelImageReader.launchImage != nil {
+            Button("Scan Label", systemImage: "barcode.viewfinder") { scan() }
+        }
+        #else
+        Button("Choose Label Photo…", systemImage: "photo") { scan() }
+        #endif
+    }
+
+    @ViewBuilder private var footer: some View {
+        if unreadableLabel {
+            Text("No tracking number found on that label.")
+        } else {
+            switch outcome {
+            case .new(_, let carrier?):
+                Text("Looks like \(carrier.displayName).")
+            case .amazonNotSynced:
+                Text("An Amazon number Shipline doesn’t have yet. Amazon packages arrive through Amazon sync.")
+            case .unsupported(_, let carrier):
+                Label("A \(carrier.displayName) number. Shipline can’t track \(carrier.displayName) yet.", systemImage: "exclamationmark.triangle")
+            case .new(_, nil), .tracked, nil:
+                EmptyView()
+            }
+        }
+    }
+
+    private func scan() {
+        if let image = LabelImageReader.launchImage {
+            Task { await read(image) }
+            return
+        }
+        #if os(iOS)
+        scanning = true
+        #else
+        choosingPhoto = true
+        #endif
+    }
+
+    private func read(_ image: URL) async {
+        let scoped = image.startAccessingSecurityScopedResource()
+        defer { if scoped { image.stopAccessingSecurityScopedResource() } }
+        guard let found = try? await LabelImageReader.trackingNumber(in: image) else {
+            unreadableLabel = true
+            return
+        }
+        fill(found.value)
+    }
+
+    private func fill(_ text: String) {
+        number = LabelScan.trackingNumber(fromPayload: text)?.value ?? text
+        chosenCarrier = nil
+        unreadableLabel = false
+        numberFocused = false
     }
 
     private func save() async {

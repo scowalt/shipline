@@ -22,6 +22,8 @@ ONTRAC_NOT_FOUND = ["Title", "Status"]
 FEDEX_EVENT = ["date", "time", "gmtOffset", "status", "statusCD", "scanLocation", "scanDetails", "exception", "delException", "delivered"]
 
 UPS_EXAMPLE_NUMBER = "1Z999AA10123456784"
+USPS_ROUTING_PREFIX = "420"
+FEDEX_BARCODE_WEIGHTS = [1, 7, 3] * 4 + [1]
 FIXTURE_TOKEN = "fixture-token"
 S10_WEIGHTS = [8, 6, 4, 2, 3, 5, 9, 7]
 
@@ -40,8 +42,30 @@ def s10_check(serial):
     return str({10: 0, 11: 5}.get(remainder, remainder))
 
 
+def usps_package_code(text):
+    if not (text.startswith(USPS_ROUTING_PREFIX) and text.isdigit()):
+        return None
+    for zip_length in (9, 5):
+        code = text[len(USPS_ROUTING_PREFIX) + zip_length:]
+        if len(code) in (20, 22, 26) and code.startswith("9") and mod10_check(code[:-1]) == code[-1]:
+            return code
+    return None
+
+
+def is_fedex_barcode(text):
+    if not (len(text) == 34 and text.isdigit() and (text.startswith("96") or not text.startswith("9"))):
+        return False
+    checked = [int(digit) for digit in text[-14:]]
+    return sum(digit * weight for digit, weight in zip(checked, FEDEX_BARCODE_WEIGHTS)) % 11 % 10 == checked[-1]
+
+
 def placeholder(number):
     text = compact(number)
+    code = usps_package_code(text)
+    if code:
+        return USPS_ROUTING_PREFIX + "0" * (len(text) - len(USPS_ROUTING_PREFIX) - len(code)) + placeholder(code)
+    if is_fedex_barcode(text):
+        return text[:3] + "0" * (len(text) - 3)
     if text.startswith("1Z") and len(text) == 18:
         return UPS_EXAMPLE_NUMBER
     if text.startswith("1LS"):

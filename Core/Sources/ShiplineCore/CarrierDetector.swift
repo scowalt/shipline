@@ -13,8 +13,9 @@ public enum CarrierDetector {
         if text.hasPrefix("W"), text.count == 11, text.dropFirst().allSatisfy(\.isNumber) { found.append(.appleStore) }
 
         if digits {
-            if [20, 22, 26, 30, 34].contains(text.count), text.hasPrefix("9") || text.hasPrefix("420"), mod10(text) { found.append(.usps) }
-            if text.count == 12 || (text.count == 15 && mod10(text)) || (text.count == 22 && text.hasPrefix("96")) { found.append(.fedex) }
+            if isUSPSPackageCode(text) || LabelScan.uspsPackageCode(inRoutingBarcode: text) != nil { found.append(.usps) }
+            if text.count == 12 || (text.count == 15 && mod10(text)) || (text.count == 22 && text.hasPrefix("96"))
+                || LabelScan.fedExTrackingNumber(inBarcode: text) != nil { found.append(.fedex) }
             if text.count == 20, text.hasPrefix("96") || text.hasPrefix("00") { appendOnce(.fedex, to: &found) }
             if text.count == 10, mod7(text) { found.append(.dhl) }
         }
@@ -24,6 +25,10 @@ public enum CarrierDetector {
     public static func detect(_ number: TrackingNumber) -> Carrier? {
         let found = candidates(for: number)
         return found.count == 1 ? found[0] : nil
+    }
+
+    static func isUSPSPackageCode(_ text: String) -> Bool {
+        [20, 22, 26].contains(text.count) && text.hasPrefix("9") && text.allSatisfy(\.isNumber) && mod10(text)
     }
 
     private static func appendOnce(_ carrier: Carrier, to list: inout [Carrier]) {
