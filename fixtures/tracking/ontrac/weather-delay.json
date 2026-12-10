@@ -1,0 +1,105 @@
+{
+  "Packages": [
+    {
+      "Tracking": "1LS000000000000",
+      "ExpectedDeliveryDate": "2026-07-18",
+      "UtcExpectedDeliveryDateTime": "2026-07-18T21:00:00-04:00",
+      "UtcDeliveryDateTime": "2026-07-18T16:08:05-04:00",
+      "TenderedDate": "2026-07-13",
+      "Consignee": {
+        "City": "NEW YORK",
+        "State": "NY"
+      },
+      "Events": [
+        {
+          "UtcEventDateTime": "2026-07-18T20:08:05+00:00",
+          "EventCode": "DLVD",
+          "Status": "Delivered",
+          "EventShortDescription": "Package Delivered",
+          "EventLongDescription": "Your package has been delivered",
+          "ZonedEventDateTime": "2026-07-18T16:08:05-04:00",
+          "TimeZone": "America/New_York",
+          "City": "NEW YORK",
+          "State": "NY"
+        },
+        {
+          "UtcEventDateTime": "2026-07-18T14:56:10+00:00",
+          "EventCode": "OFDL",
+          "Status": "In Transit",
+          "EventShortDescription": "Out for Delivery",
+          "EventLongDescription": "Your package is out for delivery",
+          "ZonedEventDateTime": "2026-07-18T10:56:10-04:00",
+          "TimeZone": "America/New_York",
+          "City": "MASPETH",
+          "State": "NY"
+        },
+        {
+          "UtcEventDateTime": "2026-07-18T13:53:58+00:00",
+          "EventCode": "LOAD",
+          "Status": "In Transit",
+          "EventShortDescription": "Loaded onto vehicle",
+          "EventLongDescription": "Your package has been loaded onto a vehicle",
+          "ZonedEventDateTime": "2026-07-18T09:53:58-04:00",
+          "TimeZone": "America/New_York",
+          "City": "MASPETH",
+          "State": "NY"
+        },
+        {
+          "UtcEventDateTime": "2026-07-18T11:27:00+00:00",
+          "EventCode": "SFCT",
+          "Status": "In Transit",
+          "EventShortDescription": "Arrived at Final Servicing Facility",
+          "EventLongDescription": "Package received by your local OnTrac facility and is processing for delivery, see Estimated Delivery Date",
+          "ZonedEventDateTime": "2026-07-18T07:27:00-04:00",
+          "TimeZone": "America/New_York",
+          "City": "MASPETH",
+          "State": "NY"
+        },
+        {
+          "UtcEventDateTime": "2026-07-18T04:00:00+00:00",
+          "EventCode": "WTDL",
+          "Status": "In Transit",
+          "EventShortDescription": "Weather delay",
+          "EventLongDescription": "Your package has been delayed due to weather. We will deliver as soon as possible",
+          "ZonedEventDateTime": "2026-07-17T21:00:00-07:00",
+          "TimeZone": "America/Phoenix",
+          "City": "CHANDLER",
+          "State": "AZ"
+        },
+        {
+          "UtcEventDateTime": "2026-07-17T15:09:39+00:00",
+          "EventCode": "ARRD",
+          "Status": "In Transit",
+          "EventShortDescription": "Arrived at Facility",
+          "EventLongDescription": "Your package has been received and is on its way to your OnTrac Facility, see Estimated Delivery Date",
+          "ZonedEventDateTime": "2026-07-17T11:09:39-04:00",
+          "TimeZone": "America/New_York",
+          "City": "BRIDGEPORT",
+          "State": "NJ"
+        },
+        {
+          "UtcEventDateTime": "2026-07-13T22:38:45+00:00",
+          "EventCode": "ORIG",
+          "Status": "In Transit",
+          "EventShortDescription": "Origin Scan",
+          "EventLongDescription": "Your package has been received and is on its way to your OnTrac Facility, see Estimated Delivery Date",
+          "ZonedEventDateTime": "2026-07-13T15:38:45-07:00",
+          "TimeZone": "America/Los_Angeles",
+          "City": "FONTANA",
+          "State": "CA"
+        },
+        {
+          "UtcEventDateTime": "2026-07-13T06:39:02+00:00",
+          "EventCode": "EXRL",
+          "Status": "Not Yet Received",
+          "EventShortDescription": "On its way to OnTrac",
+          "EventLongDescription": "The package data was sent to OnTrac, but we have yet to receive the package from the sender. Tracking will update once it arrives. Please contact the sender for more information",
+          "ZonedEventDateTime": "2026-07-13T02:39:02-04:00",
+          "TimeZone": "America/New_York",
+          "City": null,
+          "State": null
+        }
+      ]
+    }
+  ]
+}

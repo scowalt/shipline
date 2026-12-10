@@ -64,6 +64,44 @@ let ``a GOFO number GOFO doesn't know yet has no events, and a non-GOFO answer i
     Assert.True(Result.isError (gofo """{"code":500}"""))
 
 [<Fact>]
+let ``OnTrac delivered answer yields the full timeline newest first, at each scan's local time`` () =
+    let events = fixture "ontrac/delivered.json" |> ontrac |> parsed
+    Assert.Equal(7, events.Length)
+    Assert.Equal({ OccurredAt = "2026-11-30T20:48:18-05:00"; Status = Delivered; Summary = "Package Delivered"; Location = Some "NEW YORK, NY" }, events.Head)
+    Assert.Equal(OutForDelivery, events.[1].Status)
+    Assert.Equal({ OccurredAt = "2026-11-30T10:53:33-05:00"; Status = InTransit; Summary = "Loaded onto vehicle"; Location = Some "CARLSTADT, NJ" }, events.[2])
+    Assert.Equal({ OccurredAt = "2026-11-27T15:22:20-05:00"; Status = PreTransit; Summary = "On its way to OnTrac"; Location = None }, List.last events)
+    Assert.Equal(Some "2026-12-02", ontracEstimate (fixture "ontrac/delivered.json"))
+    Assert.Equal(Some "NEW YORK, NY", ontracDestination (fixture "ontrac/delivered.json"))
+
+[<Fact>]
+let ``an OnTrac weather delay is an exception and keeps the time zone of the place it happened`` () =
+    let events = fixture "ontrac/weather-delay.json" |> ontrac |> parsed
+    Assert.Equal(8, events.Length)
+    Assert.Equal({ OccurredAt = "2026-07-17T21:00:00-07:00"; Status = Exception; Summary = "Weather delay"; Location = Some "CHANDLER, AZ" }, events.[4])
+    Assert.Equal(Delivered, events.Head.Status)
+
+[<Theory>]
+[<InlineData("DLVD", "Delivered")>]
+[<InlineData("FOTO", "Delivered")>]
+[<InlineData("OD", "OutForDelivery")>]
+[<InlineData("HP", "ReadyForPickup")>]
+[<InlineData("NDMI", "AttemptFailed")>]
+[<InlineData("RS", "ReturnedToSender")>]
+[<InlineData("XX", "PreTransit")>]
+[<InlineData("LOST", "Exception")>]
+[<InlineData("ARRD", "InTransit")>]
+let ``OnTrac event codes map to statuses by OnTrac's own code table`` (code: string, expected: string) =
+    let answer = sprintf """{"Packages":[{"Events":[{"EventCode":"%s","EventShortDescription":"Scan","ZonedEventDateTime":"2026-12-01T09:00:00-05:00"}]}]}""" code
+    Assert.Equal(expected, sprintf "%A" (answer |> ontrac |> parsed |> List.exactlyOne).Status)
+
+[<Fact>]
+let ``a number OnTrac doesn't know has no events, and any other answer is an error`` () =
+    Assert.Equal<Event list>([], fixture "ontrac/not-found.json" |> ontrac |> parsed)
+    Assert.True(Result.isError (ontrac "<html>blocked</html>"))
+    Assert.True(Result.isError (ontrac """{"Title":"Internal Server Error","Status":500}"""))
+
+[<Fact>]
 let ``pages without tracking data are errors, not empty timelines`` () =
     Assert.True(Result.isError (ups "<html>blocked</html>"))
     Assert.True(Result.isError (usps "<html>We can't find that tracking number</html>"))
@@ -80,6 +118,7 @@ let private parsedFields (carrier: string) (page: string) =
     match carrier with
     | "ups" -> ups page, upsEstimate page, upsDestination page
     | "fedex" -> fedex page, fedexEstimate page, fedexDestination page
+    | "ontrac" -> ontrac page, ontracEstimate page, ontracDestination page
     | _ -> usps page, uspsEstimate page, None
 
 [<Theory>]
@@ -91,10 +130,12 @@ let private parsedFields (carrier: string) (page: string) =
 [<InlineData("usps/in-transit.html", "9205590164917312751089")>]
 [<InlineData("usps/not-available.html", "9205590164917312751089")>]
 [<InlineData("usps/pre-transit-with-estimate.html", "9405590164917312751086")>]
+[<InlineData("ontrac/delivered.json", "1LSCXQ12345ABCD")>]
+[<InlineData("ontrac/weather-delay.json", "1LSCXQ12345ABCD")>]
 let ``a recording's tracking number and token don't change what it parses to`` (path: string, real: string) =
     let page = fixture path
     let placeholder =
-        System.Text.RegularExpressions.Regex.Match(page, "\"tracking(?:Number|Nbr)\": \"([^\"]+)\"|id=\"(\\d+)-token\"").Groups
+        System.Text.RegularExpressions.Regex.Match(page, "\"[Tt]racking(?:Number|Nbr)?\": \"([^\"]+)\"|id=\"(\\d+)-token\"").Groups
         |> Seq.skip 1
         |> Seq.find (fun g -> g.Success)
     let realistic = page.Replace(placeholder.Value, real).Replace("fixture-token", "usps-session-token-from-the-live-page")

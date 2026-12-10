@@ -11,6 +11,10 @@ PAGES = {
 UPS_PACKAGE = ["trackingNumber", "packageStatus", "packageStatusType", "packageStatusCode", "progressBarType", "scheduledDeliveryDate", "deliveredDate", "deliveredTime", "shipmentProgressActivities"]
 UPS_ACTIVITY = ["date", "time", "location", "activityScan", "milestoneName", "actCode", "gmtDate", "gmtTime", "gmtOffset"]
 FEDEX_PACKAGE = ["trackingNbr", "keyStatus", "keyStatusCD", "mainStatus", "statusWithDetails", "estDeliveryDt", "actDeliveryDt", "scanEventList"]
+ONTRAC_TRACKING = "https://webtrack.ontrac.com/PackageServices/tracking/{}"
+ONTRAC_PACKAGE = ["Tracking", "ExpectedDeliveryDate", "UtcExpectedDeliveryDateTime", "UtcDeliveryDateTime", "TenderedDate", "Consignee", "Events"]
+ONTRAC_EVENT = ["UtcEventDateTime", "EventCode", "Status", "EventShortDescription", "EventLongDescription", "ZonedEventDateTime", "TimeZone", "City", "State"]
+ONTRAC_NOT_FOUND = ["Title", "Status"]
 FEDEX_EVENT = ["date", "time", "gmtOffset", "status", "statusCD", "scanLocation", "scanDetails", "exception", "delException", "delivered"]
 
 UPS_EXAMPLE_NUMBER = "1Z999AA10123456784"
@@ -36,6 +40,8 @@ def placeholder(number):
     text = compact(number)
     if text.startswith("1Z") and len(text) == 18:
         return UPS_EXAMPLE_NUMBER
+    if text.startswith("1LS"):
+        return "1LS" + "0" * (len(text) - 3)
     if re.fullmatch(r"[A-Z]{2}\d{9}US", text):
         return text[:2] + "00000000" + s10_check("00000000") + "US"
     if text.isdigit() and len(text) > 4:
@@ -102,6 +108,29 @@ def fedex(body, number):
     return as_json({"output": {"packages": [package]}}, number)
 
 
+def ontrac(body, number):
+    if "Packages" not in body:
+        return as_json(pick(body, ONTRAC_NOT_FOUND), number)
+    packages = []
+    for found in body["Packages"]:
+        package = pick(found, ONTRAC_PACKAGE)
+        package["Tracking"] = placeholder(number)
+        package["Consignee"] = pick(found.get("Consignee") or {}, ["City", "State"])
+        package["Events"] = [pick(e, ONTRAC_EVENT) for e in found.get("Events") or []]
+        packages.append(package)
+    return as_json({"Packages": packages}, number)
+
+
+def record_ontrac(ctx, number, out):
+    response = ctx.request.get(ONTRAC_TRACKING.format(number), timeout=60000)
+    if response.status not in (200, 404):
+        raise TrackingUnavailable(f"OnTrac tracking answered HTTP {response.status}")
+    path = out + ".json"
+    with open(path, "w") as f:
+        f.write(ontrac(response.json(), number))
+    print(path)
+
+
 def usps_section(markup):
     start = markup.index('<div class="track-bar-container">')
     end = markup.index('<div class="tracking-progress-bar-status-container"', start) if '<div class="tracking-progress-bar-status-container"' in markup[start:] else start + 40000
@@ -127,6 +156,8 @@ def json_or_none(response):
 
 
 def record(page, ctx, carrier, number, out):
+    if carrier == "ontrac":
+        return record_ontrac(ctx, number, out)
     responses = []
 
     def capture(response):

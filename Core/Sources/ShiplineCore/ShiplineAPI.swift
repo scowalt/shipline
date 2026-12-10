@@ -195,7 +195,7 @@ public struct DeviceUpdate: Encodable, Hashable, Sendable {
 
 public struct ShiplineAPI: Sendable {
     public static let defaultBaseURL = URL(string: "https://shipline.scowalt.com")!
-    public static let trackedCarriers: [Carrier] = [.ups, .fedex, .usps, .gofo]
+    public static let trackedCarriers: [Carrier] = [.ups, .fedex, .usps, .ontrac, .lasership, .gofo]
 
     public let baseURL: URL
     public let token: String

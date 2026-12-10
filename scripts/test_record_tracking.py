@@ -7,7 +7,7 @@ import record_tracking
 
 FIXTURES = Path(__file__).resolve().parent.parent / "fixtures" / "tracking"
 DETECTION = json.loads((FIXTURES.parent / "carrier-detection.json").read_text())
-SCRUBBED_CARRIERS = {"ups", "usps", "fedex"}
+SCRUBBED_CARRIERS = {"ups", "usps", "fedex", "ontrac", "lasership"}
 REAL_TOKEN = "usps-session-token-from-the-live-page"
 
 
@@ -31,13 +31,15 @@ class Placeholder(unittest.TestCase):
             "420100019361289697090109355766": "420000000000000000000000000006",
             "96119120380900129893": "96100000000000000004",
             "GFUS01234567890123": "GFUS00000000000000",
+            "1LSCXQ12345ABCD": "1LS000000000000",
+            "C11031500001879": "C00000000000000",
         }
         for real, expected in cases.items():
             with self.subTest(real=real):
                 self.assertEqual(expected, record_tracking.placeholder(real))
 
     def test_never_returns_the_real_number(self):
-        for real in ["9205590164917312751089", "449044304137821", "1Z5R89390357567127"]:
+        for real in ["9205590164917312751089", "449044304137821", "1Z5R89390357567127", "1LSCXQ12345ABCD"]:
             with self.subTest(real=real):
                 self.assertNotEqual(real, record_tracking.placeholder(real))
 
@@ -74,6 +76,34 @@ class JsonRecordings(unittest.TestCase):
         body["output"]["packages"][0]["trackingNbr"] = "777777777777"
         recorded = json.loads(record_tracking.fedex(body, real))
         self.assertEqual(record_tracking.placeholder(real), recorded["output"]["packages"][0]["trackingNbr"])
+
+    def test_ontrac_replaces_the_tracking_number(self):
+        real = "1LSCXQ12345ABCD"
+        for path in ["ontrac/delivered.json", "ontrac/weather-delay.json"]:
+            with self.subTest(path=path):
+                text = fixture(path)
+                number = json.loads(text)["Packages"][0]["Tracking"]
+                recorded = record_tracking.ontrac(json.loads(realistic(text, number, real)), real)
+                self.assertEqual("1LS000000000000", json.loads(recorded)["Packages"][0]["Tracking"])
+                self.assert_scrubbed(recorded, real, text, number)
+
+    def test_ontrac_keeps_only_the_consignee_city_and_state(self):
+        body = {"Packages": [{
+            "Tracking": "1LSCXQ12345ABCD",
+            "Consignee": {"Name": "Recipient Name", "Address1": "1 Main St", "City": "NEW YORK", "State": "NY", "PostalCode": "10004"},
+            "SignatureImageString": "signature",
+            "VpodImageUrl": "https://example.com/photo.jpg",
+            "Reference1": "order",
+            "Events": [{"EventCode": "DLVD", "City": "NEW YORK", "State": "NY", "PostalCode": "10004", "Country": "US"}],
+        }]}
+        recorded = record_tracking.ontrac(body, "1LSCXQ12345ABCD")
+        for private in ["Recipient Name", "1 Main St", "10004", "signature", "photo.jpg", "order"]:
+            self.assertNotIn(private, recorded)
+        self.assertEqual({"City": "NEW YORK", "State": "NY"}, json.loads(recorded)["Packages"][0]["Consignee"])
+
+    def test_ontrac_not_found_keeps_only_the_status(self):
+        recorded = record_tracking.ontrac({"Type": "https://tools.ietf.org/html/rfc9110#section-15.5.5", "Title": "Not Found", "Status": 404, "traceId": "00-abc"}, "1LSCXQ12345ABCD")
+        self.assertEqual(fixture("ontrac/not-found.json"), recorded)
 
 
 class UspsRecordings(unittest.TestCase):

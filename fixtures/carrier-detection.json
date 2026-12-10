@@ -17,8 +17,12 @@
   { "number": "1234567892", "carriers": [] },
   { "number": "TBA123456789012", "carriers": ["amazon"] },
   { "number": "C11031500001879", "carriers": ["ontrac"] },
+  { "number": "C00000000000000", "carriers": ["ontrac"] },
   { "number": "1LS123456789012", "carriers": ["lasership"] },
+  { "number": "1LSCXQ12345ABCD", "carriers": ["lasership"] },
+  { "number": "1LS000000000000", "carriers": ["lasership"] },
   { "number": "LX12345678US", "carriers": ["lasership"] },
+  { "number": "LX00000000US", "carriers": ["lasership"] },
   { "number": "GFUS00000000000001", "carriers": ["gofo"] },
   { "number": "W1234567890", "carriers": ["apple_store"] }
 ]

@@ -117,23 +117,38 @@ test("the cron sends due shipments back to the relay", async () => {
   expect((await claimed()).map((r) => r.id)).toEqual([id]);
 });
 
-test("a LaserShip shipment and an Amazon order-number shipment take device events and are never polled", async () => {
+test("LaserShip and OnTrac shipments are sent to the relay when added and again when their next poll is due", async () => {
   const laser = await add("lasership", "1LSCYM0000000000", "Air filters");
-  const order = await add("amazon", "113-0000000-0000000", "Desk lamp");
-  expect((await shipment(order.id)).tracking_number).toBe("113-0000000-0000000");
-  await worker.sql(`UPDATE shipments SET next_poll_at = 0 WHERE id IN ('${laser.id}', '${order.id}')`);
+  const ontrac = await add("ontrac", "C00000000000000", "Desk mat");
+  const firstClaims = await claimed();
+  expect(firstClaims).toContainEqual({ id: laser.id, carrier: "lasership", tracking_number: "1LSCYM0000000000" });
+  expect(firstClaims).toContainEqual({ id: ontrac.id, carrier: "ontrac", tracking_number: "C00000000000000" });
+  await report([
+    { id: laser.id, error: "timeout" },
+    { id: ontrac.id, error: "timeout" },
+  ]);
+
+  await worker.sql(`UPDATE shipments SET next_poll_at = 0 WHERE id IN ('${laser.id}', '${ontrac.id}')`);
   expect((await fetch(`${worker.url}/__scheduled?cron=*/5+*+*+*+*`)).status).toBe(200);
   const ids = (await claimed()).map((r) => r.id);
-  expect(ids).not.toContain(laser.id);
-  expect(ids).not.toContain(order.id);
+  expect(ids).toContain(laser.id);
+  expect(ids).toContain(ontrac.id);
+});
 
-  const response = await api(`/v1/shipments/${laser.id}/events`, {
+test("an Amazon order-number shipment takes device events and is never polled", async () => {
+  const order = await add("amazon", "113-0000000-0000000", "Desk lamp");
+  expect((await shipment(order.id)).tracking_number).toBe("113-0000000-0000000");
+  await worker.sql(`UPDATE shipments SET next_poll_at = 0 WHERE id = '${order.id}'`);
+  expect((await fetch(`${worker.url}/__scheduled?cron=*/5+*+*+*+*`)).status).toBe(200);
+  expect((await claimed()).map((r) => r.id)).not.toContain(order.id);
+
+  const response = await api(`/v1/shipments/${order.id}/events`, {
     method: "PUT",
     body: JSON.stringify({ source: "device", events: [{ occurred_at: "2026-11-20T14:02:00-05:00", status: "Delivered", summary: "Delivered", location: null }] }),
   });
   expect(response.status).toBe(200);
   const stored = (await response.json()) as Shipment;
-  expect(stored.carrier).toBe("lasership");
+  expect(stored.carrier).toBe("amazon");
   expect(stored.status).toBe("Delivered");
 });
 

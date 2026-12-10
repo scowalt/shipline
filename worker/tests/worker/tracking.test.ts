@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
-import { fedex, ups, usps } from "../../dist/Shipline.Worker.Core/Tracking.js";
+import { fedex, ontrac, ups, usps } from "../../dist/Shipline.Worker.Core/Tracking.js";
 
 const fixture = (path: string) => readFileSync(new URL(`../../../fixtures/tracking/${path}`, import.meta.url), "utf8");
 
@@ -26,6 +26,13 @@ describe("compiled tracking parsers", () => {
     const events = timeline(usps(fixture("usps/delivered.html")));
     expect(events.length).toBe(9);
     expect(events[0].Summary).toBe("Delivered, Front Desk/Reception/Mail Room");
+  });
+
+  test("OnTrac", () => {
+    const events = timeline(ontrac(fixture("ontrac/weather-delay.json")));
+    expect(events.length).toBe(8);
+    expect(events[4].OccurredAt).toBe("2026-07-17T21:00:00-07:00");
+    expect(timeline(ontrac(fixture("ontrac/not-found.json")))).toEqual([]);
   });
 });
 

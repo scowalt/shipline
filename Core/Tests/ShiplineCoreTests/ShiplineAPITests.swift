@@ -72,6 +72,15 @@ private func fixtureShipments() throws -> [TrackedShipment] {
     }
 }
 
+@Test func laserShipAndOnTracShipmentsCanBeAddedForTheServerToTrack() throws {
+    for (carrier, text) in [(Carrier.lasership, "1LS000000000000"), (.ontrac, "C00000000000000")] {
+        let number = try #require(TrackingNumber(text))
+        let request = try ShiplineAPI(token: "t").addShipment(AddShipmentRequest(carrier: carrier, trackingNumber: number))
+        let body = try JSONSerialization.jsonObject(with: try #require(request.body)) as? [String: String]
+        #expect(body == ["carrier": carrier.rawValue, "tracking_number": text])
+    }
+}
+
 @Test func amazonShipmentsCanBeAddedForTheDeviceToTrack() throws {
     let number = try #require(TrackingNumber("TBA123456789012"))
     let request = try ShiplineAPI(token: "t").addShipment(AddShipmentRequest(carrier: .amazon, trackingNumber: number, label: "Mug"))

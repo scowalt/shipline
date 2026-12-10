@@ -173,6 +173,37 @@ let gofo =
                       Location = cityState (text (field "processCity" e)) (text (field "processProvince" e)) }
             | _ -> None))
 
+let private ontracStatus (code: string) (summary: string) =
+    match code with
+    | "DN" | "DLVD" | "CL" | "DM" | "DW" | "OK" | "NFRP" | "DD" | "FOTO" -> Delivered
+    | "OFDL" | "OD" -> OutForDelivery
+    | "HP" | "AFPR" -> ReadyForPickup
+    | "BCLD" | "UTLV" | "RRDV" | "NDMI" | "ACSS" | "NH" | "HO" -> AttemptFailed
+    | "CTRF" | "RS" | "CRRT" | "UM" | "EMAR" | "EMOH" | "RETN" | "RETD" -> ReturnedToSender
+    | "" | "XX" | "OVRC" | "AUTO" | "EXRL" | "INRL" -> PreTransit
+    | "UD" | "DMRT" | "DWDD" | "DC" | "RTNG" | "DR" | "CR" | "EMAD" | "EMOD" | "LOST" | "LC" | "MSPK" | "CCLP" | "RFDM" | "PUKT" | "PURU" -> Exception
+    | _ -> classify summary
+
+let private ontracPackages json =
+    match field "Packages" json, field "Status" json with
+    | JArray packages, _ -> packages
+    | _, JNumber 404.0 -> []
+    | _ -> failwith "OnTrac answered without tracking data"
+
+let ontrac =
+    parseJsonWith (fun json ->
+        ontracPackages json
+        |> List.collect (field "Events" >> items)
+        |> List.choose (fun e ->
+            match text (field "ZonedEventDateTime" e), text (field "EventShortDescription" e) with
+            | Some occurredAt, Some summary ->
+                Some
+                    { OccurredAt = occurredAt
+                      Status = ontracStatus (text (field "EventCode" e) |> Option.defaultValue "") summary
+                      Summary = summary
+                      Location = cityState (text (field "City" e)) (text (field "State" e)) }
+            | _ -> None))
+
 let private firstOf (candidates: (unit -> string option) list) =
     candidates |> List.tryPick (fun candidate -> candidate ())
 
@@ -200,6 +231,13 @@ let fedexDestination =
             firstOf
                 [ fun () -> cityState (text (field "destLocationCity" p)) (text (field "destLocationStateCD" p))
                   fun () -> cityState (text (field "recipientCity" p)) (text (field "recipientStateCD" p)) ]))
+
+let ontracDestination =
+    jsonDestination (fun json ->
+        ontracPackages json
+        |> List.tryPick (fun p ->
+            let consignee = field "Consignee" p
+            cityState (text (field "City" consignee)) (text (field "State" consignee))))
 
 let private isoDay year month day = sprintf "%d-%s-%s" year (pad month) (pad day)
 
@@ -241,6 +279,14 @@ let uspsEstimate (markup: string) =
         if m.Success && List.contains m.Groups.[2].Value months then
             Some(isoDay (int m.Groups.[3].Value) (List.findIndex ((=) m.Groups.[2].Value) months + 1) (int m.Groups.[1].Value))
         else None
+
+let ontracEstimate =
+    jsonEstimate (fun json ->
+        ontracPackages json
+        |> List.tryPick (fun p -> text (field "ExpectedDeliveryDate" p))
+        |> Option.bind (fun d ->
+            let m = Regex.Match(d, @"^(\d{4}-\d{2}-\d{2})")
+            if m.Success then Some m.Groups.[1].Value else None))
 
 let gofoEstimate =
     jsonEstimate (fun json ->

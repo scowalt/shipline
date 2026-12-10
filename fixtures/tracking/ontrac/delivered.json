@@ -1,0 +1,94 @@
+{
+  "Packages": [
+    {
+      "Tracking": "1LS000000000000",
+      "ExpectedDeliveryDate": "2026-12-02",
+      "UtcExpectedDeliveryDateTime": "2026-12-02T18:00:00-05:00",
+      "UtcDeliveryDateTime": "2026-11-30T20:48:18-05:00",
+      "TenderedDate": "2026-11-30",
+      "Consignee": {
+        "City": "NEW YORK",
+        "State": "NY"
+      },
+      "Events": [
+        {
+          "UtcEventDateTime": "2026-12-01T01:48:18+00:00",
+          "EventCode": "DLVD",
+          "Status": "Delivered",
+          "EventShortDescription": "Package Delivered",
+          "EventLongDescription": "Your package has been delivered",
+          "ZonedEventDateTime": "2026-11-30T20:48:18-05:00",
+          "TimeZone": "America/New_York",
+          "City": "NEW YORK",
+          "State": "NY"
+        },
+        {
+          "UtcEventDateTime": "2026-11-30T16:09:48+00:00",
+          "EventCode": "OFDL",
+          "Status": "In Transit",
+          "EventShortDescription": "Out for Delivery",
+          "EventLongDescription": "Your package is out for delivery",
+          "ZonedEventDateTime": "2026-11-30T11:09:48-05:00",
+          "TimeZone": "America/New_York",
+          "City": "CARLSTADT",
+          "State": "NJ"
+        },
+        {
+          "UtcEventDateTime": "2026-11-30T15:53:33+00:00",
+          "EventCode": "LOAD",
+          "Status": "In Transit",
+          "EventShortDescription": "Loaded onto vehicle",
+          "EventLongDescription": "Your package has been loaded onto a vehicle",
+          "ZonedEventDateTime": "2026-11-30T10:53:33-05:00",
+          "TimeZone": "America/New_York",
+          "City": "CARLSTADT",
+          "State": "NJ"
+        },
+        {
+          "UtcEventDateTime": "2026-11-30T11:30:59+00:00",
+          "EventCode": "ARRD",
+          "Status": "In Transit",
+          "EventShortDescription": "Arrived at Facility",
+          "EventLongDescription": "Your package has been received and is on its way to your OnTrac Facility, see Estimated Delivery Date",
+          "ZonedEventDateTime": "2026-11-30T06:30:59-05:00",
+          "TimeZone": "America/New_York",
+          "City": "MASPETH",
+          "State": "NY"
+        },
+        {
+          "UtcEventDateTime": "2026-11-29T19:15:51+00:00",
+          "EventCode": "ARRD",
+          "Status": "In Transit",
+          "EventShortDescription": "Arrived at Facility",
+          "EventLongDescription": "Your package has been received and is on its way to your OnTrac Facility, see Estimated Delivery Date",
+          "ZonedEventDateTime": "2026-11-29T14:15:51-05:00",
+          "TimeZone": "America/New_York",
+          "City": "BETHEL",
+          "State": "PA"
+        },
+        {
+          "UtcEventDateTime": "2026-11-28T03:47:33+00:00",
+          "EventCode": "ORIG",
+          "Status": "In Transit",
+          "EventShortDescription": "Origin Scan",
+          "EventLongDescription": "Your package has been received and is on its way to your OnTrac Facility, see Estimated Delivery Date",
+          "ZonedEventDateTime": "2026-11-27T22:47:33-05:00",
+          "TimeZone": "America/New_York",
+          "City": "LOCKBOURNE",
+          "State": "OH"
+        },
+        {
+          "UtcEventDateTime": "2026-11-27T20:22:20+00:00",
+          "EventCode": "EXRL",
+          "Status": "Not Yet Received",
+          "EventShortDescription": "On its way to OnTrac",
+          "EventLongDescription": "The package data was sent to OnTrac, but we have yet to receive the package from the sender. Tracking will update once it arrives. Please contact the sender for more information",
+          "ZonedEventDateTime": "2026-11-27T15:22:20-05:00",
+          "TimeZone": "America/New_York",
+          "City": null,
+          "State": null
+        }
+      ]
+    }
+  ]
+}
