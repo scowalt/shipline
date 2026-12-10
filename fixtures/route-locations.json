@@ -1,0 +1,393 @@
+[
+  {
+    "location": "New York, NY",
+    "events": 407,
+    "expected": {
+      "kind": "city",
+      "name": "New York",
+      "state": "NY"
+    }
+  },
+  {
+    "location": null,
+    "events": 25,
+    "expected": {
+      "kind": "none"
+    }
+  },
+  {
+    "location": "Brooklyn, NY",
+    "events": 11,
+    "expected": {
+      "kind": "city",
+      "name": "Brooklyn",
+      "state": "NY"
+    }
+  },
+  {
+    "location": "Package Room 3",
+    "events": 11,
+    "expected": {
+      "kind": "packageRoom"
+    }
+  },
+  {
+    "location": "New York NY Distribution Center",
+    "events": 10,
+    "expected": {
+      "kind": "city",
+      "name": "New York",
+      "state": "NY"
+    }
+  },
+  {
+    "location": "West Chicago",
+    "events": 9,
+    "expected": {
+      "kind": "city",
+      "name": "West Chicago"
+    }
+  },
+  {
+    "location": "Keasbey, NJ",
+    "events": 7,
+    "expected": {
+      "kind": "city",
+      "name": "Keasbey",
+      "state": "NJ"
+    }
+  },
+  {
+    "location": "Saint Charles, IL",
+    "events": 6,
+    "expected": {
+      "kind": "city",
+      "name": "Saint Charles",
+      "state": "IL"
+    }
+  },
+  {
+    "location": "Jersey City NJ Distribution Center",
+    "events": 5,
+    "expected": {
+      "kind": "city",
+      "name": "Jersey City",
+      "state": "NJ"
+    }
+  },
+  {
+    "location": "Package Room 1",
+    "events": 5,
+    "expected": {
+      "kind": "packageRoom"
+    }
+  },
+  {
+    "location": "Bayonne, NJ",
+    "events": 4,
+    "expected": {
+      "kind": "city",
+      "name": "Bayonne",
+      "state": "NJ"
+    }
+  },
+  {
+    "location": "New York",
+    "events": 4,
+    "expected": {
+      "kind": "city",
+      "name": "New York"
+    }
+  },
+  {
+    "location": "Carteret, NJ",
+    "events": 3,
+    "expected": {
+      "kind": "city",
+      "name": "Carteret",
+      "state": "NJ"
+    }
+  },
+  {
+    "location": "Chino, CA",
+    "events": 3,
+    "expected": {
+      "kind": "city",
+      "name": "Chino",
+      "state": "CA"
+    }
+  },
+  {
+    "location": "Kearny",
+    "events": 3,
+    "expected": {
+      "kind": "city",
+      "name": "Kearny"
+    }
+  },
+  {
+    "location": "Philadelphia PA Distribution Center",
+    "events": 3,
+    "expected": {
+      "kind": "city",
+      "name": "Philadelphia",
+      "state": "PA"
+    }
+  },
+  {
+    "location": "Salt Lake City, UT",
+    "events": 3,
+    "expected": {
+      "kind": "city",
+      "name": "Salt Lake City",
+      "state": "UT"
+    }
+  },
+  {
+    "location": "Wheeling, IL",
+    "events": 3,
+    "expected": {
+      "kind": "city",
+      "name": "Wheeling",
+      "state": "IL"
+    }
+  },
+  {
+    "location": "Appling, GA",
+    "events": 2,
+    "expected": {
+      "kind": "city",
+      "name": "Appling",
+      "state": "GA"
+    }
+  },
+  {
+    "location": "Bayonne",
+    "events": 2,
+    "expected": {
+      "kind": "city",
+      "name": "Bayonne"
+    }
+  },
+  {
+    "location": "Burlington, NJ",
+    "events": 2,
+    "expected": {
+      "kind": "city",
+      "name": "Burlington",
+      "state": "NJ"
+    }
+  },
+  {
+    "location": "Carlstadt, NJ",
+    "events": 2,
+    "expected": {
+      "kind": "city",
+      "name": "Carlstadt",
+      "state": "NJ"
+    }
+  },
+  {
+    "location": "Castleton On Hudson, NY",
+    "events": 2,
+    "expected": {
+      "kind": "city",
+      "name": "Castleton On Hudson",
+      "state": "NY"
+    }
+  },
+  {
+    "location": "Edison, NJ",
+    "events": 2,
+    "expected": {
+      "kind": "city",
+      "name": "Edison",
+      "state": "NJ"
+    }
+  },
+  {
+    "location": "Gaithersburg, MD",
+    "events": 2,
+    "expected": {
+      "kind": "city",
+      "name": "Gaithersburg",
+      "state": "MD"
+    }
+  },
+  {
+    "location": "Los Angeles CA Distribution Center",
+    "events": 2,
+    "expected": {
+      "kind": "city",
+      "name": "Los Angeles",
+      "state": "CA"
+    }
+  },
+  {
+    "location": "Manchester, NH",
+    "events": 2,
+    "expected": {
+      "kind": "city",
+      "name": "Manchester",
+      "state": "NH"
+    }
+  },
+  {
+    "location": "Murfreesboro, TN",
+    "events": 2,
+    "expected": {
+      "kind": "city",
+      "name": "Murfreesboro",
+      "state": "TN"
+    }
+  },
+  {
+    "location": "North Haven, CT",
+    "events": 2,
+    "expected": {
+      "kind": "city",
+      "name": "North Haven",
+      "state": "CT"
+    }
+  },
+  {
+    "location": "Parsippany, NJ",
+    "events": 2,
+    "expected": {
+      "kind": "city",
+      "name": "Parsippany",
+      "state": "NJ"
+    }
+  },
+  {
+    "location": "Redondo Beach, CA",
+    "events": 2,
+    "expected": {
+      "kind": "city",
+      "name": "Redondo Beach",
+      "state": "CA"
+    }
+  },
+  {
+    "location": "Saddle Brook, NJ",
+    "events": 2,
+    "expected": {
+      "kind": "city",
+      "name": "Saddle Brook",
+      "state": "NJ"
+    }
+  },
+  {
+    "location": "Shrewsbury, MA",
+    "events": 2,
+    "expected": {
+      "kind": "city",
+      "name": "Shrewsbury",
+      "state": "MA"
+    }
+  },
+  {
+    "location": "Tangent, OR",
+    "events": 2,
+    "expected": {
+      "kind": "city",
+      "name": "Tangent",
+      "state": "OR"
+    }
+  },
+  {
+    "location": "Avenel",
+    "events": 1,
+    "expected": {
+      "kind": "city",
+      "name": "Avenel"
+    }
+  },
+  {
+    "location": "Avenel, NJ",
+    "events": 1,
+    "expected": {
+      "kind": "city",
+      "name": "Avenel",
+      "state": "NJ"
+    }
+  },
+  {
+    "location": "Bethel, PA",
+    "events": 1,
+    "expected": {
+      "kind": "city",
+      "name": "Bethel",
+      "state": "PA"
+    }
+  },
+  {
+    "location": "Lockbourne, OH",
+    "events": 1,
+    "expected": {
+      "kind": "city",
+      "name": "Lockbourne",
+      "state": "OH"
+    }
+  },
+  {
+    "location": "Maspeth, NY",
+    "events": 1,
+    "expected": {
+      "kind": "city",
+      "name": "Maspeth",
+      "state": "NY"
+    }
+  },
+  {
+    "location": "Package Room",
+    "events": 1,
+    "expected": {
+      "kind": "packageRoom"
+    }
+  },
+  {
+    "location": "Philadelphia, PA",
+    "events": 1,
+    "expected": {
+      "kind": "city",
+      "name": "Philadelphia",
+      "state": "PA"
+    }
+  },
+  {
+    "location": "Portland, OR",
+    "events": 1,
+    "expected": {
+      "kind": "city",
+      "name": "Portland",
+      "state": "OR"
+    }
+  },
+  {
+    "location": "Richfield, OH",
+    "events": 1,
+    "expected": {
+      "kind": "city",
+      "name": "Richfield",
+      "state": "OH"
+    }
+  },
+  {
+    "location": "Saint Charles",
+    "events": 1,
+    "expected": {
+      "kind": "city",
+      "name": "Saint Charles"
+    }
+  },
+  {
+    "location": "Upper Allen Twp, PA",
+    "events": 1,
+    "expected": {
+      "kind": "city",
+      "name": "Upper Allen Twp",
+      "state": "PA"
+    }
+  }
+]

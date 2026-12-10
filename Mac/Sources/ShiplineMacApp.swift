@@ -5,7 +5,7 @@ struct ShiplineMacApp: App {
     static let mainWindow = "deliveries"
 
     @NSApplicationDelegateAdaptor private var delegate: ShiplineMacAppDelegate
-    @State private var store = ShipmentStore()
+    @State private var store = ShipmentStore.launching(with: ProcessInfo.processInfo.arguments)
 
     var body: some Scene {
         Window("Shipline", id: Self.mainWindow) {

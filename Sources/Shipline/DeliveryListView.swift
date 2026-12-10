@@ -1,4 +1,5 @@
 import ShiplineCore
+import ShiplineKit
 import SwiftUI
 
 struct DeliveryListView: View {
@@ -6,9 +7,11 @@ struct DeliveryListView: View {
     @State private var adding = false
     @State private var places = PlacesModel.shared
     @State private var query = ""
+    @State private var path = NavigationPath()
+    @State private var openedDemoShipment = false
 
     var body: some View {
-        NavigationStack {
+        NavigationStack(path: $path) {
             content
                 .navigationTitle("Deliveries")
                 .searchable(text: $query, prompt: "Items, tracking or order numbers")
@@ -29,7 +32,14 @@ struct DeliveryListView: View {
                 .task { await refreshWhenStale() }
                 .onAppBecomeActive { Task { await refreshWhenStale() } }
                 .sheet(isPresented: $adding) { AddShipmentView(store: store) }
+                .onChange(of: store.shipments) { openDemoShipment() }
         }
+    }
+
+    private func openDemoShipment() {
+        guard !openedDemoShipment, let id = DemoShipmentSource.openedShipmentID, let shipment = store.shipments.first(where: { $0.id == id }) else { return }
+        openedDemoShipment = true
+        path.append(shipment)
     }
 
     private func refreshWhenStale() async {
@@ -71,7 +81,11 @@ struct DeliveryListView: View {
                 }
             } else {
                 let sections = DeliveryGroups.sections(store.active, places: places.places)
+                let mapCard = DeliveryMapCard(shipments: store.active, places: places.places)
                 List {
+                    if mapCard.isWorthShowing {
+                        Section { mapCard.listRowInsets(EdgeInsets()) }
+                    }
                     ForEach(sections) { section in
                         Section {
                             ForEach(section.shipments) { shipment in

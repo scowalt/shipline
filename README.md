@@ -54,6 +54,14 @@ scripts/sim shutdown
 so a build without an API token still has data. The app writes the deliveries
 still on their way to `Snapshots/snapshot-app.json` in the App Group container
 whenever its list changes, and the widgets read that file. `snapshot` prints it.
+In `-demo`, the place Home and every scanned city have fixed coordinates, so
+the maps need no geocoding. `-demo -open demo_in_transit` opens that delivery's
+page at launch, which `scripts/sim screenshot` can capture without a tap.
+
+Outside `-demo`, the app turns scan locations into coordinates with MapKit's
+`MKGeocodingRequest` and keeps them in `geocode-cache.json` in the App Group
+container. A place found once is never requested again; a place MapKit can't
+find is asked for again after a day.
 
 Run `scripts/sim shutdown` when you finish with the simulator. Each booted
 simulator runs over 150 processes on the Mac, and a few left running use
