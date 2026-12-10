@@ -12,6 +12,7 @@
     <Compile Include="Shipments.fs" />
     <Compile Include="Captures.fs" />
     <Compile Include="Push.fs" />
+    <Compile Include="LiveActivity.fs" />
     <Compile Include="Places.fs" />
   </ItemGroup>
   <ItemGroup>

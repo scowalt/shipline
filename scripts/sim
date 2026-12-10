@@ -100,6 +100,28 @@ EOF
   echo "$out"
 }
 
+frame() {
+  local out=${1:?usage: sim frame <file.png> [expand]}
+  remote "$device" "${2:-}" <<EOF >"$out"
+$prelude
+id=\$(udid "\$1")
+dir=\$(mktemp -d)
+xcrun simctl io "\$id" recordVideo --codec=h264 --force "\$dir/frame.mp4" >/dev/null 2>&1 &
+recorder=\$!
+sleep 2
+if [[ \$2 == expand ]]; then
+  axe touch -x 201 -y 30 --down --up --delay 1.2 --udid "\$id" >/dev/null
+  sleep 1.5
+fi
+kill -INT "\$recorder"
+wait "\$recorder" 2>/dev/null || true
+ffmpeg -nostdin -loglevel error -sseof -1 -i "\$dir/frame.mp4" -update 1 -vf "scale=iw/3:-1" "\$dir/frame.png"
+cat "\$dir/frame.png"
+rm -rf "\$dir"
+EOF
+  echo "$out"
+}
+
 ui() {
   remote "$device" <<EOF
 $prelude
@@ -169,6 +191,7 @@ case ${1:-} in
   install) install ;;
   launch) shift; launch "$@" ;;
   screenshot) shift; screenshot "$@" ;;
+  frame) shift; frame "$@" ;;
   ui) ui ;;
   smoke) smoke ;;
   snapshot) snapshot ;;
@@ -176,7 +199,7 @@ case ${1:-} in
   run) shift; build; ship; boot >/dev/null; install; launch "$@" ;;
   shutdown) shutdown ;;
   *)
-    echo "usage: scripts/sim {build|ship|boot|install|launch [args]|screenshot <png>|ui|smoke|snapshot|exec <cmd>|run [args]|shutdown}" >&2
+    echo "usage: scripts/sim {build|ship|boot|install|launch [args]|screenshot <png>|frame <png> [expand]|ui|smoke|snapshot|exec <cmd>|run [args]|shutdown}" >&2
     exit 2
     ;;
 esac

@@ -60,6 +60,12 @@ Repeat for `APNS_KEY_ID` and `APNS_TEAM_ID`. Until all three exist the Worker
 skips sending. The tests set `APNS_ORIGIN` to point the sender at a fake APNs
 server; production leaves it unset.
 
+Live Activities go out through the same key. A device that registers with a
+`live_activity_start_token` gets a `liveactivity` push-to-start on a day with
+packages out, and the app files each activity's own push token with
+`PUT /v1/live-activities/{key}/devices/{token}`. The rules are in
+[docs/API.md](../docs/API.md#live-activity).
+
 The apps read `ShiplineAPNSEnvironment` from Info.plist: `sandbox` in the
 repository, and `scripts/testflight` sets it to `production` when it signs a
 TestFlight build.

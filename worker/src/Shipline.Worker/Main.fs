@@ -434,6 +434,24 @@ let private apnsJwt (creds: ApnsCredentials) =
             return jwt
     }
 
+let private origin (env: Env) (environment: Push.ApnsEnvironment option) =
+    match env.apnsOrigin, environment with
+    | Some origin, _ when origin <> "" -> origin
+    | _, Some environment -> Push.host environment
+    | _, None -> Push.host Push.Production
+
+let private send (env: Env) (jwt: string) (environment: Push.ApnsEnvironment option) (token: string) (kind: Push.Kind) (body: string) =
+    async {
+        let headers =
+            createObj (
+                [ "authorization" ==> ("bearer " + jwt); "content-type" ==> "application/json" ]
+                @ (Push.headers kind |> List.map (fun (name, value) -> name ==> value))
+            )
+        let! response = httpFetch (origin env environment + "/3/device/" + token) (createObj [ "method" ==> "POST"; "headers" ==> headers; "body" ==> body ]) |> await
+        let! responseBody = response.text () |> await
+        return Push.delivery response.status responseBody
+    }
+
 let private notify (env: Env) (alert: Push.Alert) =
     async {
         match credentials env with
@@ -445,27 +463,8 @@ let private notify (env: Env) (alert: Push.Alert) =
                 let body = Push.payload alert
                 for row in devices.results do
                     let token = required row "token"
-                    let origin =
-                        match env.apnsOrigin, text row "environment" |> Option.bind Push.parseEnvironment with
-                        | Some origin, _ when origin <> "" -> origin
-                        | _, Some environment -> Push.host environment
-                        | _, None -> Push.host Push.Production
-                    let! response =
-                        httpFetch
-                            (origin + "/3/device/" + token)
-                            (createObj
-                                [ "method" ==> "POST"
-                                  "headers"
-                                  ==> createObj
-                                      [ "authorization" ==> ("bearer " + jwt)
-                                        "apns-topic" ==> Push.topic
-                                        "apns-push-type" ==> "alert"
-                                        "apns-priority" ==> "10"
-                                        "content-type" ==> "application/json" ]
-                                  "body" ==> body ])
-                        |> await
-                    let! responseBody = response.text () |> await
-                    match Push.delivery response.status responseBody with
+                    let! delivered = send env jwt (text row "environment" |> Option.bind Push.parseEnvironment) token Push.Notification body
+                    match delivered with
                     | Push.Sent -> ()
                     | Push.Unregistered ->
                         let! _ = env.db.prepare("DELETE FROM devices WHERE token = ?1").bind(box token).run () |> await
@@ -481,15 +480,59 @@ let private registerDevice (db: Database) (token: string) (body: string) =
         | None, _ -> return Routing.badRequest "device token must be the hex APNs token"
         | _, Error message -> return Routing.badRequest message
         | Some token, Ok registration ->
-            let! _ =
+            let device = Push.DeviceToken.value token
+            let startToken =
+                match registration.LiveActivityStartToken with
+                | Push.Unchanged -> []
+                | Push.Remove -> [ db.prepare("DELETE FROM live_activity_start_tokens WHERE device_token = ?1").bind(box device) ]
+                | Push.Replace startToken ->
+                    [ db
+                          .prepare(
+                              """INSERT INTO live_activity_start_tokens (device_token, push_token) VALUES (?1, ?2)
+                                 ON CONFLICT (device_token) DO UPDATE SET push_token = excluded.push_token,
+                                   updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')"""
+                          )
+                          .bind(box device, box (Push.DeviceToken.value startToken)) ]
+            let upsert =
                 db
                     .prepare(
                         """INSERT INTO devices (token, platform, environment) VALUES (?1, ?2, ?3)
                            ON CONFLICT (token) DO UPDATE SET platform = excluded.platform, environment = excluded.environment,
                              updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')"""
                     )
-                    .bind(box (Push.DeviceToken.value token), box (Push.platformName registration.Platform), box (Push.environmentName registration.Environment))
-                    .run ()
+                    .bind(box device, box (Push.platformName registration.Platform), box (Push.environmentName registration.Environment))
+            let! _ = db.batch (List.toArray (upsert :: startToken)) |> await
+            return { Reply.Status = 204; Reply.Headers = []; Reply.Body = None }
+    }
+
+let private registerLiveActivity (db: Database) (key: string) (deviceToken: string) (body: string) =
+    async {
+        match Push.DeviceToken.parse deviceToken, Push.parseActivityToken body with
+        | None, _ -> return Routing.badRequest "device token must be the hex APNs token"
+        | _, Error message -> return Routing.badRequest message
+        | Some device, Ok pushToken ->
+            let! row =
+                db
+                    .prepare(
+                        """INSERT INTO live_activities (activity_key, device_token, push_token)
+                           SELECT ?1, ?2, ?3 WHERE EXISTS (SELECT 1 FROM live_activity_starts WHERE activity_key = ?1 AND ended_at IS NULL)
+                           ON CONFLICT (activity_key, device_token) DO UPDATE SET push_token = excluded.push_token,
+                             updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
+                           RETURNING activity_key"""
+                    )
+                    .bind(box key, box (Push.DeviceToken.value device), box (Push.DeviceToken.value pushToken))
+                    .first ()
+                |> await
+            return if isNull row then notFound else { Reply.Status = 204; Reply.Headers = []; Reply.Body = None }
+    }
+
+let private unregisterLiveActivity (db: Database) (key: string) (deviceToken: string) =
+    async {
+        match Push.DeviceToken.parse deviceToken with
+        | None -> return Routing.badRequest "device token must be the hex APNs token"
+        | Some device ->
+            let! _ =
+                db.prepare("DELETE FROM live_activities WHERE activity_key = ?1 AND device_token = ?2").bind(box key, box (Push.DeviceToken.value device)).run ()
                 |> await
             return { Reply.Status = 204; Reply.Headers = []; Reply.Body = None }
     }
@@ -501,6 +544,180 @@ let private unregisterDevice (db: Database) (token: string) =
         | Some token ->
             let! _ = db.prepare("DELETE FROM devices WHERE token = ?1").bind(box (Push.DeviceToken.value token)).run () |> await
             return { Reply.Status = 204; Reply.Headers = []; Reply.Body = None }
+    }
+
+let private livePackagesSql =
+    """SELECT id, carrier, tracking_number, label, status, destination, destination_city, estimated_window_start, estimated_window_end
+       FROM shipments s
+       WHERE archived_at IS NULL AND EXISTS (
+         SELECT 1 FROM tracking_events t WHERE t.shipment_id = s.id AND t.status = 'OutForDelivery' AND t.occurred_at >= ?1)"""
+
+let private liveEventsSql =
+    """SELECT t.shipment_id, t.occurred_at, t.status, t.description, t.location
+       FROM tracking_events t JOIN shipments s ON s.id = t.shipment_id
+       WHERE s.archived_at IS NULL AND EXISTS (
+         SELECT 1 FROM tracking_events o WHERE o.shipment_id = s.id AND o.status = 'OutForDelivery' AND o.occurred_at >= ?1)"""
+
+let private loadLivePackages (db: Database) (now: int) : Async<LiveActivity.Package list> =
+    async {
+        let since = Zones.dayOf Zones.eastern (now - 2 * 24 * 60 * 60)
+        let! shipments = db.prepare(livePackagesSql).bind(box since).all () |> await
+        let! events = db.prepare(liveEventsSql).bind(box since).all () |> await
+        let byShipment =
+            events.results
+            |> List.ofArray
+            |> List.groupBy (fun row -> required row "shipment_id")
+            |> Map.ofList
+        return
+            shipments.results
+            |> List.ofArray
+            |> List.choose (fun row ->
+                let id = required row "id"
+                text row "status"
+                |> Option.bind parseStatus
+                |> Option.map (fun status ->
+                    { LiveActivity.Package.Id = id
+                      Title = Push.shipmentTitle (text row "label") (required row "carrier") (required row "tracking_number")
+                      Carrier = required row "carrier"
+                      Status = status
+                      Place = text row "destination"
+                      DestinationCity = text row "destination_city"
+                      WindowStart = text row "estimated_window_start"
+                      WindowEnd = text row "estimated_window_end"
+                      Events =
+                        byShipment.TryFind id
+                        |> Option.defaultValue []
+                        |> List.choose (fun e ->
+                            parseStatus (required e "status")
+                            |> Option.map (fun eventStatus ->
+                                { Tracking.Event.OccurredAt = required e "occurred_at"
+                                  Status = eventStatus
+                                  Summary = required e "description"
+                                  Location = text e "location" })) }))
+    }
+
+let private loadRunning (db: Database) : Async<(LiveActivity.Running * string) list> =
+    async {
+        let! rows = db.prepare("SELECT activity_key, day, place, started_at, content FROM live_activity_starts WHERE ended_at IS NULL").all () |> await
+        return
+            rows.results
+            |> List.ofArray
+            |> List.map (fun row ->
+                let stored = required row "content"
+                { LiveActivity.Running.Key = required row "activity_key"
+                  Group = { Day = required row "day"; Place = text row "place" }
+                  StartedAt = int (required row "started_at")
+                  Rows = LiveActivity.parseStoredRows stored },
+                stored)
+    }
+
+type private ActivityTarget =
+    { Device: string
+      PushToken: string
+      Environment: Push.ApnsEnvironment option }
+
+let private targets (db: Database) (sql: string) (binding: objnull array) =
+    async {
+        let! rows = db.prepare(sql).bind(binding).all () |> await
+        return
+            rows.results
+            |> List.ofArray
+            |> List.map (fun row ->
+                { Device = required row "device_token"
+                  PushToken = required row "push_token"
+                  Environment = text row "environment" |> Option.bind Push.parseEnvironment })
+    }
+
+let private startTargetsSql =
+    """SELECT t.device_token, t.push_token, d.environment FROM live_activity_start_tokens t JOIN devices d ON d.token = t.device_token"""
+
+let private activityTargetsSql =
+    """SELECT a.device_token, a.push_token, d.environment FROM live_activities a LEFT JOIN devices d ON d.token = a.device_token WHERE a.activity_key = ?1"""
+
+let private pushActivity (env: Env) (jwt: string) (targets: ActivityTarget list) (forget: ActivityTarget -> Statement) (event: Push.ActivityEvent) (rows: LiveActivity.Row list) (now: int) =
+    async {
+        let body = Push.activityPayload event (LiveActivity.contentState rows) now
+        for target in targets do
+            try
+                let! delivered = send env jwt target.Environment target.PushToken (Push.activityKind event) body
+                match delivered with
+                | Push.Sent -> ()
+                | Push.Unregistered ->
+                    let! _ = (forget target).run () |> await
+                    ()
+                | Push.Failed(status, reason) -> JS.console.warn ("apns live activity push failed", status, reason)
+            with ex ->
+                JS.console.error ("apns live activity push failed", ex.Message)
+    }
+
+let private syncLiveActivities (env: Env) =
+    let db = env.db
+    async {
+        match credentials env with
+        | None -> ()
+        | Some creds ->
+            let now = nowSeconds ()
+            let! starters = targets db startTargetsSql [||]
+            let! running = loadRunning db
+            if not (List.isEmpty starters && List.isEmpty running) then
+                let! packages = loadLivePackages db now
+                let stored = running |> List.map (fun (activity, content) -> activity.Key, content) |> Map.ofList
+                let decisions = LiveActivity.decide packages (List.map fst running) now
+                if not (List.isEmpty decisions) then
+                    let! jwt = apnsJwt creds
+                    let forgetActivity key (target: ActivityTarget) =
+                        db.prepare("DELETE FROM live_activities WHERE activity_key = ?1 AND device_token = ?2").bind(box key, box target.Device)
+                    for decision in decisions do
+                        match decision with
+                        | LiveActivity.Start(group, rows, alert) when not (List.isEmpty starters) ->
+                            let! claimed =
+                                db
+                                    .prepare(
+                                        """INSERT OR IGNORE INTO live_activity_starts (activity_key, day, place, started_at, content)
+                                           SELECT ?1 || '-' || (SELECT COUNT(*) + 1 FROM live_activity_starts WHERE day = ?1), ?1, ?2, ?3, ?4
+                                           WHERE NOT EXISTS (SELECT 1 FROM live_activity_starts WHERE day = ?1 AND place IS ?2 AND ended_at IS NULL)
+                                           RETURNING activity_key"""
+                                    )
+                                    .bind(box group.Day, nullable group.Place, box now, box (LiveActivity.storedRows rows))
+                                    .first ()
+                                |> await
+                            match text claimed "activity_key" with
+                            | None -> ()
+                            | Some key ->
+                                let forgetStarter (target: ActivityTarget) =
+                                    db.prepare("DELETE FROM live_activity_start_tokens WHERE device_token = ?1").bind(box target.Device)
+                                do! pushActivity env jwt starters forgetStarter (Push.StartActivity(LiveActivity.attributes key group, alert)) rows now
+                        | LiveActivity.Start _ -> ()
+                        | LiveActivity.Update(key, rows, priority) ->
+                            let! changed =
+                                db
+                                    .prepare("UPDATE live_activity_starts SET content = ?2 WHERE activity_key = ?1 AND ended_at IS NULL AND content = ?3 RETURNING activity_key")
+                                    .bind(box key, box (LiveActivity.storedRows rows), box (stored.TryFind key |> Option.defaultValue ""))
+                                    .first ()
+                                |> await
+                            if not (isNull changed) then
+                                let! listening = targets db activityTargetsSql [| box key |]
+                                do! pushActivity env jwt listening (forgetActivity key) (Push.UpdateActivity priority) rows now
+                        | LiveActivity.End(key, rows, dismissAt) ->
+                            let! ended =
+                                db
+                                    .prepare("UPDATE live_activity_starts SET content = ?2, ended_at = ?3 WHERE activity_key = ?1 AND ended_at IS NULL RETURNING activity_key")
+                                    .bind(box key, box (LiveActivity.storedRows rows), box now)
+                                    .first ()
+                                |> await
+                            if not (isNull ended) then
+                                let! listening = targets db activityTargetsSql [| box key |]
+                                do! pushActivity env jwt listening (forgetActivity key) (Push.EndActivity dismissAt) rows now
+                                let! _ = db.prepare("DELETE FROM live_activities WHERE activity_key = ?1").bind(box key).run () |> await
+                                ()
+    }
+
+let private syncLiveActivitiesQuietly (env: Env) =
+    async {
+        try
+            do! syncLiveActivities env
+        with ex ->
+            JS.console.error ("live activity sync failed", ex.Message)
     }
 
 let private placeFromRow (row: objnull) : Places.Place option =
@@ -771,6 +988,7 @@ let private putShipmentEvents (env: Env) (id: string) (body: string) =
                 match alert with
                 | Some alert -> do! notify env alert
                 | None -> ()
+                do! syncLiveActivitiesQuietly env
                 return Reply.json 200 (shipmentJson shipment |> Json.serialize)
     }
 
@@ -827,6 +1045,7 @@ let private relayResults (env: Env) (body: string) =
             for result in results do
                 let! known = record env result
                 if known then recorded <- recorded + 1
+            do! syncLiveActivitiesQuietly env
             return Reply.json 200 (Json.JObject [ "recorded", Json.JNumber(float recorded) ] |> Json.serialize)
     }
 
@@ -856,6 +1075,10 @@ let private handle (request: Request) (env: Env) (route: Routing.Route) =
             let! body = request.text () |> await
             return! registerDevice env.db token body
         | Routing.UnregisterDevice token -> return! unregisterDevice env.db token
+        | Routing.RegisterLiveActivity(key, token) ->
+            let! body = request.text () |> await
+            return! registerLiveActivity env.db key token body
+        | Routing.UnregisterLiveActivity(key, token) -> return! unregisterLiveActivity env.db key token
         | Routing.ListPlaces -> return! listPlaces env.db
         | Routing.ReplacePlaces ->
             let! body = request.text () |> await
@@ -930,6 +1153,20 @@ let private afterTick (env: Env) (context: Alerting.Context) (expression: string
     }
     |> Async.StartAsPromise
 
+let private syncAndReport (env: Env) (context: Alerting.Context) (expression: string) (tick: JS.Promise<unit>) =
+    async {
+        let! ticked = tick |> Async.AwaitPromise |> Async.Catch
+        match ticked with
+        | Choice2Of2 _ -> ()
+        | Choice1Of2() ->
+            try
+                do! syncLiveActivities env
+            with ex ->
+                JS.console.error ("live activity sync failed", ex.Message)
+                Alerting.report (alerting env) context (ErrorTracking.Cron expression) ex
+    }
+    |> Async.StartAsPromise
+
 let scheduled (controller: obj) (env: Env) (context: Alerting.Context) : unit =
     let now = nowSeconds ()
     let work =
@@ -945,6 +1182,8 @@ let scheduled (controller: obj) (env: Env) (context: Alerting.Context) : unit =
         |> Async.Ignore
         |> Async.StartAsPromise
     let expression: string option = controller?cron
-    context.waitUntil (afterTick env context (Option.defaultValue "*/5 * * * *" expression) now work)
+    let cron = Option.defaultValue "*/5 * * * *" expression
+    context.waitUntil (afterTick env context cron now work)
+    context.waitUntil (syncAndReport env context cron work)
 
 exportDefault (createObj [ "fetch" ==> fetch; "scheduled" ==> scheduled ])

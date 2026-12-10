@@ -58,8 +58,13 @@ public struct ShipmentService: Sendable {
         try ShiplineAPI.check(await transport.send(api.uploadCapture(page, html: html)))
     }
 
-    public func registerDevice(_ token: PushDeviceToken, platform: PushPlatform, environment: PushEnvironment) async throws(ShiplineAPIError) {
+    public func registerDevice(_ token: PushDeviceToken, platform: PushPlatform, environment: PushEnvironment, liveActivityStartToken: PushDeviceToken? = nil) async throws(ShiplineAPIError) {
         guard let api else { throw .notConfigured }
-        try ShiplineAPI.check(await transport.send(api.registerDevice(token, platform: platform, environment: environment)))
+        try ShiplineAPI.check(await transport.send(api.registerDevice(token, platform: platform, environment: environment, liveActivityStartToken: liveActivityStartToken)))
+    }
+
+    public func registerLiveActivity(key: String, device: PushDeviceToken, pushToken: PushDeviceToken) async throws(ShiplineAPIError) {
+        guard let api else { throw .notConfigured }
+        try ShiplineAPI.check(await transport.send(api.registerLiveActivity(key: key, device: device, pushToken: pushToken)))
     }
 }

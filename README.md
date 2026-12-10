@@ -22,7 +22,7 @@ changes and the [comment-free source](.comment-policy/README.md) check.
 | `Sources/ShiplineKit/` | Platform-neutral app services: App Group, HTTP transport and the shipments service. |
 | `Sources/Shipline/` | The SwiftUI app views, shared by iOS and macOS. |
 | `Mac/` | The macOS app: menu bar extra, main window, xcodegen spec. |
-| `Sources/ShiplineWidget/` | WidgetKit widgets and, later, the Live Activity. |
+| `Sources/ShiplineWidget/` | WidgetKit widgets and the out-for-delivery Live Activity. |
 | `worker/` | Cloudflare Worker in F# compiled by Fable. See [worker/README.md](worker/README.md). |
 | `Support/` | Info.plist, entitlements and the app icon. |
 
@@ -43,6 +43,8 @@ cd worker && dotnet test Shipline.Worker.slnx && bun install && bun run build &&
 ```sh
 scripts/sim run -demo
 scripts/sim screenshot shot.png
+scripts/sim frame island.png
+scripts/sim frame expanded.png expand
 scripts/sim smoke
 scripts/sim snapshot
 scripts/sim shutdown
@@ -56,6 +58,12 @@ whenever its list changes, and the widgets read that file. `snapshot` prints it.
 Run `scripts/sim shutdown` when you finish with the simulator. Each booted
 simulator runs over 150 processes on the Mac, and a few left running use
 up the per-user process limit on minith, which then refuses every SSH command.
+
+`-demo` also starts a sample Live Activity. `-live-activity one,two,three,landing,landed`
+picks the scenes, one activity each: 1, 2 or 3 packages out, one of three
+delivered, and all delivered. `screenshot` leaves out the Dynamic Island, so
+`frame` records two seconds of the screen and keeps the last frame. With
+`expand` it long-presses the island first.
 
 `smoke` passes when the app process is running. `install` removes
 `aps-environment` from the app and the widget extension before installing,

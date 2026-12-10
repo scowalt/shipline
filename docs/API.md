@@ -17,6 +17,10 @@ project `shipline`, `prod`). `/health` is public.
 | `GET /v1/captures` | | `{"captures":[{"id","kind","url","bytes","created_at"}]}`, newest first |
 | `GET /v1/captures/{id}` | | The HTML as `text/plain`, with `x-capture-kind` and `x-capture-url` headers |
 | `DELETE /v1/captures/{id}` | | `204`, or `404` when there is no such capture |
+| `PUT /v1/devices/{token}` | `{"platform":"ios"\|"macos","environment":"sandbox"\|"production","live_activity_start_token":"…"\|null?}` | `204`. Registers the APNs device token for alerts. `live_activity_start_token` is the push-to-start token from ActivityKit: a string sets it, `null` clears it, and leaving it out keeps it. |
+| `DELETE /v1/devices/{token}` | | `204` |
+| `PUT /v1/live-activities/{key}/devices/{token}` | `{"push_token":"…"}` | `204`, filing the push token of the device's activity `key`. `404` when no activity with that key is running. |
+| `DELETE /v1/live-activities/{key}/devices/{token}` | | `204` |
 
 A shipment's `status` is `unknown` until its first readable page, then the
 status of its newest event: `PreTransit`, `InTransit`, `OutForDelivery`,
@@ -50,6 +54,51 @@ USPS deadline such as "Expected Delivery by 5:30pm" is stored as a window with
 no start, and `GET` shows only its day. A page without a window keeps the stored
 window while it names the same day, and clears it when it names another day or
 none.
+
+## Live Activity
+
+On a day with packages out for delivery, the Worker shows one Live Activity
+per place on every iPhone that sent a push-to-start token. It starts, updates
+and ends the activity with APNs `liveactivity` pushes to topic
+`com.scowalt.shipline.push-type.liveactivity`. The app never starts one
+itself. `worker/src/Shipline.Worker.Core/LiveActivity.fs` makes every decision,
+after each relay result, after each `PUT /v1/shipments/{id}/events` and on the
+5-minute cron.
+
+A package belongs to the day of its newest out-for-delivery scan, at its
+place (`destination`), in the place's time zone: the US state of a
+`destination_city` there, else of the scan, else Eastern. One activity covers
+a place for a day:
+
+| Rule | When |
+| --- | --- |
+| Start | A package at the place is still out and its start time has passed. Its start time is the latest of its first out-for-delivery scan that day, 7:00 AM local, 3 hours before its window opens, and 8 hours before a "by" deadline. The start carries every package still out there. |
+| Update | The content changed: a package joined, a window was revised, Amazon's driver is nearby, or a package was delivered, attempted or delayed. A changed row state goes at priority 10, a window revision at 5. |
+| End | Nothing at the place is out any more: each package is delivered, in the package room, attempted, delayed by an exception or returned. The final content stays 30 minutes (`dismissal-date`). |
+| End at once | Midnight local, or 8 hours after the start, when iOS ends it anyway. A package still out after 8 hours starts a fresh activity. |
+
+Every start and update sets `stale-date` 45 minutes ahead. A package that
+finished before an activity started is not in it, so a second wave the same
+afternoon starts a second activity.
+
+The content state is the app's `DeliveryDay`. Both the Worker and the app test
+against `fixtures/api/live-activity-content.json`:
+
+```json
+{"packages":[{"id":"…","title":"Rice cooker","carrier":"fedex","phase":{"out":{}},"outSince":1765192440,"due":null,"depot":"Brooklyn, NY"}],"out":1,"delivered":0,"more":0}
+```
+
+`packages` holds at most 4 rows, out ones first. `phase` is `out`, `nearby`,
+`delivered` with `at`, `attempted` or `delayed`. `due` is `null`,
+`{"window":{"start","end"}}` or `{"by":{"deadline"}}`. Times are Unix
+seconds. `out` and `delivered` count every package, shown or not, and `more`
+counts the rows left out. The attributes are `{"key","day","place"}`, where
+`key` is the day and the activity's number that day, such as `2026-12-08-2`.
+
+D1 keeps the push-to-start tokens in `live_activity_start_tokens`, each
+activity's key, place, start, last content and end in `live_activity_starts`,
+and each device's activity push token in `live_activities`. An APNs answer of
+410 or `BadDeviceToken` deletes the token it was sent to.
 
 ## Delivery photo
 

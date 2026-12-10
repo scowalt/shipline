@@ -5,5 +5,6 @@ import WidgetKit
 struct ShiplineWidgetBundle: WidgetBundle {
     var body: some Widget {
         NextDeliveryWidget()
+        DeliveryLiveActivity()
     }
 }
