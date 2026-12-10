@@ -29,12 +29,11 @@ set -euo pipefail
 udid() { xcrun simctl list devices -j | jq -r --arg n "$1" ".devices[][] | select(.name == \$n and .isAvailable) | .udid" | head -1; }'
 
 build() {
-  local push=()
   if [[ ${1:-} == --push ]]; then
-    push=(SHIPLINE_SIM_PUSH_ENTITLEMENTS="$root/Support/Shipline.entitlements")
+    export SHIPLINE_SIM_PUSH_ENTITLEMENTS=$root/Support/Shipline.entitlements
     shift
   fi
-  (cd "$root" && env "${push[@]}" xtool dev build --triple arm64-apple-ios-simulator "$@")
+  (cd "$root" && xtool dev build --triple arm64-apple-ios-simulator "$@")
 }
 
 ship() {
