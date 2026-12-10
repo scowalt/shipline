@@ -24,5 +24,12 @@
   { "number": "LX12345678US", "carriers": ["lasership"] },
   { "number": "LX00000000US", "carriers": ["lasership"] },
   { "number": "GFUS00000000000001", "carriers": ["gofo"] },
-  { "number": "W1234567890", "carriers": ["apple_store"] }
+  { "number": "W1234567890", "carriers": ["apple_store"] },
+  { "number": "420100019261290000000000012345", "carriers": ["usps"] },
+  { "number": "4201000112349261290000000000012345", "carriers": ["usps"] },
+  { "number": "4201000192612900000000000000001233", "carriers": ["usps"] },
+  { "number": "420100019261290000000000005006", "carriers": [] },
+  { "number": "9622000000012345678000900000000211", "carriers": ["fedex"] },
+  { "number": "1001900000010003000000610000000008", "carriers": ["fedex"] },
+  { "number": "1001900000010003000000610000000009", "carriers": [] }
 ]

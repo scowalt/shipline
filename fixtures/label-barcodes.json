@@ -1,0 +1,19 @@
+[
+  { "label": "USPS IMpb, ZIP5 and the GS separator", "payloads": ["42010001\u001d9261290000000000012345"], "number": "9261290000000000012345", "carrier": "usps" },
+  { "label": "USPS IMpb, ZIP9 and the GS separator", "payloads": ["420100011234\u001d9261290000000000012345"], "number": "9261290000000000012345", "carrier": "usps" },
+  { "label": "USPS IMpb, ZIP5 without a separator", "payloads": ["420100019261290000000000012345"], "number": "9261290000000000012345", "carrier": "usps" },
+  { "label": "USPS IMpb, ZIP9 without a separator", "payloads": ["4201000112349261290000000000012345"], "number": "9261290000000000012345", "carrier": "usps" },
+  { "label": "USPS IMpb, ZIP5 and a 26 digit number", "payloads": ["4201000192612900000000000000001233"], "number": "92612900000000000000001233", "carrier": "usps" },
+  { "label": "FedEx Ground 34 digit barcode", "payloads": ["9622000000012345678000900000000211"], "number": "900000000211", "carrier": "fedex" },
+  { "label": "FedEx Express 34 digit barcode", "payloads": ["1001900000010003000000610000000008"], "number": "610000000008", "carrier": "fedex" },
+  { "label": "UPS 1Z barcode next to its 420 ZIP barcode", "payloads": ["42010001", "1Z4E8V310391234560"], "number": "1Z4E8V310391234560", "carrier": "ups" },
+  { "label": "Amazon TBA barcode next to its sort code", "payloads": ["DJT6.A.12", "TBA123456789012"], "number": "TBA123456789012", "carrier": "amazon" },
+  { "label": "DHL Express waybill next to its licence plate", "payloads": ["JJD0146000000000001234", "9876543213"], "number": "9876543213", "carrier": "dhl" },
+  { "label": "LaserShip 1LS barcode", "payloads": ["1LS7230000123456"], "number": "1LS7230000123456", "carrier": "lasership", "format": "unconfirmed" },
+  { "label": "OnTrac D barcode", "payloads": ["D10012345678901"], "number": "D10012345678901", "carrier": "ontrac", "format": "unconfirmed" },
+  { "label": "UPS number read as text after its caption", "payloads": ["SHIP TO: SCOTT", "TRACKING #: 1Z 4E8 V31 03 9123 4560"], "number": "1Z4E8V310391234560", "carrier": "ups" },
+  { "label": "FedEx number read as text after its caption", "payloads": ["TRK# 9000 0000 0211"], "number": "900000000211", "carrier": "fedex" },
+  { "label": "USPS number read as text after its caption", "payloads": ["USPS TRACKING # 9261 2900 0000 0000 0123 45"], "number": "9261290000000000012345", "carrier": "usps" },
+  { "label": "DHL waybill read as text after its caption", "payloads": ["WAYBILL 98 7654 3213"], "number": "9876543213", "carrier": "dhl" },
+  { "label": "No tracking number in view", "payloads": ["42010001", "DJT6.A.12"], "number": null, "carrier": null }
+]

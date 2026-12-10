@@ -73,6 +73,12 @@ delivered, and all delivered. `screenshot` leaves out the Dynamic Island, so
 `frame` records two seconds of the screen and keeps the last frame. With
 `expand` it long-presses the island first.
 
+The simulator has no camera, so `-scan-image <png>` makes Scan Label in the
+add sheet read that image with Vision instead. `scripts/mac-tools/labels.swift`
+renders test labels with CoreImage barcodes (`swiftc labels.swift -o labels &&
+./labels <dir>` on the Mac). The simulator can't run Vision's barcode detector,
+so there the reader falls back to the printed number under the barcode.
+
 `smoke` passes when the app process is running. `install` removes
 `aps-environment` from the app and the widget extension before installing,
 because the simulator refuses to launch an ad hoc build that has it.

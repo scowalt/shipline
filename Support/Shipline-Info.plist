@@ -17,6 +17,8 @@
 	</array>
 	<key>ITSAppUsesNonExemptEncryption</key>
 	<false/>
+	<key>NSCameraUsageDescription</key>
+	<string>Shipline reads the tracking number from a shipping label’s barcode.</string>
 	<key>NSSupportsLiveActivities</key>
 	<true/>
 	<key>ShiplineAPIToken</key>
