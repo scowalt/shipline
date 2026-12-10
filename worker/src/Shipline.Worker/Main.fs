@@ -319,7 +319,6 @@ let private addShipment (db: Database) (body: string) =
                              destination = CASE WHEN shipments.destination_manual = 1 THEN shipments.destination
                                            ELSE COALESCE(excluded.destination, shipments.destination) END,
                              order_id = COALESCE(excluded.order_id, shipments.order_id),
-                             archived_at = NULL,
                              poll_requested_at = COALESCE(shipments.poll_requested_at, excluded.poll_requested_at)
                            RETURNING id"""
                     )

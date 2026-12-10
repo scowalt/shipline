@@ -240,6 +240,20 @@ test("a shipment can be archived and restored", async () => {
   expect((await api(`/v1/shipments/${id}`, { method: "PATCH", body: JSON.stringify({ archived: 1 }) })).status).toBe(400);
 });
 
+test("adding a known number again keeps its Done mark and still updates the label", async () => {
+  const { id } = await add("ups", "1Z999AA10000000078", "First label");
+  const archived = await api(`/v1/shipments/${id}`, { method: "PATCH", body: JSON.stringify({ archived: true }) });
+  const archivedAt = ((await archived.json()) as Shipment).archived_at;
+  expect(archivedAt).not.toBeNull();
+
+  const again = await add("ups", "1Z999AA10000000078", "Second label");
+  expect(again.id).toBe(id);
+  const stored = await shipment(id);
+  expect(stored.archived_at).toBe(archivedAt);
+  expect(stored.label).toBe("Second label");
+  expect((await claimed()).map((r) => r.id)).not.toContain(id);
+});
+
 test("a destination comes from the device until a manual choice overrides it", async () => {
   const created = await api("/v1/shipments", {
     method: "POST",
