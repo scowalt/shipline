@@ -77,8 +77,8 @@ a place for a day:
 | Rule | When |
 | --- | --- |
 | Start | A package at the place is still out and its start time has passed. Its start time is the latest of its first out-for-delivery scan that day, 7:00 AM local, 3 hours before its window opens, and 8 hours before a "by" deadline. The start carries every package still out there. |
-| Update | The content changed: a package joined, a window was revised, Amazon's driver is nearby, or a package was delivered, attempted or delayed. A changed row state goes at priority 10, a window revision at 5. |
-| End | Nothing at the place is out any more: each package is delivered, in the package room, attempted, delayed by an exception or returned. The final content stays 30 minutes (`dismissal-date`). |
+| Update | The content changed: a package joined, a window was revised, Amazon's driver is nearby, a window or "by" deadline passed while the package was still out, a package went back to in transit, which removes its row, or a package was delivered, attempted or delayed. A changed row state goes at priority 10, a window revision at 5. |
+| End | Nothing at the place is out any more: each package is delivered, in the package room, attempted, delayed by an exception or returned. The final content stays 30 minutes (`dismissal-date`). If every package went back to in transit, nothing is left to show and the activity ends at once. |
 | End at once | Midnight local, or 8 hours after the start, when iOS ends it anyway. A package still out after 8 hours starts a fresh activity. |
 
 Every start and update sets `stale-date` 45 minutes ahead. A package that
@@ -93,7 +93,11 @@ against `fixtures/api/live-activity-content.json`:
 ```
 
 `packages` holds at most 4 rows, out ones first. `phase` is `out`, `nearby`,
-`delivered` with `at`, `attempted` or `delayed`. `due` is `null`,
+`late`, `delivered` with `at`, `attempted` or `delayed`. `late` is a package
+still out after its window or "by" deadline passed. The app shows it in red as
+"late, was 12–4 PM" or "late, was by 6:20 PM". The cron runs 15 seconds after
+every fifth minute, so a row turns late within 5 minutes of its window, and
+within seconds when the window ends on a fifth minute. `due` is `null`,
 `{"window":{"start","end"}}` or `{"by":{"deadline"}}`. Times are Unix
 seconds. `out` and `delivered` count every package, shown or not, and `more`
 counts the rows left out. The attributes are `{"key","day","place"}`, where

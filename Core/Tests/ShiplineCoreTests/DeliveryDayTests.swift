@@ -110,4 +110,6 @@ private func shipment(_ id: String, _ status: DeliveryStatus) -> TrackedShipment
     #expect(SampleDeliveryDays.day(.three, now: now, calendar: zone).hero == .out(3))
     #expect(SampleDeliveryDays.day(.landing, now: now, calendar: zone).lines(calendar: zone).map(\.detail.tone) == [.out, .out, .done])
     #expect(SampleDeliveryDays.day(.landed, now: now, calendar: zone).hero == .allDelivered)
+    #expect(SampleDeliveryDays.day(.late, now: now, calendar: zone).hero == .out(3))
+    #expect(SampleDeliveryDays.day(.late, now: now, calendar: zone).lines(calendar: zone).map(\.detail.tone) == [.problem, .problem, .quiet])
 }

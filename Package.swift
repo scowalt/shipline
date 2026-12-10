@@ -7,6 +7,10 @@ let approachableConcurrency: [SwiftSetting] = [
     .enableUpcomingFeature("InferIsolatedConformances"),
 ]
 
+let simulatorPushEntitlements: [LinkerSetting] = Context.environment["SHIPLINE_SIM_PUSH_ENTITLEMENTS"].map {
+    [.unsafeFlags(["-Xlinker", "-sectcreate", "-Xlinker", "__TEXT", "-Xlinker", "__entitlements", "-Xlinker", $0])]
+} ?? []
+
 let package = Package(
     name: "Shipline",
     platforms: [
@@ -25,7 +29,8 @@ let package = Package(
         .target(
             name: "Shipline",
             dependencies: ["ShiplineKit", .product(name: "ShiplineCore", package: "Core")],
-            swiftSettings: approachableConcurrency + [.defaultIsolation(MainActor.self)]
+            swiftSettings: approachableConcurrency + [.defaultIsolation(MainActor.self)],
+            linkerSettings: simulatorPushEntitlements
         ),
         .target(
             name: "ShiplineWidget",

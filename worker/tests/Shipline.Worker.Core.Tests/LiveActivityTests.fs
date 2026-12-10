@@ -60,6 +60,8 @@ let private startedFrom (previous: Json) : Running =
 [<InlineData("three-usps")>]
 [<InlineData("one-of-three-delivered")>]
 [<InlineData("all-delivered")>]
+[<InlineData("window-passed")>]
+[<InlineData("deadline-passed")>]
 [<InlineData("five-out")>]
 let ``the Worker sends the content the app's shared vectors expect`` (name: string) =
     let case = vector name
@@ -315,9 +317,57 @@ let ``Amazon's driver-nearby scan shows the row as nearby`` () =
     | [ row ] -> Assert.Equal((Nearby, unix "2026-12-08T09:48:00-05:00"), (row.Phase, row.OutSince))
     | other -> failwithf "expected one row, got %A" other
 
+let private backInTransit (p: Package) =
+    { p with
+        Status = Tracking.InTransit
+        Events = p.Events @ [ { OccurredAt = "2026-12-02T12:40:00-05:00"; Status = Tracking.InTransit; Summary = "Arriving Late"; Location = Some "New York, NY" } ] }
+
+[<Fact>]
+let ``a package back in transit leaves the card at the next update`` () =
+    let out = outAt "2026-12-02T06:14:00-05:00" id
+    let other = { outAt "2026-12-02T06:50:00-05:00" id with Id = "p2"; Title = "Dress shoes" }
+    let rows = startRows [ out; other ] "2026-12-02T07:00:00-05:00"
+    match decide [ backInTransit out; other ] [ runningSince "2026-12-02T07:00:00-05:00" rows ] (unix "2026-12-02T12:45:00-05:00") with
+    | [ Update(_, [ row ], Push.Immediate) ] -> Assert.Equal(("p2", Out), (row.Id, row.Phase))
+    | other -> failwithf "expected an update without p1, got %A" other
+
+[<Fact>]
+let ``the last package back in transit ends the activity at once`` () =
+    let out = outAt "2026-12-02T06:14:00-05:00" id
+    let rows = startRows [ out ] "2026-12-02T07:00:00-05:00"
+    let now = unix "2026-12-02T12:45:00-05:00"
+    match decide [ backInTransit out ] [ runningSince "2026-12-02T07:00:00-05:00" rows ] now with
+    | [ End("2026-12-02-1", _, dismissAt) ] -> Assert.Equal(now, dismissAt)
+    | other -> failwithf "expected an end, got %A" other
+
+[<Theory>]
+[<InlineData("2026-12-02T13:00:00-05:00", "2026-12-02T16:00:00-05:00")>]
+[<InlineData(null, "2026-12-02T18:20:00-05:00")>]
+let ``a row turns late the moment its window or deadline passes`` (windowStart: string | null, windowEnd: string) =
+    let out = outAt "2026-12-02T07:11:00-05:00" (fun p -> { p with WindowStart = Option.ofObj windowStart; WindowEnd = Some windowEnd })
+    let rows = startRows [ out ] "2026-12-02T11:00:00-05:00"
+    let running = runningSince "2026-12-02T11:00:00-05:00" rows
+    let passes = unix windowEnd
+    Assert.Empty(decide [ out ] [ running ] (passes - 1))
+    match decide [ out ] [ running ] passes with
+    | [ Update(_, [ row ], Push.Immediate) ] -> Assert.Equal(Late, row.Phase)
+    | other -> failwithf "expected a late update, got %A" other
+    let late = { running with Rows = [ { rows.Head with Phase = Late } ] }
+    Assert.Empty(decide [ out ] [ late ] (passes + 300))
+
+[<Fact>]
+let ``a late package still counts as out`` () =
+    let out = outAt "2026-12-02T07:11:00-05:00" (fun p -> { p with WindowEnd = Some "2026-12-02T18:20:00-05:00" })
+    match startRows [ out ] "2026-12-02T18:25:00-05:00" with
+    | [ row ] ->
+        Assert.Equal(Late, row.Phase)
+        Assert.Equal(JNumber 1.0, contentState [ row ] |> field "out")
+    | other -> failwithf "expected one row, got %A" other
+
 [<Fact>]
 let ``stored rows read back as they were written`` () =
-    let rows = (replayed.Force() |> List.collect _.Rows) @ startRows [ outAt "2026-12-02T06:14:00-05:00" id ] "2026-12-02T07:00:00-05:00"
+    let late = startRows [ outAt "2026-12-02T07:11:00-05:00" (fun p -> { p with WindowEnd = Some "2026-12-02T18:20:00-05:00" }) ] "2026-12-02T18:25:00-05:00"
+    let rows = (replayed.Force() |> List.collect _.Rows) @ startRows [ outAt "2026-12-02T06:14:00-05:00" id ] "2026-12-02T07:00:00-05:00" @ late
     Assert.Equal<Row list>(rows, parseStoredRows (storedRows rows))
 
 [<Fact>]
