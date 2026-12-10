@@ -1,5 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <ItemGroup>
+    <Compile Include="Alerting.fs" />
     <Compile Include="Main.fs" />
   </ItemGroup>
   <ItemGroup>

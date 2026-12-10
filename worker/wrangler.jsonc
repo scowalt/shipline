@@ -15,6 +15,7 @@
       "migrations_dir": "migrations"
     }
   ],
+  "vars": { "ALERTS_URL": "https://alerts.scowalt.com" },
   "triggers": { "crons": ["*/5 * * * *"] },
   "observability": { "logs": { "enabled": true, "invocation_logs": true } }
 }
