@@ -9,8 +9,10 @@ PAGES = {
 }
 
 UPS_PACKAGE = ["trackingNumber", "packageStatus", "packageStatusType", "packageStatusCode", "progressBarType", "scheduledDeliveryDate", "deliveredDate", "deliveredTime", "shipmentProgressActivities"]
+UPS_SHIP_TO = ["city", "state", "country"]
 UPS_ACTIVITY = ["date", "time", "location", "activityScan", "milestoneName", "actCode", "gmtDate", "gmtTime", "gmtOffset"]
 FEDEX_PACKAGE = ["trackingNbr", "keyStatus", "keyStatusCD", "mainStatus", "statusWithDetails", "estDeliveryDt", "actDeliveryDt", "scanEventList"]
+FEDEX_RECIPIENT = ["city", "stateOrProvinceCode", "countryCode"]
 ONTRAC_TRACKING = "https://webtrack.ontrac.com/PackageServices/tracking/{}"
 ONTRAC_PACKAGE = ["Tracking", "ExpectedDeliveryDate", "UtcExpectedDeliveryDateTime", "UtcDeliveryDateTime", "TenderedDate", "Consignee", "Events"]
 ONTRAC_EVENT = ["UtcEventDateTime", "EventCode", "Status", "EventShortDescription", "EventLongDescription", "ZonedEventDateTime", "TimeZone", "City", "State"]
@@ -95,16 +97,22 @@ def as_json(document, number):
 
 
 def ups(body, number):
-    package = pick(body["trackDetails"][0], UPS_PACKAGE)
+    found = body["trackDetails"][0]
+    package = pick(found, UPS_PACKAGE)
     package["trackingNumber"] = placeholder(number)
     package["shipmentProgressActivities"] = [pick(a, UPS_ACTIVITY) for a in package["shipmentProgressActivities"] or []]
+    if found.get("shipToAddress"):
+        package["shipToAddress"] = pick(found["shipToAddress"], UPS_SHIP_TO)
     return as_json({"trackDetails": [package]}, number)
 
 
 def fedex(body, number):
-    package = pick(body["output"]["packages"][0], FEDEX_PACKAGE)
+    found = body["output"]["packages"][0]
+    package = pick(found, FEDEX_PACKAGE)
     package["trackingNbr"] = placeholder(number)
     package["scanEventList"] = [pick(e, FEDEX_EVENT) for e in package["scanEventList"] or []]
+    if found.get("recipientAddress"):
+        package["recipientAddress"] = pick(found["recipientAddress"], FEDEX_RECIPIENT)
     return as_json({"output": {"packages": [package]}}, number)
 
 

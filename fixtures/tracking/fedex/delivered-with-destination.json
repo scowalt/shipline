@@ -1,0 +1,130 @@
+{
+  "output": {
+    "packages": [
+      {
+        "trackingNbr": "385000000008",
+        "keyStatus": "Delivered",
+        "keyStatusCD": "DL",
+        "mainStatus": "",
+        "statusWithDetails": "Delivered: 12/08/2026 11:27 am Signed for by:Signature not required; New York, NY; Left at front door.Signature Service not requested.",
+        "estDeliveryDt": "",
+        "actDeliveryDt": "2026-12-08T11:27:57-05:00",
+        "scanEventList": [
+          {
+            "date": "2026-12-08",
+            "time": "11:27:57",
+            "gmtOffset": "-05:00",
+            "status": "Delivered",
+            "statusCD": "DL",
+            "scanLocation": "New York, NY",
+            "scanDetails": "Left at front door. Signature Service not requested.",
+            "exception": false,
+            "delException": false,
+            "delivered": true
+          },
+          {
+            "date": "2026-12-08",
+            "time": "06:14:00",
+            "gmtOffset": "-05:00",
+            "status": "On FedEx vehicle for delivery",
+            "statusCD": "OD",
+            "scanLocation": "BROOKLYN, NY",
+            "scanDetails": "",
+            "exception": false,
+            "delException": false,
+            "delivered": false
+          },
+          {
+            "date": "2026-12-08",
+            "time": "06:07:00",
+            "gmtOffset": "-05:00",
+            "status": "At local FedEx facility",
+            "statusCD": "AR",
+            "scanLocation": "BROOKLYN, NY",
+            "scanDetails": "",
+            "exception": false,
+            "delException": false,
+            "delivered": false
+          },
+          {
+            "date": "2026-12-08",
+            "time": "04:40:53",
+            "gmtOffset": "-05:00",
+            "status": "Departed FedEx location",
+            "statusCD": "DP",
+            "scanLocation": "KEASBEY, NJ",
+            "scanDetails": "",
+            "exception": false,
+            "delException": false,
+            "delivered": false
+          },
+          {
+            "date": "2026-12-08",
+            "time": "04:07:00",
+            "gmtOffset": "-05:00",
+            "status": "Arrived at FedEx location",
+            "statusCD": "AR",
+            "scanLocation": "KEASBEY, NJ",
+            "scanDetails": "",
+            "exception": false,
+            "delException": false,
+            "delivered": false
+          },
+          {
+            "date": "2026-12-03",
+            "time": "00:14:30",
+            "gmtOffset": "-08:00",
+            "status": "Departed FedEx location",
+            "statusCD": "DP",
+            "scanLocation": "CHINO, CA",
+            "scanDetails": "",
+            "exception": false,
+            "delException": false,
+            "delivered": false
+          },
+          {
+            "date": "2026-12-02",
+            "time": "16:00:00",
+            "gmtOffset": "-08:00",
+            "status": "Arrived at FedEx location",
+            "statusCD": "AR",
+            "scanLocation": "CHINO, CA",
+            "scanDetails": "",
+            "exception": false,
+            "delException": false,
+            "delivered": false
+          },
+          {
+            "date": "2026-12-02",
+            "time": "00:00:00",
+            "gmtOffset": "",
+            "status": "Picked up",
+            "statusCD": "PU",
+            "scanLocation": "CHINO, CA",
+            "scanDetails": "",
+            "exception": false,
+            "delException": false,
+            "delivered": false
+          },
+          {
+            "date": "2026-11-30",
+            "time": "10:52:00",
+            "gmtOffset": "-08:00",
+            "status": "Shipment information sent to FedEx",
+            "statusCD": "OC",
+            "scanLocation": "",
+            "scanDetails": "",
+            "exception": false,
+            "delException": false,
+            "delivered": false
+          }
+        ],
+        "recipientAddress": {
+          "city": "New York",
+          "stateOrProvinceCode": "NY",
+          "countryCode": "US"
+        }
+      }
+    ]
+  }
+}

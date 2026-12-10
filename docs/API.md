@@ -41,8 +41,15 @@ when there is none. `GET` returns both. Old app builds read only the day.
 without `estimated_window`, or with `null`, clears the stored window. A `PUT`
 with no `estimated_delivery` keeps both. `estimated_window` without
 `estimated_delivery` is a `400`, and so is a window whose `start` is not
-before its `end` or whose times lack an offset. A relay result that writes the
-estimated day clears the window too, because the carrier page has no window.
+before its `end` or whose times lack an offset.
+
+A relay result writes the day the carrier page names. USPS writes a window into
+its out-for-delivery scan, such as "Expected Delivery Between 12:00pm and
+4:00pm", and the Worker stores it as the window, at the scan's local time. A
+USPS deadline such as "Expected Delivery by 5:30pm" is stored as a window with
+no start, and `GET` shows only its day. A page without a window keeps the stored
+window while it names the same day, and clears it when it names another day or
+none.
 
 ## Delivery photo
 

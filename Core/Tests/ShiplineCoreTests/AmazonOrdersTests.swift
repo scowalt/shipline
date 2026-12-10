@@ -212,3 +212,18 @@ private let delivery = AmazonDelivery(orderID: "111-0000000-0000004", headline: 
     learned.orderIDs.append("114-0000000-0000002")
     #expect(AmazonSync.step(for: package, delivery: order, existing: [learned]) == .alreadyTracked(id: "u1"))
 }
+
+@Test func aPackageWhoseDriverIsNearbyIsStillOutForDelivery() throws {
+    let delivered = try page("track-delivered-photo")
+    let deliveredScan = try #require(delivered.range(of: "11:05 AM"))
+    let rowStart = try #require(delivered.range(of: #"<div class="a-row a-spacing-medium">"#, options: .backwards, range: delivered.startIndex..<deliveredScan.lowerBound))
+    let nextRow = try #require(delivered.range(of: #"<div class="a-row a-spacing-medium">"#, range: deliveredScan.upperBound..<delivered.endIndex))
+    let nearby = delivered.replacingCharacters(in: rowStart.lowerBound..<nextRow.lowerBound, with: "")
+    let tuesday = date(2026, 12, 8, 10, 58)
+
+    let package = AmazonOrders.package(inTrackPage: nearby, now: tuesday, calendar: chicago)
+
+    #expect(package.events.first?.summary == "Driver is nearby and arriving soon")
+    #expect(package.events.first?.occurredAt == date(2026, 12, 8, 10, 57))
+    #expect(package.status == .outForDelivery)
+}

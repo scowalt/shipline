@@ -1,0 +1,124 @@
+{
+  "trackDetails": [
+    {
+      "trackingNumber": "1Z999AA10123456784",
+      "packageStatus": "Delivered",
+      "packageStatusType": "D",
+      "packageStatusCode": "011",
+      "progressBarType": "Delivered",
+      "scheduledDeliveryDate": null,
+      "deliveredDate": null,
+      "deliveredTime": null,
+      "shipmentProgressActivities": [
+        {
+          "date": "10/08/2026",
+          "time": "12:28 P.M.",
+          "location": "NEW YORK, NY, US",
+          "activityScan": "DELIVERED ",
+          "milestoneName": {
+            "name": "Delivered",
+            "nameKey": "cms.stapp.delivered"
+          },
+          "actCode": "KB",
+          "gmtDate": "20261008",
+          "gmtTime": "16:28:17",
+          "gmtOffset": "-04:00"
+        },
+        {
+          "date": "10/08/2026",
+          "time": "9:50 A.M.",
+          "location": "New York, NY, United States",
+          "activityScan": "Out For Delivery Today",
+          "milestoneName": {
+            "name": "Out for Delivery",
+            "nameKey": "cms.stapp.outForDelivery"
+          },
+          "actCode": "OT",
+          "gmtDate": "20261008",
+          "gmtTime": "13:50:46",
+          "gmtOffset": "-04:00"
+        },
+        {
+          "date": "10/08/2026",
+          "time": "6:34 A.M.",
+          "location": "New York, NY, United States",
+          "activityScan": "Loaded on Delivery Vehicle ",
+          "milestoneName": {
+            "name": "On the Way",
+            "nameKey": "cms.stapp.inTransit"
+          },
+          "actCode": "OF",
+          "gmtDate": "20261008",
+          "gmtTime": "10:34:09",
+          "gmtOffset": "-04:00"
+        },
+        {
+          "date": "10/08/2026",
+          "time": "6:11 A.M.",
+          "location": "New York, NY, United States",
+          "activityScan": "Processing at UPS Facility",
+          "milestoneName": null,
+          "actCode": "YP",
+          "gmtDate": "20261008",
+          "gmtTime": "10:11:01",
+          "gmtOffset": "-04:00"
+        },
+        {
+          "date": "10/08/2026",
+          "time": "2:22 A.M.",
+          "location": "New York, NY, United States",
+          "activityScan": "Arrived at Facility",
+          "milestoneName": null,
+          "actCode": "AR",
+          "gmtDate": "20261008",
+          "gmtTime": "06:22:00",
+          "gmtOffset": "-04:00"
+        },
+        {
+          "date": "10/08/2026",
+          "time": "12:56 A.M.",
+          "location": "Bayonne, NJ, United States",
+          "activityScan": "Departed from Facility",
+          "milestoneName": null,
+          "actCode": "DP",
+          "gmtDate": "20261008",
+          "gmtTime": "04:56:00",
+          "gmtOffset": "-04:00"
+        },
+        {
+          "date": "10/07/2026",
+          "time": "9:38 P.M.",
+          "location": "Bayonne, NJ, United States",
+          "activityScan": "Arrived at Facility",
+          "milestoneName": {
+            "name": "We have your Package",
+            "nameKey": "cms.stapp.weHaveYourPkg"
+          },
+          "actCode": "OR",
+          "gmtDate": "20261008",
+          "gmtTime": "01:38:51",
+          "gmtOffset": "-04:00"
+        },
+        {
+          "date": "10/07/2026",
+          "time": "12:21 P.M.",
+          "location": "United States",
+          "activityScan": "Shipper created a label, UPS has not received the package yet. ",
+          "milestoneName": {
+            "name": "Label Created",
+            "nameKey": "cms.stapp.orderReceived"
+          },
+          "actCode": "MP",
+          "gmtDate": "20261007",
+          "gmtTime": "16:21:05",
+          "gmtOffset": "-04:00"
+        }
+      ],
+      "shipToAddress": {
+        "city": "NEW YORK",
+        "state": "NY",
+        "country": "US"
+      }
+    }
+  ]
+}

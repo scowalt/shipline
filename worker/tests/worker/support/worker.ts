@@ -11,10 +11,11 @@ export const apiToken = "test-token";
 export type RunningWorker = {
   url: string;
   sql: (statement: string) => Promise<void>;
+  rows: (statement: string) => Promise<Record<string, unknown>[]>;
   stop: () => Promise<void>;
 };
 
-async function wranglerOnce(args: string[]): Promise<void> {
+async function wranglerOnce(args: string[]): Promise<string> {
   const child = Bun.spawn(["node", wrangler, ...args], {
     cwd: workerRoot,
     env: { ...process.env, WRANGLER_SEND_METRICS: "false", CI: "true" },
@@ -24,6 +25,7 @@ async function wranglerOnce(args: string[]): Promise<void> {
   });
   const [out, err, code] = await Promise.all([new Response(child.stdout).text(), new Response(child.stderr).text(), child.exited]);
   if (code !== 0) throw new Error(`wrangler ${args.join(" ")} exited ${code}\n${out}${err}`);
+  return out;
 }
 
 function freePort(): number {
@@ -42,7 +44,13 @@ export async function startWorker(vars: Record<string, string> = {}): Promise<Ru
   const persistTo = mkdtempSync(join(tmpdir(), "shipline-worker-"));
   const local = ["--local", "--persist-to", persistTo];
   await wranglerOnce(["d1", "migrations", "apply", "shipline", ...local]);
-  const sql = (statement: string) => wranglerOnce(["d1", "execute", "shipline", ...local, "--command", statement]);
+  const sql = async (statement: string) => {
+    await wranglerOnce(["d1", "execute", "shipline", ...local, "--command", statement]);
+  };
+  const rows = async (statement: string) => {
+    const [result] = JSON.parse(await wranglerOnce(["d1", "execute", "shipline", ...local, "--json", "--command", statement])) as { results: Record<string, unknown>[] }[];
+    return result?.results ?? [];
+  };
   const port = freePort();
   const child = Bun.spawn(
     [
@@ -85,7 +93,7 @@ export async function startWorker(vars: Record<string, string> = {}): Promise<Ru
   const deadline = Date.now() + startupDeadlineMs;
   while (Date.now() < deadline && child.exitCode === null) {
     try {
-      if ((await fetch(`${url}/health`)).ok) return { url, sql, stop };
+      if ((await fetch(`${url}/health`)).ok) return { url, sql, rows, stop };
     } catch {}
     await Bun.sleep(250);
   }
