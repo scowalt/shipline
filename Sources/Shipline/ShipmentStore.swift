@@ -2,6 +2,7 @@ import Foundation
 import Observation
 import ShiplineCore
 import ShiplineKit
+import WidgetKit
 
 @Observable
 final class ShipmentStore {
@@ -11,23 +12,30 @@ final class ShipmentStore {
         case failed(ShiplineAPIError)
     }
 
-    private(set) var shipments: [TrackedShipment] = []
+    private(set) var shipments: [TrackedShipment] = [] {
+        didSet { publishSnapshot() }
+    }
     private(set) var unreadable = 0
     private(set) var load: Load = .loading
     private(set) var lastRefreshed: Date?
-    private let service: ShipmentService
+    private let service: any ShipmentSource
     private let refreshPolicy: RefreshPolicy
     private let now: () -> Date
     private var activeRefresh: Task<Void, Never>?
+    @ObservationIgnored private var publishedDeliveries: [UpcomingDelivery]?
 
     init(
-        service: ShipmentService = ShipmentService(),
+        service: any ShipmentSource = ShipmentService(),
         refreshPolicy: RefreshPolicy = .foreground,
         now: @escaping () -> Date = { .now }
     ) {
         self.service = service
         self.refreshPolicy = refreshPolicy
         self.now = now
+    }
+
+    static func launching(with arguments: [String]) -> ShipmentStore {
+        arguments.contains(DemoShipmentSource.launchArgument) ? ShipmentStore(service: DemoShipmentSource()) : ShipmentStore()
     }
 
     var isStale: Bool { refreshPolicy.isStale(lastRefreshed: lastRefreshed, now: now()) }
@@ -72,6 +80,13 @@ final class ShipmentStore {
     func setArchived(_ archived: Bool, for id: String) async throws(ShiplineAPIError) {
         let updated = try await service.setArchived(shipmentID: id, archived)
         if let index = shipments.firstIndex(where: { $0.id == id }) { shipments[index] = updated }
+    }
+
+    private func publishSnapshot() {
+        let snapshot = DeliverySnapshot(shipments: shipments, writtenAt: now())
+        guard snapshot.deliveries != publishedDeliveries, let store = SnapshotStore.shared, (try? store.save(snapshot)) != nil else { return }
+        publishedDeliveries = snapshot.deliveries
+        WidgetCenter.shared.reloadAllTimelines()
     }
 
     var active: [TrackedShipment] { shipments.filter { !$0.isArchived } }

@@ -41,19 +41,25 @@ cd worker && dotnet test Shipline.Worker.slnx && bun install && bun run build &&
 (`SHIPLINE_SIM_HOST`, default `minith`; empty runs locally).
 
 ```sh
-scripts/sim run
+scripts/sim run -demo
 scripts/sim screenshot shot.png
 scripts/sim smoke
+scripts/sim snapshot
 scripts/sim shutdown
 ```
+
+`-demo` shows sample deliveries in every status instead of calling the Worker,
+so a build without an API token still has data. The app writes the deliveries
+still on their way to `Snapshots/snapshot-app.json` in the App Group container
+whenever its list changes, and the widgets read that file. `snapshot` prints it.
 
 Run `scripts/sim shutdown` when you finish with the simulator. Each booted
 simulator runs over 150 processes on the Mac, and a few left running use
 up the per-user process limit on minith, which then refuses every SSH command.
 
 `smoke` passes when the app process is running. `install` removes
-`aps-environment` before installing, because the simulator refuses to launch an
-ad hoc build that has it.
+`aps-environment` from the app and the widget extension before installing,
+because the simulator refuses to launch an ad hoc build that has it.
 
 ## Mac app
 
