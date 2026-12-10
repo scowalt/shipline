@@ -271,15 +271,22 @@ let private outForDelivery (path: string) =
     | Error e -> failwith e
 
 [<Fact>]
-let ``a UPS or FedEx package out for delivery already has its destination city`` () =
-    for carrier, path, city in
-        [ Ups, "ups/delivered-with-destination.json", "New York, NY"
-          Fedex, "fedex/delivered-with-destination.json", "New York, NY" ] do
-        match ingest carrier (Fetched(outForDelivery path)) with
+let ``a UPS, FedEx or USPS package out for delivery already has its destination city`` () =
+    for carrier, page in
+        [ Ups, outForDelivery "ups/delivered-with-destination.json"
+          Fedex, outForDelivery "fedex/delivered-with-destination.json"
+          Usps, fixture "usps/out-for-delivery-by.html" ] do
+        match ingest carrier (Fetched page) with
         | Tracked page ->
             Assert.Equal(Some OutForDelivery, latestStatus (Tracked page))
-            Assert.Equal(Some city, page.DestinationCity)
+            Assert.Equal(Some "New York, NY", page.DestinationCity)
         | Unreadable reason -> failwith reason
+
+[<Fact>]
+let ``a USPS package still in transit has no destination city`` () =
+    match ingest Usps (Fetched(fixture "usps/in-transit.html")) with
+    | Tracked page -> Assert.Equal(None, page.DestinationCity)
+    | Unreadable reason -> failwith reason
 
 [<Fact>]
 let ``an in-transit page without a destination has no city`` () =

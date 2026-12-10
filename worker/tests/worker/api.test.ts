@@ -526,19 +526,21 @@ test("a USPS out-for-delivery scan's deadline and window are stored at the deliv
   expect(unrevised.estimated_window).toEqual(window);
 });
 
-test("a UPS or FedEx package out for delivery has its destination city before it is delivered", async () => {
+test("a UPS, FedEx or USPS package out for delivery has its destination city before it is delivered", async () => {
   const upsPage = JSON.parse(fixture("ups/delivered-with-destination.json")) as { trackDetails: { shipmentProgressActivities: unknown[] }[] };
   const fedexPage = JSON.parse(fixture("fedex/delivered-with-destination.json")) as { output: { packages: { scanEventList: unknown[] }[] } };
   upsPage.trackDetails[0]?.shipmentProgressActivities.shift();
   fedexPage.output.packages[0]?.scanEventList.shift();
   const ups = await add("ups", "1Z999AA10123456785", "Boots");
   const fedex = await add("fedex", "385000000009", "Rice cooker");
+  const usps = await add("usps", "9400100000000000000996", "Parcel");
   await claimed();
   await report([
     { id: ups.id, body: JSON.stringify(upsPage) },
     { id: fedex.id, body: JSON.stringify(fedexPage) },
+    { id: usps.id, body: fixture("usps/out-for-delivery-by.html") },
   ]);
-  for (const { id } of [ups, fedex]) {
+  for (const { id } of [ups, fedex, usps]) {
     const out = await shipment(id);
     expect(out.status).toBe("OutForDelivery");
     expect(out.destination_city).toBe("New York, NY");
