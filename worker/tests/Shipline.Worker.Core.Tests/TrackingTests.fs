@@ -163,3 +163,9 @@ let ``a USPS out-for-delivery scan promises a window or a deadline on the scan's
           "Out for Delivery, Expected Delivery Between 1:15pm and 5:15pm", Window("2026-12-10T13:15:00", "2026-12-10T17:15:00")
           "Out for Delivery", Day "2026-12-10" ] do
         Assert.Equal(Some promise, uspsEstimate (uspsScanReads scan))
+
+[<Fact>]
+let ``a USPS promise from an earlier day gives way to the day the page now expects`` () =
+    let movedOn =
+        System.Text.RegularExpressions.Regex.Replace(fixture "usps/out-for-delivery-by.html", @"Thursday(\s*</em>\s*<strong class=""date""><span class=""eta_snip"">\s*)10", "Friday${1}11")
+    Assert.Equal(Some(Day "2026-12-11"), uspsEstimate movedOn)

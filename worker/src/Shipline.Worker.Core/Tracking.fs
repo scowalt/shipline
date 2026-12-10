@@ -25,6 +25,12 @@ type Due =
     | Window of start: string * finish: string
     | By of deadline: string
 
+let dueDay (due: Due) : string =
+    match due with
+    | Day day -> day
+    | Window(start, _) -> start.Substring(0, 10)
+    | By deadline -> deadline.Substring(0, 10)
+
 let classify (summary: string) =
     let s = summary.ToLowerInvariant()
     let has (word: string) = s.Contains word
@@ -301,7 +307,10 @@ let uspsEstimate (markup: string) : Due option =
         match usps markup with
         | Ok(newest :: _) -> uspsPromise newest
         | _ -> None
-    promised |> Option.orElse (uspsBannerDay markup |> Option.map Day)
+    match promised, uspsBannerDay markup with
+    | Some promise, Some day when dueDay promise = day -> Some promise
+    | Some promise, None -> Some promise
+    | _, banner -> banner |> Option.map Day
 
 let ontracEstimate =
     jsonEstimate (fun json ->

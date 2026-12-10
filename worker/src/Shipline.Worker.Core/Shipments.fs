@@ -347,12 +347,12 @@ type EstimateColumns =
       WindowEnd: string option }
 
 let estimateColumns (due: Due option) : EstimateColumns =
-    let dayOf (time: string) = Some(time.Substring(0, 10))
+    let date = due |> Option.map dueDay
     match due with
-    | None -> { Date = None; WindowStart = None; WindowEnd = None }
-    | Some(Day day) -> { Date = Some day; WindowStart = None; WindowEnd = None }
-    | Some(Window(start, finish)) -> { Date = dayOf start; WindowStart = Some start; WindowEnd = Some finish }
-    | Some(By deadline) -> { Date = dayOf deadline; WindowStart = None; WindowEnd = Some deadline }
+    | None
+    | Some(Day _) -> { Date = date; WindowStart = None; WindowEnd = None }
+    | Some(Window(start, finish)) -> { Date = date; WindowStart = Some start; WindowEnd = Some finish }
+    | Some(By deadline) -> { Date = date; WindowStart = None; WindowEnd = Some deadline }
 
 let latestStatus (poll: Poll) : Status option =
     match poll with
