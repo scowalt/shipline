@@ -7,6 +7,7 @@ import VisionKit
 struct LabelScannerView: View {
     let onScan: (TrackingNumber) -> Void
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.openURL) private var openURL
     @State private var cameraAllowed: Bool?
 
     static var isSupported: Bool { DataScannerViewController.isSupported }
@@ -20,17 +21,25 @@ struct LabelScannerView: View {
                     dismiss()
                 }
                 .ignoresSafeArea()
+                Text("Point at the barcode or the number under it")
+                    .font(.callout)
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 10)
+                    .background(.regularMaterial, in: .capsule)
+                    .padding(.bottom, 32)
             case false?:
-                ContentUnavailableView("Camera Unavailable", systemImage: "camera", description: Text("Allow Shipline to use the camera in Settings."))
+                ContentUnavailableView {
+                    Label("Camera Unavailable", systemImage: "camera")
+                } description: {
+                    Text("Allow Shipline to use the camera in Settings.")
+                } actions: {
+                    Button("Open Settings") {
+                        if let settings = URL(string: UIApplication.openSettingsURLString) { openURL(settings) }
+                    }
+                }
             case nil:
                 Color.black.ignoresSafeArea()
             }
-            Text("Point at the barcode or the number under it")
-                .font(.callout)
-                .padding(.horizontal, 16)
-                .padding(.vertical, 10)
-                .background(.regularMaterial, in: .capsule)
-                .padding(.bottom, 32)
         }
         .task { cameraAllowed = await AVCaptureDevice.requestAccess(for: .video) }
         .overlay(alignment: .topLeading) {
