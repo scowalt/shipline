@@ -272,7 +272,7 @@ public enum AmazonOrders {
         let text = summary.lowercased()
         if text.contains("return"), text.contains("sender") { return .returnedToSender }
         if text.contains("attempt") || text.contains("undeliverable") { return .attemptFailed(reason: summary) }
-        if text.contains("out for delivery") { return .outForDelivery }
+        if text.contains("out for delivery") || text.contains("driver is nearby") { return .outForDelivery }
         if text.contains("delivered"), !text.contains("will be delivered") { return .delivered(at: date) }
         if text.contains("label created") || text.contains("shipper created") || text.contains("preparing for shipment") { return .preTransit }
         if text.contains("delay") || text.contains("damaged") || text.contains("exception") { return .exception(reason: summary) }

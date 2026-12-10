@@ -491,7 +491,61 @@ test("a malformed delivery window is a 400 that leaves the stored window alone",
   expect(stored.estimated_window).toEqual(window);
 });
 
-test("a relay poll that writes the estimated day clears a window", async () => {
+test("a relay poll keeps a stored window while the carrier still names its day", async () => {
+  const { id } = await add("usps", "9400100000000000000998", "Parcel");
+  await claimed();
+  const window = { start: "2026-12-07T07:00:00-05:00", end: "2026-12-07T11:00:00-05:00" };
+  await api(`/v1/shipments/${id}/events`, { method: "PUT", body: JSON.stringify({ source: "device", estimated_delivery: "2026-12-07", estimated_window: window }) });
+
+  await report([{ id, body: fixture("usps/pre-transit-with-estimate.html") }]);
+  const polled = await shipment(id);
+  expect(polled.estimated_delivery).toBe("2026-12-07");
+  expect(polled.estimated_window).toEqual(window);
+});
+
+test("a USPS out-for-delivery scan's deadline and window are stored at the delivery city's local time", async () => {
+  const { id } = await add("usps", "9400100000000000000997", "Parcel");
+  await claimed();
+  const page = fixture("usps/out-for-delivery-by.html");
+  const scanReads = (scan: string) => page.replace("Out for Delivery, Expected Delivery by 9:00pm", scan);
+  const stored = async () => (await worker.rows(`SELECT estimated_delivery, estimated_window_start, estimated_window_end FROM shipments WHERE id = '${id}'`))[0];
+
+  await report([{ id, body: page }]);
+  expect((await shipment(id)).status).toBe("OutForDelivery");
+  expect(await stored()).toEqual({ estimated_delivery: "2026-12-10", estimated_window_start: null, estimated_window_end: "2026-12-10T21:00:00-05:00" });
+  expect((await shipment(id)).estimated_window).toBeNull();
+
+  await report([{ id, body: scanReads("Out for Delivery, Expected Delivery Between 12:00pm and 4:00pm") }]);
+  const window = { start: "2026-12-10T12:00:00-05:00", end: "2026-12-10T16:00:00-05:00" };
+  expect((await shipment(id)).estimated_window).toEqual(window);
+
+  await report([{ id, body: scanReads("Out for Delivery") }]);
+  const unrevised = await shipment(id);
+  expect(unrevised.status).toBe("OutForDelivery");
+  expect(unrevised.estimated_delivery).toBe("2026-12-10");
+  expect(unrevised.estimated_window).toEqual(window);
+});
+
+test("a UPS or FedEx package out for delivery has its destination city before it is delivered", async () => {
+  const upsPage = JSON.parse(fixture("ups/delivered-with-destination.json")) as { trackDetails: { shipmentProgressActivities: unknown[] }[] };
+  const fedexPage = JSON.parse(fixture("fedex/delivered-with-destination.json")) as { output: { packages: { scanEventList: unknown[] }[] } };
+  upsPage.trackDetails[0]?.shipmentProgressActivities.shift();
+  fedexPage.output.packages[0]?.scanEventList.shift();
+  const ups = await add("ups", "1Z999AA10123456785", "Boots");
+  const fedex = await add("fedex", "385000000009", "Rice cooker");
+  await claimed();
+  await report([
+    { id: ups.id, body: JSON.stringify(upsPage) },
+    { id: fedex.id, body: JSON.stringify(fedexPage) },
+  ]);
+  for (const { id } of [ups, fedex]) {
+    const out = await shipment(id);
+    expect(out.status).toBe("OutForDelivery");
+    expect(out.destination_city).toBe("New York, NY");
+  }
+});
+
+test("a relay poll that moves the estimated day clears a window", async () => {
   const { id } = await add("usps", "9400100000000000000999", "Parcel");
   await claimed();
   const window = { start: "2026-12-08T07:00:00-06:00", end: "2026-12-08T11:00:00-06:00" };

@@ -20,6 +20,17 @@ type Event =
       Summary: string
       Location: string option }
 
+type Due =
+    | Day of date: string
+    | Window of start: string * finish: string
+    | By of deadline: string
+
+let dueDay (due: Due) : string =
+    match due with
+    | Day day -> day
+    | Window(start, _) -> start.Substring(0, 10)
+    | By deadline -> deadline.Substring(0, 10)
+
 let classify (summary: string) =
     let s = summary.ToLowerInvariant()
     let has (word: string) = s.Contains word
@@ -204,9 +215,6 @@ let ontrac =
                       Location = cityState (text (field "City" e)) (text (field "State" e)) }
             | _ -> None))
 
-let private firstOf (candidates: (unit -> string option) list) =
-    candidates |> List.tryPick (fun candidate -> candidate ())
-
 let private jsonDestination read (source: string) =
     match parse source with
     | Ok json -> read json
@@ -228,9 +236,8 @@ let fedexDestination =
         |> field "packages"
         |> items
         |> List.tryPick (fun p ->
-            firstOf
-                [ fun () -> cityState (text (field "destLocationCity" p)) (text (field "destLocationStateCD" p))
-                  fun () -> cityState (text (field "recipientCity" p)) (text (field "recipientStateCD" p)) ]))
+            let recipient = field "recipientAddress" p
+            cityState (text (field "city" recipient)) (text (field "stateOrProvinceCode" recipient))))
 
 let ontracDestination =
     jsonDestination (fun json ->
@@ -243,7 +250,7 @@ let private isoDay year month day = sprintf "%d-%s-%s" year (pad month) (pad day
 
 let private jsonEstimate read (source: string) =
     match parse source with
-    | Ok json -> read json |> Option.filter (fun (s: string) -> s.Trim() <> "")
+    | Ok json -> read json |> Option.filter (fun (s: string) -> s.Trim() <> "") |> Option.map Day
     | Error _ -> None
 
 let upsEstimate =
@@ -270,7 +277,22 @@ let fedexEstimate =
             let m = Regex.Match(d, @"^(\d{4}-\d{2}-\d{2})")
             if m.Success then Some m.Groups.[1].Value else None))
 
-let uspsEstimate (markup: string) =
+let private uspsPromise (newest: Event) : Due option =
+    let at (time: string) =
+        clock time
+        |> Option.map (fun (h, m, s) -> sprintf "%sT%s:%s:%s" (newest.OccurredAt.Substring(0, 10)) (pad h) (pad m) (pad s))
+    let between = Regex.Match(newest.Summary, @"Expected Delivery Between (\d{1,2}:\d{2}\s*[ap]m) and (\d{1,2}:\d{2}\s*[ap]m)", RegexOptions.IgnoreCase)
+    let by = Regex.Match(newest.Summary, @"Expected Delivery by (\d{1,2}:\d{2}\s*[ap]m)", RegexOptions.IgnoreCase)
+    if between.Success then
+        match at between.Groups.[1].Value, at between.Groups.[2].Value with
+        | Some start, Some finish when String.CompareOrdinal(start, finish) < 0 -> Some(Window(start, finish))
+        | _ -> None
+    elif by.Success then
+        at by.Groups.[1].Value |> Option.map By
+    else
+        None
+
+let private uspsBannerDay (markup: string) =
     let block = Regex.Match(markup, "<div class=\"expected_delivery\">([\\s\\S]*?)class=\"hint\"")
     if not block.Success then None
     else
@@ -279,6 +301,16 @@ let uspsEstimate (markup: string) =
         if m.Success && List.contains m.Groups.[2].Value months then
             Some(isoDay (int m.Groups.[3].Value) (List.findIndex ((=) m.Groups.[2].Value) months + 1) (int m.Groups.[1].Value))
         else None
+
+let uspsEstimate (markup: string) : Due option =
+    let promised =
+        match usps markup with
+        | Ok(newest :: _) -> uspsPromise newest
+        | _ -> None
+    match promised, uspsBannerDay markup with
+    | Some promise, Some day when dueDay promise = day -> Some promise
+    | Some promise, None -> Some promise
+    | _, banner -> banner |> Option.map Day
 
 let ontracEstimate =
     jsonEstimate (fun json ->

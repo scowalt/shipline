@@ -71,7 +71,7 @@ let ``OnTrac delivered answer yields the full timeline newest first, at each sca
     Assert.Equal(OutForDelivery, events.[1].Status)
     Assert.Equal({ OccurredAt = "2026-11-30T10:53:33-05:00"; Status = InTransit; Summary = "Loaded onto vehicle"; Location = Some "CARLSTADT, NJ" }, events.[2])
     Assert.Equal({ OccurredAt = "2026-11-27T15:22:20-05:00"; Status = PreTransit; Summary = "On its way to OnTrac"; Location = None }, List.last events)
-    Assert.Equal(Some "2026-12-02", ontracEstimate (fixture "ontrac/delivered.json"))
+    Assert.Equal(Some(Day "2026-12-02"), ontracEstimate (fixture "ontrac/delivered.json"))
     Assert.Equal(Some "NEW YORK, NY", ontracDestination (fixture "ontrac/delivered.json"))
 
 [<Fact>]
@@ -130,6 +130,9 @@ let private parsedFields (carrier: string) (page: string) =
 [<InlineData("usps/in-transit.html", "9205590164917312751089")>]
 [<InlineData("usps/not-available.html", "9205590164917312751089")>]
 [<InlineData("usps/pre-transit-with-estimate.html", "9405590164917312751086")>]
+[<InlineData("usps/out-for-delivery-by.html", "9405590164917312751086")>]
+[<InlineData("ups/delivered-with-destination.json", "1Z5R89390357567127")>]
+[<InlineData("fedex/delivered-with-destination.json", "394827561034")>]
 [<InlineData("ontrac/delivered.json", "1LSCXQ12345ABCD")>]
 [<InlineData("ontrac/weather-delay.json", "1LSCXQ12345ABCD")>]
 let ``a recording's tracking number and token don't change what it parses to`` (path: string, real: string) =
@@ -142,3 +145,27 @@ let ``a recording's tracking number and token don't change what it parses to`` (
     let carrier = path.Split('/').[0]
     Assert.NotEqual<string>(page, realistic)
     Assert.Equal(parsedFields carrier page, parsedFields carrier realistic)
+
+[<Fact>]
+let ``UPS and FedEx pages name the city the package is going to`` () =
+    Assert.Equal(Some "NEW YORK, NY", upsDestination (fixture "ups/delivered-with-destination.json"))
+    Assert.Equal(Some "New York, NY", fedexDestination (fixture "fedex/delivered-with-destination.json"))
+
+let private uspsScanReads (scan: string) =
+    (fixture "usps/out-for-delivery-by.html").Replace("Out for Delivery, Expected Delivery by 9:00pm", scan)
+
+[<Fact>]
+let ``a USPS out-for-delivery scan promises a window or a deadline on the scan's day`` () =
+    Assert.Equal(Some(By "2026-12-10T21:00:00"), uspsEstimate (fixture "usps/out-for-delivery-by.html"))
+    for scan, promise in
+        [ "Out for Delivery, Expected Delivery by 5:30pm", By "2026-12-10T17:30:00"
+          "Out for Delivery, Expected Delivery Between 12:00pm and 4:00pm", Window("2026-12-10T12:00:00", "2026-12-10T16:00:00")
+          "Out for Delivery, Expected Delivery Between 1:15pm and 5:15pm", Window("2026-12-10T13:15:00", "2026-12-10T17:15:00")
+          "Out for Delivery", Day "2026-12-10" ] do
+        Assert.Equal(Some promise, uspsEstimate (uspsScanReads scan))
+
+[<Fact>]
+let ``a USPS promise from an earlier day gives way to the day the page now expects`` () =
+    let movedOn =
+        System.Text.RegularExpressions.Regex.Replace(fixture "usps/out-for-delivery-by.html", @"Thursday(\s*</em>\s*<strong class=""date""><span class=""eta_snip"">\s*)10", "Friday${1}11")
+    Assert.Equal(Some(Day "2026-12-11"), uspsEstimate movedOn)

@@ -101,6 +101,27 @@ class JsonRecordings(unittest.TestCase):
             self.assertNotIn(private, recorded)
         self.assertEqual({"City": "NEW YORK", "State": "NY"}, json.loads(recorded)["Packages"][0]["Consignee"])
 
+    def test_ups_and_fedex_keep_only_the_destination_city_state_and_country(self):
+        ups = {"trackDetails": [{
+            "trackingNumber": "1Z5R89390357567127",
+            "shipToAddress": {"streetAddress1": "1 Main St", "city": "NEW YORK", "state": "NY", "country": "US", "zipCode": "10004", "isAddressCorrected": False},
+            "consigneeAddress": {"streetAddress1": "1 Main St"},
+            "shipmentProgressActivities": [],
+        }]}
+        fedex = {"output": {"packages": [{
+            "trackingNbr": "394827561034",
+            "recipientName": "Recipient Name",
+            "recipientAddress": {"streetLines": ["1 Main St"], "city": "New York", "stateOrProvinceCode": "NY", "postalCode": "10004", "countryCode": "US", "countryName": "United States"},
+            "scanEventList": [],
+        }]}}
+        recorded_ups = record_tracking.ups(ups, "1Z5R89390357567127")
+        recorded_fedex = record_tracking.fedex(fedex, "394827561034")
+        for private in ["1 Main St", "10004", "Recipient Name"]:
+            self.assertNotIn(private, recorded_ups)
+            self.assertNotIn(private, recorded_fedex)
+        self.assertEqual({"city": "NEW YORK", "state": "NY", "country": "US"}, json.loads(recorded_ups)["trackDetails"][0]["shipToAddress"])
+        self.assertEqual({"city": "New York", "stateOrProvinceCode": "NY", "countryCode": "US"}, json.loads(recorded_fedex)["output"]["packages"][0]["recipientAddress"])
+
     def test_ontrac_not_found_keeps_only_the_status(self):
         recorded = record_tracking.ontrac({"Type": "https://tools.ietf.org/html/rfc9110#section-15.5.5", "Title": "Not Found", "Status": 404, "traceId": "00-abc"}, "1LSCXQ12345ABCD")
         self.assertEqual(fixture("ontrac/not-found.json"), recorded)

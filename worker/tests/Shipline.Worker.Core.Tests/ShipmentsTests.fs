@@ -4,6 +4,7 @@ open System.IO
 open Xunit
 open Shipline.Worker.Core.Tracking
 open Shipline.Worker.Core.Shipments
+open Shipline.Worker.Core.Json
 
 let private fixture path =
     let rec up (dir: DirectoryInfo | null) =
@@ -112,7 +113,7 @@ let ``LaserShip and OnTrac shipments are polled like UPS and read from OnTrac's 
         | Tracked page ->
             Assert.Equal(Some Delivered, latestStatus (Tracked page))
             Assert.Equal(Some "New York, NY", page.DestinationCity)
-            Assert.Equal(Some "2026-12-02", page.EstimatedDelivery)
+            Assert.Equal(Some(Day "2026-12-02"), page.EstimatedDelivery)
             Assert.Equal(Some "Carlstadt, NJ", page.Events.[1].Location)
         | Unreadable reason -> failwith reason
 
@@ -193,8 +194,8 @@ let ``a stored window is listed as an object and no window as null`` () =
           EstimatedDelivery = Some "2026-12-08"; EstimatedWindow = Some { Start = "2026-12-08T07:00:00-06:00"; End = "2026-12-08T11:00:00-06:00" }
           UpdatedAt = "2026-12-08T12:00:00Z"; NextPollAt = None; LastPolledAt = None; LastError = None; ArchivedAt = None
           Destination = None; DestinationCity = None; DestinationManual = false; OrderId = None; OrderIds = []; Items = []; Pickup = None; HasDeliveryPhoto = false; Events = [] }
-    Assert.Contains("\"estimated_window\":{\"start\":\"2026-12-08T07:00:00-06:00\",\"end\":\"2026-12-08T11:00:00-06:00\"}", Shipline.Worker.Core.Json.serialize (shipmentJson stored))
-    Assert.Contains("\"estimated_window\":null", Shipline.Worker.Core.Json.serialize (shipmentJson { stored with EstimatedWindow = None }))
+    Assert.Contains("\"estimated_window\":{\"start\":\"2026-12-08T07:00:00-06:00\",\"end\":\"2026-12-08T11:00:00-06:00\"}", serialize (shipmentJson stored))
+    Assert.Contains("\"estimated_window\":null", serialize (shipmentJson { stored with EstimatedWindow = None }))
 
 [<Fact>]
 let ``a device update without events keeps its own status`` () =
@@ -252,17 +253,32 @@ let ``a shipment change chooses a destination or archives`` () =
     Assert.True(Result.isError (parseShipmentChange """{}"""))
     Assert.True(Result.isError (parseShipmentChange "nope"))
 
-let private upsPage = """{"trackDetails":[{"shipToAddress":{"city":"SPRINGFIELD","state":"IL","country":"US"},"shipmentProgressActivities":[
-  {"date":"11/12/2026","time":"9:00 A.M.","location":"LOUISVILLE, KY, US","activityScan":"Departed from Facility","gmtOffset":"-05:00"}]}]}"""
+let rec private withoutNewestScan (json: Json) : Json =
+    match json with
+    | JObject fields ->
+        fields
+        |> List.map (fun (name, value) ->
+            match name, value with
+            | ("shipmentProgressActivities" | "scanEventList"), JArray(_ :: older) -> name, JArray older
+            | _ -> name, withoutNewestScan value)
+        |> JObject
+    | JArray values -> JArray(List.map withoutNewestScan values)
+    | other -> other
 
-let private fedexPage = """{"output":{"packages":[{"destLocationCity":"SPRINGFIELD","destLocationStateCD":"IL","scanEventList":[
-  {"date":"2026-11-12","time":"09:00:00","gmtOffset":"-05:00","status":"In transit","statusCD":"IT","scanLocation":"MEMPHIS, TN"}]}]}}"""
+let private outForDelivery (path: string) =
+    match parse (fixture path) with
+    | Ok json -> serialize (withoutNewestScan json)
+    | Error e -> failwith e
 
 [<Fact>]
-let ``ingest reads the destination city the carrier page shows`` () =
-    for carrier, page in [ Ups, upsPage; Fedex, fedexPage ] do
-        match ingest carrier (Fetched page) with
-        | Tracked page -> Assert.Equal(Some "Springfield, IL", page.DestinationCity)
+let ``a UPS or FedEx package out for delivery already has its destination city`` () =
+    for carrier, path, city in
+        [ Ups, "ups/delivered-with-destination.json", "New York, NY"
+          Fedex, "fedex/delivered-with-destination.json", "New York, NY" ] do
+        match ingest carrier (Fetched(outForDelivery path)) with
+        | Tracked page ->
+            Assert.Equal(Some OutForDelivery, latestStatus (Tracked page))
+            Assert.Equal(Some city, page.DestinationCity)
         | Unreadable reason -> failwith reason
 
 [<Fact>]
@@ -278,14 +294,32 @@ let ``ingest reads the estimated delivery day each carrier page shows`` () =
     let upsScheduled = """{"trackDetails":[{"scheduledDeliveryDate":"12/03/2026","shipmentProgressActivities":[
       {"date":"11/30/2026","time":"9:00 A.M.","location":"LOUISVILLE, KY, US","activityScan":"Departed from Facility","gmtOffset":"-05:00"}]}]}"""
     for carrier, page, expected in
-        [ Ups, upsScheduled, Some "2026-12-03"
-          Fedex, fixture "fedex/in-transit.json", Some "2026-12-01"
-          Usps, fixture "usps/pre-transit-with-estimate.html", Some "2026-12-07"
+        [ Ups, upsScheduled, Some(Day "2026-12-03")
+          Fedex, fixture "fedex/in-transit.json", Some(Day "2026-12-01")
+          Usps, fixture "usps/pre-transit-with-estimate.html", Some(Day "2026-12-07")
           Usps, fixture "usps/in-transit.html", None
           Ups, fixture "ups/delivered.json", None ] do
         match ingest carrier (Fetched page) with
         | Tracked tracked -> Assert.Equal(expected, tracked.EstimatedDelivery)
         | Unreadable reason -> failwith reason
+
+[<Fact>]
+let ``a USPS promise is kept at the delivery city's local time with its day`` () =
+    let page = fixture "usps/out-for-delivery-by.html"
+    let revised = page.Replace("Expected Delivery by 9:00pm", "Expected Delivery Between 12:00pm and 4:00pm")
+    for source, promise, columns in
+        [ page, By "2026-12-10T21:00:00-05:00", { Date = Some "2026-12-10"; WindowStart = None; WindowEnd = Some "2026-12-10T21:00:00-05:00" }
+          revised,
+          Window("2026-12-10T12:00:00-05:00", "2026-12-10T16:00:00-05:00"),
+          { Date = Some "2026-12-10"; WindowStart = Some "2026-12-10T12:00:00-05:00"; WindowEnd = Some "2026-12-10T16:00:00-05:00" } ] do
+        match ingest Usps (Fetched source) with
+        | Tracked tracked ->
+            Assert.Equal(Some OutForDelivery, latestStatus (Tracked tracked))
+            Assert.Equal(Some promise, tracked.EstimatedDelivery)
+            Assert.Equal(columns, estimateColumns tracked.EstimatedDelivery)
+        | Unreadable reason -> failwith reason
+    Assert.Equal({ Date = Some "2026-12-07"; WindowStart = None; WindowEnd = None }, estimateColumns (Some(Day "2026-12-07")))
+    Assert.Equal({ Date = None; WindowStart = None; WindowEnd = None }, estimateColumns None)
 
 [<Fact>]
 let ``a USPS page without tracking yet is waiting on the carrier, not an error`` () =

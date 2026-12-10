@@ -626,6 +626,7 @@ let private record (env: Env) (result: RelayResult) =
                 | Unreadable _ -> None
             let events = page |> Option.map _.Events |> Option.defaultValue []
             let city = page |> Option.bind _.DestinationCity
+            let estimate = estimateColumns (page |> Option.bind _.EstimatedDelivery)
             let inserts =
                 events
                 |> List.map (fun e ->
@@ -649,8 +650,14 @@ let private record (env: Env) (result: RelayResult) =
                              carrier = COALESCE(?9, carrier),
                              destination_city = COALESCE(?6, destination_city),
                              estimated_delivery = CASE WHEN ?7 = 1 THEN ?8 ELSE estimated_delivery END,
-                             estimated_window_start = CASE WHEN ?7 = 1 THEN NULL ELSE estimated_window_start END,
-                             estimated_window_end = CASE WHEN ?7 = 1 THEN NULL ELSE estimated_window_end END
+                             estimated_window_start = CASE
+                               WHEN ?7 = 0 THEN estimated_window_start
+                               WHEN ?11 IS NOT NULL THEN ?10
+                               WHEN substr(COALESCE(estimated_window_start, estimated_window_end), 1, 10) = ?8 THEN estimated_window_start END,
+                             estimated_window_end = CASE
+                               WHEN ?7 = 0 THEN estimated_window_end
+                               WHEN ?11 IS NOT NULL THEN ?11
+                               WHEN substr(COALESCE(estimated_window_start, estimated_window_end), 1, 10) = ?8 THEN estimated_window_end END
                            WHERE id = ?1"""
                     )
                     .bind(
@@ -661,8 +668,10 @@ let private record (env: Env) (result: RelayResult) =
                         box now,
                         nullable city,
                         box (if page.IsSome then 1 else 0),
-                        nullable (page |> Option.bind _.EstimatedDelivery),
-                        nullable (nextCarrier |> Option.map carrierName)
+                        nullable estimate.Date,
+                        nullable (nextCarrier |> Option.map carrierName),
+                        nullable estimate.WindowStart,
+                        nullable estimate.WindowEnd
                     )
             let! _ = db.batch (List.toArray (dropDeviceEvents @ inserts @ [ update ])) |> await
             match alertFor row result.Id status with

@@ -301,7 +301,7 @@ let parseRelayResults (body: string) : Result<RelayResult list, string> =
 type TrackedPage =
     { Events: Event list
       DestinationCity: string option
-      EstimatedDelivery: string option }
+      EstimatedDelivery: Due option }
 
 type Poll =
     | Tracked of TrackedPage
@@ -310,8 +310,14 @@ type Poll =
 let private deliveredCity (events: Event list) =
     events |> List.tryPick (fun e -> if e.Status = Delivered then e.Location else None)
 
+let private anchoredAt (place: string option) (due: Due) : Due =
+    match due with
+    | Day _ -> due
+    | Window(start, finish) -> Window(Zones.anchor place start, Zones.anchor place finish)
+    | By deadline -> By(Zones.anchor place deadline)
+
 let ingest (carrier: Carrier) (outcome: RelayOutcome) : Poll =
-    let none (_: string) : string option = None
+    let none (_: string) : 'a option = None
     let parser, destination, estimate =
         match carrier with
         | Ups -> ups, upsDestination, upsEstimate
@@ -328,11 +334,25 @@ let ingest (carrier: Carrier) (outcome: RelayOutcome) : Poll =
         | Ok events ->
             let events = List.map Display.event events
             let city = destination page |> Option.bind Display.location |> Option.orElse (deliveredCity events)
+            let place = events |> List.tryHead |> Option.bind _.Location
             Tracked
                 { Events = events
                   DestinationCity = city
-                  EstimatedDelivery = estimate page }
+                  EstimatedDelivery = estimate page |> Option.map (anchoredAt place) }
         | Error reason -> Unreadable reason
+
+type EstimateColumns =
+    { Date: string option
+      WindowStart: string option
+      WindowEnd: string option }
+
+let estimateColumns (due: Due option) : EstimateColumns =
+    let date = due |> Option.map dueDay
+    match due with
+    | None
+    | Some(Day _) -> { Date = date; WindowStart = None; WindowEnd = None }
+    | Some(Window(start, finish)) -> { Date = date; WindowStart = Some start; WindowEnd = Some finish }
+    | Some(By deadline) -> { Date = date; WindowStart = None; WindowEnd = Some deadline }
 
 let latestStatus (poll: Poll) : Status option =
     match poll with
