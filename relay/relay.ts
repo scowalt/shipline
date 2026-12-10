@@ -6,6 +6,8 @@ const WORKER_URL = process.env.SHIPLINE_WORKER_URL ?? "https://shipline.scowalt.
 const API_TOKEN = process.env.SHIPLINE_API_TOKEN ?? "";
 const STEALTHFOX = process.env.STEALTHFOX ?? `${process.env.HOME}/.local/bin/stealthfox`;
 const GOFO_TRACKING_URL = process.env.GOFO_TRACKING_URL ?? "https://www.gofo.com/us/cnee-api/consignee/track/query/page";
+const ONTRAC_TRACKING_URL = process.env.ONTRAC_TRACKING_URL ?? "https://webtrack.ontrac.com/PackageServices/tracking/";
+const ONTRAC_CARRIERS = new Set(["ontrac", "lasership"]);
 const FETCH_SCRIPT = new URL("../scripts/record_tracking.py", import.meta.url).pathname;
 const LONG_POLL_SECONDS = 20;
 const BROWSER_TIMEOUT_MS = 180_000;
@@ -45,9 +47,21 @@ async function fetchGofo(trackingNumber: string): Promise<string> {
   return response.text();
 }
 
+async function fetchOntrac(trackingNumber: string): Promise<string> {
+  const response = await fetch(`${ONTRAC_TRACKING_URL}${encodeURIComponent(trackingNumber)}`, { signal: AbortSignal.timeout(60_000) });
+  if (response.status !== 200 && response.status !== 404) throw new Error(`OnTrac tracking answered HTTP ${response.status}`);
+  return response.text();
+}
+
+async function fetchBody(request: RelayRequest): Promise<string> {
+  if (request.carrier === "gofo") return fetchGofo(request.tracking_number);
+  if (ONTRAC_CARRIERS.has(request.carrier)) return fetchOntrac(request.tracking_number);
+  return fetchPage(request);
+}
+
 async function fetchOne(request: RelayRequest): Promise<RelayResult> {
   try {
-    const body = request.carrier === "gofo" ? await fetchGofo(request.tracking_number) : await fetchPage(request);
+    const body = await fetchBody(request);
     console.log(`${request.carrier} ${request.id} fetched ${body.length} bytes`);
     return { id: request.id, body };
   } catch (error) {

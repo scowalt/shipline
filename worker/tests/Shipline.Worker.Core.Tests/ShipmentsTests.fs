@@ -102,11 +102,25 @@ let ``GOFO shipments are polled like UPS and read from GOFO's tracking answer`` 
     | Unreadable reason -> failwith reason
 
 [<Fact>]
-let ``LaserShip shipments are accepted but never polled`` () =
-    Assert.Equal(Some Lasership, parseCarrier "LaserShip")
-    Assert.Equal("lasership", carrierName Lasership)
-    Assert.Equal(None, pollInterval Lasership None)
-    Assert.Equal(None, pollInterval Lasership (Some InTransit))
+let ``LaserShip and OnTrac shipments are polled like UPS and read from OnTrac's tracking answer`` () =
+    for carrier, name in [ Lasership, "LaserShip"; Ontrac, "OnTrac" ] do
+        Assert.Equal(Some carrier, parseCarrier name)
+        Assert.Equal(Some 3600, pollInterval carrier None)
+        Assert.Equal(Some 3600, pollInterval carrier (Some InTransit))
+        Assert.Equal(None, pollInterval carrier (Some Delivered))
+        match ingest carrier (Fetched(fixture "ontrac/delivered.json")) with
+        | Tracked page ->
+            Assert.Equal(Some Delivered, latestStatus (Tracked page))
+            Assert.Equal(Some "New York, NY", page.DestinationCity)
+            Assert.Equal(Some "2026-12-02", page.EstimatedDelivery)
+            Assert.Equal(Some "Carlstadt, NJ", page.Events.[1].Location)
+        | Unreadable reason -> failwith reason
+
+[<Fact>]
+let ``every carrier the relay reads is in the relay's SQL list, and only those`` () =
+    Assert.Equal("('ups', 'fedex', 'usps', 'lasership', 'ontrac', 'gofo')", polledCarriersSql)
+    for carrier in carriers do
+        Assert.Equal(Some carrier, parseCarrier (carrierName carrier))
 
 [<Fact>]
 let ``a device update carries events and the newest status wins`` () =

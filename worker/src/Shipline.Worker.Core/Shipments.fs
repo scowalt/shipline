@@ -10,7 +10,10 @@ type Carrier =
     | Usps
     | Amazon
     | Lasership
+    | Ontrac
     | Gofo
+
+let carriers = [ Ups; Fedex; Usps; Amazon; Lasership; Ontrac; Gofo ]
 
 let carrierName carrier =
     match carrier with
@@ -19,17 +22,12 @@ let carrierName carrier =
     | Usps -> "usps"
     | Amazon -> "amazon"
     | Lasership -> "lasership"
+    | Ontrac -> "ontrac"
     | Gofo -> "gofo"
 
 let parseCarrier (name: string) =
-    match name.Trim().ToLowerInvariant() with
-    | "ups" -> Some Ups
-    | "fedex" -> Some Fedex
-    | "usps" -> Some Usps
-    | "amazon" -> Some Amazon
-    | "lasership" -> Some Lasership
-    | "gofo" -> Some Gofo
-    | _ -> None
+    let wanted = name.Trim().ToLowerInvariant()
+    carriers |> List.tryFind (fun carrier -> carrierName carrier = wanted)
 
 let statusName status =
     match status with
@@ -65,12 +63,20 @@ let pollInterval (carrier: Carrier) (status: Status option) : int option =
         | Some Exception
         | None -> Some(minutes 60)
     match carrier with
-    | Amazon
-    | Lasership -> None
+    | Amazon -> None
     | Fedex -> interval |> Option.map (max fedexFloor)
     | Ups
     | Usps
+    | Lasership
+    | Ontrac
     | Gofo -> interval
+
+let polledCarriersSql =
+    carriers
+    |> List.filter (fun carrier -> pollInterval carrier None |> Option.isSome)
+    |> List.map (carrierName >> sprintf "'%s'")
+    |> String.concat ", "
+    |> sprintf "(%s)"
 
 let maxDestinationLength = 60
 
@@ -128,7 +134,7 @@ let parseNewShipment (body: string) : Result<NewShipment, string> =
             text (field "tracking_number" json)
             |> Option.map (fun n -> n.Replace(" ", "").ToUpperInvariant())
         match text (field "carrier" json) |> Option.bind parseCarrier, number, destinationIn json with
-        | None, _, _ -> Error "carrier must be ups, fedex, usps, gofo, amazon or lasership"
+        | None, _, _ -> Error("carrier must be one of " + (carriers |> List.map carrierName |> String.concat ", "))
         | _, None, _ -> Error "tracking_number is required"
         | _, _, Error message -> Error message
         | Some carrier, Some number, Ok destination ->
@@ -313,7 +319,8 @@ let ingest (carrier: Carrier) (outcome: RelayOutcome) : Poll =
         | Usps -> usps, none, uspsEstimate
         | Amazon -> (fun _ -> Error "Amazon shipments are tracked by the phone"), none, none
         | Gofo -> gofo, none, gofoEstimate
-        | Lasership -> (fun _ -> Error "LaserShip shipments are not read from a tracking page"), none, none
+        | Lasership
+        | Ontrac -> ontrac, ontracDestination, ontracEstimate
     match outcome with
     | Failed reason -> Unreadable reason
     | Fetched page ->

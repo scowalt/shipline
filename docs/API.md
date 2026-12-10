@@ -5,8 +5,8 @@ project `shipline`, `prod`). `/health` is public.
 
 | Route | Body | Answer |
 | --- | --- | --- |
-| `POST /v1/shipments` | `{"carrier":"ups"\|"fedex"\|"usps"\|"gofo"\|"amazon"\|"lasership","tracking_number":"…","label":"…"?,"destination":"…"?,"order_id":"…"?}` | `201` with the shipment. Adding a known number again un-archives it. |
-| `PUT /v1/shipments/{id}/events` | `{"source":"device","status":"…"?,"label":"…"?,"estimated_delivery":"YYYY-MM-DD"?,"estimated_window":{"start","end"}\|null?,"destination":"…"?,"order_id":"…"?,"delivery_photo":{"content_type","data"}?,"events":[{"occurred_at","status","summary","location"?}]}` | `200` with the shipment. Events merge with the stored ones. An Amazon or LaserShip shipment becomes `source: "device"`. A `label` renames the shipment, so push alerts use the phone's current title. A UPS, FedEx, USPS or GOFO shipment keeps `source: "relay"`, and its device events are dropped once its carrier page shows events. `400` when `estimated_window` is malformed. `404` when there is no such shipment. |
+| `POST /v1/shipments` | `{"carrier":"ups"\|"fedex"\|"usps"\|"gofo"\|"amazon"\|"lasership"\|"ontrac","tracking_number":"…","label":"…"?,"destination":"…"?,"order_id":"…"?}` | `201` with the shipment. Adding a known number again un-archives it. |
+| `PUT /v1/shipments/{id}/events` | `{"source":"device","status":"…"?,"label":"…"?,"estimated_delivery":"YYYY-MM-DD"?,"estimated_window":{"start","end"}\|null?,"destination":"…"?,"order_id":"…"?,"delivery_photo":{"content_type","data"}?,"events":[{"occurred_at","status","summary","location"?}]}` | `200` with the shipment. Events merge with the stored ones. An Amazon shipment becomes `source: "device"`. A `label` renames the shipment, so push alerts use the phone's current title. A UPS, FedEx, USPS, GOFO, LaserShip or OnTrac shipment keeps `source: "relay"`, and its device events are dropped once its carrier page shows events. `400` when `estimated_window` is malformed. `404` when there is no such shipment. |
 | `PATCH /v1/shipments/{id}` | `{"destination":"…"\|null}` or `{"archived":true\|false}` | `200` with the shipment. `destination` sets the destination by hand; later `POST` and `PUT` destinations no longer change it. `archived: true` marks the shipment done: it sets `archived_at`, which stops polling and hides it from the app's list. `archived: false` clears it. `404` when there is no such shipment. |
 | `DELETE /v1/shipments/{id}` | | `204`, deleting the shipment and its events. `404` when there is no such shipment. |
 | `GET /v1/shipments` | | `{"shipments":[…]}`, newest first, each with `events` newest first |
@@ -137,7 +137,13 @@ session and sends them with `PUT /v1/shipments/{id}/events`.
 
 `relay/relay.ts` runs on beegent as the `shipline-relay` systemd user service.
 It long-polls for requests and loads each page with `stealthfox` through
-`scripts/record_tracking.py`, one page at a time. The script writes a
+`scripts/record_tracking.py`, one page at a time. GOFO, LaserShip and OnTrac
+are the exceptions: their public tracking pages read a JSON endpoint, so the
+relay asks that endpoint directly. LaserShip is part of OnTrac, and both kinds
+of number are read from OnTrac's `webtrack.ontrac.com` answer. OnTrac answers
+404 for a number it doesn't know and for old deliveries (on 2026-12-10 a June
+2026 delivery answered 404 and a July 2026 one still had its timeline). The
+Worker reads a 404 as a timeline with no events. The script writes a
 format-valid placeholder in place of the tracking number, `fixture-token` in
 place of USPS's hidden `-token` value, and `00000` in place of USPS ZIP codes,
 so the relay and `scripts/record-tracking` fixtures never hold a real number.

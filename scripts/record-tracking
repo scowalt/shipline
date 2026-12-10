@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 if [[ $# -ne 3 ]]; then
-  echo "usage: scripts/record-tracking <ups|fedex|usps> <tracking-number> <fixture-name>" >&2
+  echo "usage: scripts/record-tracking <ups|fedex|usps|ontrac> <tracking-number> <fixture-name>" >&2
   exit 64
 fi
 carrier=$1

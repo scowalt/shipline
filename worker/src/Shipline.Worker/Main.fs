@@ -540,7 +540,7 @@ let private claim (db: Database) =
             db
                 .prepare(
                     """UPDATE shipments SET poll_claimed_at = ?1
-                       WHERE archived_at IS NULL AND poll_requested_at IS NOT NULL AND carrier IN ('ups', 'fedex', 'usps', 'gofo')
+                       WHERE archived_at IS NULL AND poll_requested_at IS NOT NULL AND carrier IN """ + polledCarriersSql + """
                          AND (poll_claimed_at IS NULL OR poll_claimed_at <= ?1 - ?2)
                        RETURNING id, carrier, tracking_number"""
                 )
@@ -677,7 +677,7 @@ let private putShipmentEvents (env: Env) (id: string) (body: string) =
                                        SELECT ?1, ?2, ?3, ?4, ?5, 'device'
                                        WHERE NOT EXISTS (
                                          SELECT 1 FROM shipments s JOIN tracking_events t ON t.shipment_id = s.id
-                                         WHERE s.id = ?1 AND s.carrier IN ('ups', 'fedex', 'usps', 'gofo') AND t.origin = 'carrier')
+                                         WHERE s.id = ?1 AND s.carrier IN """ + polledCarriersSql + """ AND t.origin = 'carrier')
                                        ON CONFLICT (shipment_id, occurred_at, description) DO UPDATE SET
                                          status = excluded.status, location = excluded.location"""
                                 )
@@ -689,7 +689,7 @@ let private putShipmentEvents (env: Env) (id: string) (body: string) =
                                  label = COALESCE(?12, label),
                                  estimated_window_start = CASE WHEN ?3 IS NOT NULL THEN ?10 ELSE estimated_window_start END,
                                  estimated_window_end = CASE WHEN ?3 IS NOT NULL THEN ?11 ELSE estimated_window_end END,
-                                 source = CASE WHEN carrier IN ('ups', 'fedex', 'usps', 'gofo') THEN source ELSE 'device' END, last_error = NULL,
+                                 source = CASE WHEN carrier IN """ + polledCarriersSql + """ THEN source ELSE 'device' END, last_error = NULL,
                                  destination = CASE WHEN destination_manual = 1 THEN destination ELSE COALESCE(?4, destination) END,
                                  order_id = COALESCE(?5, order_id),
                                  pickup_room = COALESCE(?6, pickup_room),
@@ -860,7 +860,7 @@ let scheduled (_controller: obj) (env: Env) (context: Context) : unit =
         env.db
             .prepare(
                 """UPDATE shipments SET poll_requested_at = ?1
-                   WHERE archived_at IS NULL AND poll_requested_at IS NULL AND carrier IN ('ups', 'fedex', 'usps', 'gofo')
+                   WHERE archived_at IS NULL AND poll_requested_at IS NULL AND carrier IN """ + polledCarriersSql + """
                      AND next_poll_at IS NOT NULL AND next_poll_at <= ?1"""
             )
             .bind(box now)

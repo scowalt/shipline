@@ -135,6 +135,23 @@ test("LaserShip and OnTrac shipments are sent to the relay when added and again 
   expect(ids).toContain(ontrac.id);
 });
 
+test("a LaserShip shipment added before LaserShip was polled is polled once by migration 0017 and keeps its delivered status", async () => {
+  await worker.sql(
+    "INSERT INTO shipments (id, carrier, tracking_number, status, source) VALUES ('old-laser', 'lasership', '1LS000000000001', 'Delivered', 'device'), ('old-laser-archived', 'lasership', '1LS000000000002', 'Delivered', 'device')",
+  );
+  await worker.sql("UPDATE shipments SET archived_at = '2026-12-01T00:00:00Z' WHERE id = 'old-laser-archived'");
+  await worker.sql(readFileSync(new URL("../../migrations/0017_poll_lasership_once.sql", import.meta.url), "utf8"));
+  const ids = (await claimed()).map((r) => r.id);
+  expect(ids).toContain("old-laser");
+  expect(ids).not.toContain("old-laser-archived");
+
+  await report([{ id: "old-laser", body: fixture("ontrac/delivered.json") }]);
+  const polled = await shipment("old-laser");
+  expect(polled.status).toBe("Delivered");
+  expect(polled.next_poll_at).toBeNull();
+  expect((await claimed()).map((r) => r.id)).not.toContain("old-laser");
+});
+
 test("an Amazon order-number shipment takes device events and is never polled", async () => {
   const order = await add("amazon", "113-0000000-0000000", "Desk lamp");
   expect((await shipment(order.id)).tracking_number).toBe("113-0000000-0000000");
