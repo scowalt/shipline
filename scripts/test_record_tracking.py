@@ -62,7 +62,11 @@ class JsonRecordings(unittest.TestCase):
         self.assert_scrubbed(recorded, real, text, number)
 
     def test_fedex_replaces_the_tracking_number(self):
-        for path, real in [("fedex/delivered.json", "394827561034"), ("fedex/ground-economy-out-for-delivery.json", "9205590164917312751089")]:
+        for path, real in [
+            ("fedex/delivered.json", "394827561034"),
+            ("fedex/ground-economy-out-for-delivery.json", "9205590164917312751089"),
+            ("fedex/out-for-delivery-window.json", "9205590164917312751089"),
+        ]:
             with self.subTest(path=path):
                 text = fixture(path)
                 number = json.loads(text)["output"]["packages"][0]["trackingNbr"]
@@ -122,6 +126,43 @@ class JsonRecordings(unittest.TestCase):
         self.assertEqual({"city": "NEW YORK", "state": "NY", "country": "US"}, json.loads(recorded_ups)["trackDetails"][0]["shipToAddress"])
         self.assertEqual({"city": "New York", "stateOrProvinceCode": "NY", "countryCode": "US"}, json.loads(recorded_fedex)["output"]["packages"][0]["recipientAddress"])
 
+    def test_ups_keeps_the_scheduled_delivery_window_and_nothing_else_about_it(self):
+        body = {"trackDetails": [{
+            "trackingNumber": "1Z5R89390357567127",
+            "scheduledDeliveryDate": "10/08/2026",
+            "sdd": "20261008",
+            "sdst": "12:00:00",
+            "sdt": "16:00:00",
+            "sddMsg": "Friday between 12:00 P.M. and 4:00 P.M.",
+            "scheduledDeliveryDateDetail": {"dayNum": "8"},
+            "packageStatusTime": "12:00 - 16:00",
+            "shipmentGMTInfo": {"shipToGMTOffset": "-05:00"},
+            "shipmentProgressActivities": [],
+        }]}
+        package = json.loads(record_tracking.ups(body, "1Z5R89390357567127"))["trackDetails"][0]
+        self.assertEqual(("20261008", "12:00:00", "16:00:00"), (package["sdd"], package["sdst"], package["sdt"]))
+        for dropped in ["sddMsg", "scheduledDeliveryDateDetail", "packageStatusTime", "shipmentGMTInfo"]:
+            self.assertNotIn(dropped, package)
+
+    def test_ups_recording_of_an_out_for_delivery_package_keeps_its_window(self):
+        package = json.loads(fixture("ups/out-for-delivery-window.json"))["trackDetails"][0]
+        self.assertEqual(("20261008", "12:00:00", "16:00:00"), (package["sdd"], package["sdst"], package["sdt"]))
+
+    def test_fedex_keeps_only_the_start_and_end_of_the_delivery_window(self):
+        body = {"output": {"packages": [{
+            "trackingNbr": "394827561034",
+            "estDelTimeWindow": {
+                "estDelTmWindowStart": "2026-12-02T09:30:00-05:00",
+                "estDelTmWindowEnd": "2026-12-02T13:30:00-05:00",
+                "displayEstDelTmWindowTmStart": "9:30 am",
+                "displayEstDelTmWindowTmEnd": "1:30 pm",
+                "preDeliveryConfirmationAvailable": False,
+            },
+            "scanEventList": [],
+        }]}}
+        recorded = json.loads(record_tracking.fedex(body, "394827561034"))["output"]["packages"][0]
+        self.assertEqual({"estDelTmWindowStart": "2026-12-02T09:30:00-05:00", "estDelTmWindowEnd": "2026-12-02T13:30:00-05:00"}, recorded["estDelTimeWindow"])
+
     def test_ontrac_not_found_keeps_only_the_status(self):
         recorded = record_tracking.ontrac({"Type": "https://tools.ietf.org/html/rfc9110#section-15.5.5", "Title": "Not Found", "Status": 404, "traceId": "00-abc"}, "1LSCXQ12345ABCD")
         self.assertEqual(fixture("ontrac/not-found.json"), recorded)
@@ -150,6 +191,25 @@ class UspsRecordings(unittest.TestCase):
 
     def test_still_hides_zip_codes(self):
         self.assertEqual("NEW YORK, NY 00000\n", record_tracking.usps_scrub("NEW YORK, NY 10001-1234", "9205590164917312751089"))
+
+
+class UspsPageWithoutTrackingResult(unittest.TestCase):
+    def test_is_reported_as_unavailable_so_the_poll_retries(self):
+        page = fixture("usps-unreadable/tracking-form.html")
+        with self.assertRaises(record_tracking.TrackingUnavailable) as raised:
+            record_tracking.usps(page, "9400130109355802657970")
+        self.assertIn("no tracking result", str(raised.exception))
+        self.assertIn("USPS Tracking", str(raised.exception))
+        self.assertEqual(1, len(str(raised.exception).splitlines()))
+
+    def test_blocked_or_empty_pages_are_unavailable_too(self):
+        for page in ["", "<html><head><title>Access Denied</title></head><body>Reference #18.abc</body></html>"]:
+            with self.subTest(page=page[:30]):
+                with self.assertRaises(record_tracking.TrackingUnavailable):
+                    record_tracking.usps(page, "9400130109355802657970")
+
+    def test_a_page_with_a_tracking_result_still_scrubs(self):
+        self.assertIn("track-bar-container", record_tracking.usps(fixture("usps/in-transit.html"), "9205590164917312751089"))
 
 
 if __name__ == "__main__":

@@ -7,6 +7,17 @@ fixtures="$(cd "$(dirname "$0")/../../../.." && pwd)/fixtures/tracking/$carrier"
 case $carrier:$number in
   usps:9200000000000000000018) cp "$fixtures/not-available.html" "$out.html" ;;
   fedex:9200000000000000000018) cp "$fixtures/ground-economy-out-for-delivery.json" "$out.json" ;;
+  usps:9400000000000000000042)
+    python3 -I -c '
+import sys
+sys.path.insert(0, sys.argv[1])
+import record_tracking
+try:
+    record_tracking.usps(open(sys.argv[2]).read(), sys.argv[3])
+except Exception as error:
+    sys.exit(f"{type(error).__name__}: {error}")
+' "$(dirname "$0")/../../../../scripts" "$fixtures-unreadable/tracking-form.html" "$number"
+    ;;
   usps:*) cp "$fixtures/delivered.html" "$out.html" ;;
   *) cp "$fixtures/delivered.json" "$out.json" ;;
 esac

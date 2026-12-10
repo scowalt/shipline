@@ -138,6 +138,29 @@ test("a FedEx Ground Economy number filed under USPS is read from FedEx once USP
   }
 }, 30_000);
 
+test("a USPS page with no tracking result is reported unreadable and polled again, not lost", async () => {
+  const added = await api("/v1/shipments", { method: "POST", body: JSON.stringify({ carrier: "usps", tracking_number: "9400000000000000000042" }) });
+  const { id } = (await added.json()) as { id: string };
+
+  const relay = startRelay();
+  try {
+    type Polled = { id: string; status: string; last_error: string | null; next_poll_at: string | null; events: unknown[] };
+    let shipment: Polled | undefined;
+    for (let tries = 0; tries < 60 && !shipment?.last_error; tries++) {
+      await Bun.sleep(250);
+      const { shipments } = (await (await api("/v1/shipments")).json()) as { shipments: Polled[] };
+      shipment = shipments.find((s) => s.id === id);
+    }
+    expect(shipment?.last_error).toContain("usps page has no tracking result");
+    expect(shipment?.last_error).toContain("USPS Tracking");
+    expect(shipment?.next_poll_at).not.toBeNull();
+    expect(shipment?.events).toEqual([]);
+  } finally {
+    relay.kill();
+    await relay.exited;
+  }
+}, 30_000);
+
 const startRelay = () =>
   Bun.spawn(["bun", join(import.meta.dir, "..", "..", "..", "relay", "relay.ts")], {
     env: { ...process.env, SHIPLINE_WORKER_URL: worker.url, SHIPLINE_API_TOKEN: apiToken, STEALTHFOX: join(import.meta.dir, "support", "fake-stealthfox") },

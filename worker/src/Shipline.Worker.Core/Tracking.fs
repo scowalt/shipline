@@ -264,34 +264,62 @@ let uspsDestination (markup: string) : string option =
 
 let private isoDay year month day = sprintf "%d-%s-%s" year (pad month) (pad day)
 
-let private jsonEstimate read (source: string) =
+let private jsonDue read (source: string) : Due option =
     match parse source with
-    | Ok json -> read json |> Option.filter (fun (s: string) -> s.Trim() <> "") |> Option.map Day
+    | Ok json -> read json
     | Error _ -> None
 
+let private jsonEstimate read =
+    jsonDue (fun json -> read json |> Option.filter (fun (s: string) -> s.Trim() <> "") |> Option.map Day)
+
+let private windowWithin (day: string) (start: string) (finish: string) : Due option =
+    let sameDay (stamp: string) = stamp.Length >= 10 && stamp.Substring(0, 10) = day
+    if sameDay start && sameDay finish && String.CompareOrdinal(start, finish) < 0 then Some(Window(start, finish)) else None
+
+let private upsDay (value: string) =
+    let slashed = Regex.Match(value.Trim(), @"^(\d{1,2})/(\d{1,2})/(\d{4})$")
+    let packed = Regex.Match(value.Trim(), @"^(\d{4})(\d{2})(\d{2})$")
+    if slashed.Success then Some(isoDay (int slashed.Groups.[3].Value) (int slashed.Groups.[1].Value) (int slashed.Groups.[2].Value))
+    elif packed.Success then Some(isoDay (int packed.Groups.[1].Value) (int packed.Groups.[2].Value) (int packed.Groups.[3].Value))
+    else None
+
+let private upsWindow (detail: Json) : Due option =
+    let clockTime (key: string) =
+        text (field key detail)
+        |> Option.filter (fun t -> Regex.IsMatch(t, @"^\d{2}:\d{2}:\d{2}$"))
+    match text (field "sdd" detail) |> Option.bind upsDay, clockTime "sdst", clockTime "sdt" with
+    | Some day, Some start, Some finish -> windowWithin day (day + "T" + start) (day + "T" + finish)
+    | _ -> None
+
 let upsEstimate =
-    jsonEstimate (fun json ->
-        json
-        |> field "trackDetails"
-        |> items
-        |> List.tryPick (fun d -> text (field "scheduledDeliveryDate" d))
-        |> Option.bind (fun d ->
-            let slashed = Regex.Match(d.Trim(), @"^(\d{1,2})/(\d{1,2})/(\d{4})$")
-            let packed = Regex.Match(d.Trim(), @"^(\d{4})(\d{2})(\d{2})$")
-            if slashed.Success then Some(isoDay (int slashed.Groups.[3].Value) (int slashed.Groups.[1].Value) (int slashed.Groups.[2].Value))
-            elif packed.Success then Some(isoDay (int packed.Groups.[1].Value) (int packed.Groups.[2].Value) (int packed.Groups.[3].Value))
-            else None))
+    jsonDue (fun json ->
+        let details = json |> field "trackDetails" |> items
+        let scheduled = details |> List.tryPick (fun d -> text (field "scheduledDeliveryDate" d) |> Option.bind upsDay)
+        let window =
+            details
+            |> List.tryPick upsWindow
+            |> Option.filter (fun w -> scheduled |> Option.forall (fun day -> day = dueDay w))
+        window |> Option.orElse (scheduled |> Option.map Day))
+
+let private fedexWindow (day: string option) (package: Json) : Due option =
+    let window = field "estDelTimeWindow" package
+    match text (field "estDelTmWindowStart" window), text (field "estDelTmWindowEnd" window) with
+    | Some start, Some finish when start.Length >= 10 ->
+        windowWithin (day |> Option.defaultValue (start.Substring(0, 10))) start finish
+    | _ -> None
 
 let fedexEstimate =
-    jsonEstimate (fun json ->
-        json
-        |> field "output"
-        |> field "packages"
-        |> items
-        |> List.tryPick (fun p -> text (field "estDeliveryDt" p))
-        |> Option.bind (fun d ->
-            let m = Regex.Match(d, @"^(\d{4}-\d{2}-\d{2})")
-            if m.Success then Some m.Groups.[1].Value else None))
+    jsonDue (fun json ->
+        let packages = json |> field "output" |> field "packages" |> items
+        let day =
+            packages
+            |> List.tryPick (fun p -> text (field "estDeliveryDt" p))
+            |> Option.bind (fun d ->
+                let m = Regex.Match(d, @"^(\d{4}-\d{2}-\d{2})")
+                if m.Success then Some m.Groups.[1].Value else None)
+        packages
+        |> List.tryPick (fedexWindow day)
+        |> Option.orElse (day |> Option.map Day))
 
 let private uspsPromise (newest: Event) : Due option =
     let at (time: string) =

@@ -1,0 +1,129 @@
+{
+  "output": {
+    "packages": [
+      {
+        "trackingNbr": "9200000000000000000001",
+        "keyStatus": "Out for delivery",
+        "keyStatusCD": "OD",
+        "mainStatus": "",
+        "statusWithDetails": "Out for delivery; BROOKLYN, NY",
+        "estDeliveryDt": "2026-12-02T00:00:00+00:00",
+        "actDeliveryDt": "",
+        "scanEventList": [
+          {
+            "date": "2026-12-02",
+            "time": "02:24:00",
+            "gmtOffset": "-05:00",
+            "status": "On FedEx vehicle for delivery",
+            "statusCD": "OD",
+            "scanLocation": "BROOKLYN, NY",
+            "scanDetails": "",
+            "exception": false,
+            "delException": false,
+            "delivered": false
+          },
+          {
+            "date": "2026-12-02",
+            "time": "02:16:10",
+            "gmtOffset": "-05:00",
+            "status": "At local FedEx facility",
+            "statusCD": "AF",
+            "scanLocation": "BROOKLYN, NY",
+            "scanDetails": "Delivery scheduled via FedEx Ground, not US Postal Service",
+            "exception": false,
+            "delException": false,
+            "delivered": false
+          },
+          {
+            "date": "2026-12-02",
+            "time": "02:16:00",
+            "gmtOffset": "-05:00",
+            "status": "At local FedEx facility",
+            "statusCD": "AR",
+            "scanLocation": "BROOKLYN, NY",
+            "scanDetails": "",
+            "exception": false,
+            "delException": false,
+            "delivered": false
+          },
+          {
+            "date": "2026-12-01",
+            "time": "22:29:02",
+            "gmtOffset": "-05:00",
+            "status": "Departed FedEx location",
+            "statusCD": "DP",
+            "scanLocation": "EDISON, NJ",
+            "scanDetails": "",
+            "exception": false,
+            "delException": false,
+            "delivered": false
+          },
+          {
+            "date": "2026-12-01",
+            "time": "18:42:00",
+            "gmtOffset": "-05:00",
+            "status": "Arrived at FedEx location",
+            "statusCD": "AR",
+            "scanLocation": "EDISON, NJ",
+            "scanDetails": "",
+            "exception": false,
+            "delException": false,
+            "delivered": false
+          },
+          {
+            "date": "2026-12-01",
+            "time": "12:15:00",
+            "gmtOffset": "-05:00",
+            "status": "On the way",
+            "statusCD": "IT",
+            "scanLocation": "UPPER ALLEN TWP, PA",
+            "scanDetails": "",
+            "exception": false,
+            "delException": false,
+            "delivered": false
+          },
+          {
+            "date": "2026-11-30",
+            "time": "22:24:13",
+            "gmtOffset": "-06:00",
+            "status": "Left FedEx origin facility",
+            "statusCD": "DP",
+            "scanLocation": "MURFREESBORO, TN",
+            "scanDetails": "",
+            "exception": false,
+            "delException": false,
+            "delivered": false
+          },
+          {
+            "date": "2026-11-30",
+            "time": "18:49:00",
+            "gmtOffset": "-06:00",
+            "status": "Arrived at FedEx location",
+            "statusCD": "AR",
+            "scanLocation": "MURFREESBORO, TN",
+            "scanDetails": "",
+            "exception": false,
+            "delException": false,
+            "delivered": false
+          },
+          {
+            "date": "2026-11-30",
+            "time": "01:13:15",
+            "gmtOffset": "-06:00",
+            "status": "Shipment information sent to FedEx",
+            "statusCD": "OC",
+            "scanLocation": "",
+            "scanDetails": "",
+            "exception": false,
+            "delException": false,
+            "delivered": false
+          }
+        ],
+        "estDelTimeWindow": {
+          "estDelTmWindowStart": "2026-12-02T09:30:00-05:00",
+          "estDelTmWindowEnd": "2026-12-02T13:30:00-05:00"
+        }
+      }
+    ]
+  }
+}

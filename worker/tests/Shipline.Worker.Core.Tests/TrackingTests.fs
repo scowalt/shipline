@@ -133,6 +133,8 @@ let private parsedFields (carrier: string) (page: string) =
 [<InlineData("usps/out-for-delivery-by.html", "9405590164917312751086")>]
 [<InlineData("ups/delivered-with-destination.json", "1Z5R89390357567127")>]
 [<InlineData("fedex/delivered-with-destination.json", "394827561034")>]
+[<InlineData("ups/out-for-delivery-window.json", "1Z5R89390357567127")>]
+[<InlineData("fedex/out-for-delivery-window.json", "9205590164917312751089")>]
 [<InlineData("ontrac/delivered.json", "1LSCXQ12345ABCD")>]
 [<InlineData("ontrac/weather-delay.json", "1LSCXQ12345ABCD")>]
 let ``a recording's tracking number and token don't change what it parses to`` (path: string, real: string) =
@@ -169,3 +171,33 @@ let ``a USPS promise from an earlier day gives way to the day the page now expec
     let movedOn =
         System.Text.RegularExpressions.Regex.Replace(fixture "usps/out-for-delivery-by.html", @"Thursday(\s*</em>\s*<strong class=""date""><span class=""eta_snip"">\s*)10", "Friday${1}11")
     Assert.Equal(Some(Day "2026-12-11"), uspsEstimate movedOn)
+
+[<Fact>]
+let ``a UPS or FedEx out-for-delivery page promises the window the carrier gives`` () =
+    Assert.Equal(Some(Window("2026-10-08T12:00:00", "2026-10-08T16:00:00")), upsEstimate (fixture "ups/out-for-delivery-window.json"))
+    Assert.Equal(Some(Window("2026-12-02T09:30:00-05:00", "2026-12-02T13:30:00-05:00")), fedexEstimate (fixture "fedex/out-for-delivery-window.json"))
+
+let private withUpsWindow (start: string) (finish: string) =
+    (fixture "ups/out-for-delivery-window.json").Replace("\"sdst\": \"12:00:00\"", sprintf "\"sdst\": \"%s\"" start).Replace("\"sdt\": \"16:00:00\"", sprintf "\"sdt\": \"%s\"" finish)
+
+let private withFedexWindow (start: string) (finish: string) =
+    (fixture "fedex/out-for-delivery-window.json")
+        .Replace("2026-12-02T09:30:00-05:00", start)
+        .Replace("2026-12-02T13:30:00-05:00", finish)
+
+[<Fact>]
+let ``a UPS or FedEx page with no usable window promises only the day`` () =
+    for start, finish in [ "", "16:00:00"; "12:00:00", ""; "16:00:00", "12:00:00"; "noon", "4pm" ] do
+        Assert.Equal(Some(Day "2026-10-08"), upsEstimate (withUpsWindow start finish))
+    Assert.Equal(Some(Day "2026-10-08"), upsEstimate ((fixture "ups/out-for-delivery-window.json").Replace("\"sdd\": \"20261008\"", "\"sdd\": \"20261009\"")))
+    for start, finish in
+        [ "", ""
+          "2026-12-02T13:30:00-05:00", "2026-12-02T09:30:00-05:00"
+          "2026-12-02T09:30:00-05:00", "2026-12-03T13:30:00-05:00"
+          "2026-12-03T09:30:00-05:00", "2026-12-03T13:30:00-05:00" ] do
+        Assert.Equal(Some(Day "2026-12-02"), fedexEstimate (withFedexWindow start finish))
+
+[<Fact>]
+let ``a UPS or FedEx page without a window field keeps its day`` () =
+    Assert.Equal(Some(Day "2026-12-02"), fedexEstimate (fixture "fedex/ground-economy-out-for-delivery.json"))
+    Assert.Equal(None, upsEstimate (fixture "ups/delivered.json"))
