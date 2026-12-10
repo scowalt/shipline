@@ -246,6 +246,22 @@ let ontracDestination =
             let consignee = field "Consignee" p
             cityState (text (field "City" consignee)) (text (field "State" consignee))))
 
+let uspsDestination (markup: string) : string option =
+    match usps markup with
+    | Ok events ->
+        events
+        |> List.tryPick (fun e ->
+            match e.Status with
+            | OutForDelivery
+            | ReadyForPickup
+            | AttemptFailed
+            | Delivered -> e.Location
+            | PreTransit
+            | InTransit
+            | Exception
+            | ReturnedToSender -> None)
+    | Error _ -> None
+
 let private isoDay year month day = sprintf "%d-%s-%s" year (pad month) (pad day)
 
 let private jsonEstimate read (source: string) =
