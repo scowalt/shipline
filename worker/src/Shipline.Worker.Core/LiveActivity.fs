@@ -137,6 +137,7 @@ let private run (zoneOf: string option -> Zones.Zone) (now: int) (p: Package) : 
             | Tracking.OutForDelivery when driverNearby newestScan -> Some Nearby
             | Tracking.OutForDelivery when hasPassed now due -> Some Late
             | Tracking.OutForDelivery -> Some Out
+            | Tracking.Ordered
             | Tracking.InTransit
             | Tracking.PreTransit -> None
         phase

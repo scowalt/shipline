@@ -5,10 +5,10 @@ project `shipline`, `prod`). `/health` is public.
 
 | Route | Body | Answer |
 | --- | --- | --- |
-| `POST /v1/shipments` | `{"carrier":"ups"\|"fedex"\|"usps"\|"gofo"\|"amazon"\|"lasership"\|"ontrac","tracking_number":"…","label":"…"?,"destination":"…"?,"order_id":"…"?}` | `201` with the shipment. Adding a known number again updates its label, destination and order but keeps a Done mark; `PATCH` with `archived: false` is the only way to restore it. |
-| `PUT /v1/shipments/{id}/events` | `{"source":"device","status":"…"?,"label":"…"?,"estimated_delivery":"YYYY-MM-DD"?,"estimated_window":{"start","end"}\|null?,"destination":"…"?,"order_id":"…"?,"delivery_photo":{"content_type","data"}?,"events":[{"occurred_at","status","summary","location"?}]}` | `200` with the shipment. Events merge with the stored ones. An Amazon shipment becomes `source: "device"`. A `label` renames the shipment, so push alerts use the phone's current title. A UPS, FedEx, USPS, GOFO, LaserShip or OnTrac shipment keeps `source: "relay"`, and its device events are dropped once its carrier page shows events. `400` when `estimated_window` is malformed. `404` when there is no such shipment. |
-| `PATCH /v1/shipments/{id}` | `{"destination":"…"\|null}` or `{"archived":true\|false}` | `200` with the shipment. `destination` sets the destination by hand; later `POST` and `PUT` destinations no longer change it. `archived: true` marks the shipment done: it sets `archived_at`, which stops polling and hides it from the app's list. `archived: false` clears it. `404` when there is no such shipment. |
-| `DELETE /v1/shipments/{id}` | | `204`, deleting the shipment and its events. `404` when there is no such shipment. |
+| `POST /v1/shipments` | Tracked: `{"carrier":"ups"\|"fedex"\|"usps"\|"gofo"\|"amazon"\|"lasership"\|"ontrac","tracking_number":"…","label":"…"?,"merchant":"…"?,"order_url":"https://…"?,"destination":"…"?,"order_id":"…"?,"items":[…]?,"item_images":{…}?}`. Pending order (no carrier or tracking number): `{"merchant":"…"?,"label":"…"?,"order_id":"…"?,"destination":"…"?,"estimated_delivery":"YYYY-MM-DD"?,"order_url":"https://…"?,"ordered_at":"…"?,"items":[…]?,"item_images":{…}?}` (at least one of `label`, `items`, `merchant`, or `order_id` required). | `201` with the shipment. Adding a known tracking number again updates its label, merchant, order URL, destination and order while keeping a Done mark; `PATCH` with `archived: false` is the only way to restore it. Posting a pending order with a known `order_id` enriches an existing tracked shipment or updates the existing pending order in place (keeping `archived_at`). |
+| `PUT /v1/shipments/{id}/events` | `{"source":"device","status":"…"?,"label":"…"?,"estimated_delivery":"YYYY-MM-DD"?,"estimated_window":{"start","end"}\|null?,"destination":"…"?,"order_id":"…"?,"delivery_photo":{"content_type","data"}?,"events":[{"occurred_at","status","summary","location"?}]}` | `200` with the shipment. Events merge with the stored ones. An Amazon shipment becomes `source: "device"`. A `label` renames the shipment, so push alerts use the phone's current title. A UPS, FedEx, USPS, GOFO, LaserShip or OnTrac shipment keeps `source: "relay"`, and its device events are dropped once its carrier page shows events. When `order_id` matches a pending order, that pending order is absorbed into the shipment. `400` when `estimated_window` is malformed. `404` when there is no such shipment. |
+| `PATCH /v1/shipments/{id}` | `{"destination":"…"\|null}`, `{"archived":true\|false}`, or `{"carrier":"…","tracking_number":"…"}` | `200` with the shipment. `destination` sets the destination by hand; later `POST` and `PUT` destinations no longer change it. `archived: true` marks the shipment done: it sets `archived_at`, which stops polling and hides it from the app's list. `archived: false` clears it. Sending `carrier` and `tracking_number` on a pending order promotes it in place with the same `id` (or merges it into an existing tracked shipment if that carrier and number already exist), and returns `400` if the shipment already has a tracking number. `404` when there is no such shipment. |
+| `DELETE /v1/shipments/{id}` | | `204`, deleting the tracked shipment (and its events) or the pending order. `404` when there is no such shipment. |
 | `GET /v1/shipments` | | `{"shipments":[…]}`, newest first, each with `events` newest first |
 | `GET /v1/shipments/{id}/photo` | | `{"content_type","data"}`, the delivery photo with its bytes in base64. `404` when the shipment has none. |
 | `GET /v1/relay/requests?wait=20` | | `{"requests":[{"id","carrier","tracking_number"}]}`. Waits up to `wait` seconds (max 20) for work and claims it for 10 minutes. |
@@ -22,10 +22,40 @@ project `shipline`, `prod`). `/health` is public.
 | `PUT /v1/live-activities/{key}/devices/{token}` | `{"push_token":"…"}` | `204`, filing the push token of the device's activity `key`. `404` when no activity with that key is running. |
 | `DELETE /v1/live-activities/{key}/devices/{token}` | | `204` |
 
-A shipment's `status` is `unknown` until its first readable page, then the
-status of its newest event: `PreTransit`, `InTransit`, `OutForDelivery`,
-`Delivered`, `AttemptFailed`, `Exception` or `ReturnedToSender`. An unreadable
-page sets `last_error` and keeps the old status.
+A shipment's `status` is `Ordered` while waiting for a tracking number, `unknown`
+until its first readable carrier page, then the status of its newest event:
+`PreTransit`, `InTransit`, `OutForDelivery`, `ReadyForPickup`, `Delivered`,
+`AttemptFailed`, `Exception` or `ReturnedToSender`. An unreadable page sets
+`last_error` and keeps the old status.
+
+## Pending orders
+
+Orders confirmed before a merchant assigns a carrier or tracking number are
+stored in `pending_orders` and returned alongside tracked shipments from
+`GET /v1/shipments` (newest first by creation time). Pending orders carry
+`carrier: null`, `tracking_number: null`, `status: "Ordered"`,
+`source: "order"`, optional `merchant` (at most 100 characters) and `order_url`
+(`https://`, at most 2,000 characters), and a single `Order confirmed` event at
+`ordered_at` (defaulting to UTC now when omitted). Pending orders are never
+queued for the relay, polled by cron, sent as push alerts, or included in Live
+Activities.
+
+Pending orders become tracked shipments in two ways:
+
+- **Automatic absorption**: when a tracked `POST /v1/shipments` or
+  `PUT /v1/shipments/{id}/events` arrives with a matching `order_id` (and
+  compatible `merchant`, case-insensitive when both are set), the Worker copies
+  the pending order's `merchant`, `order_url`, `label`, `estimated_delivery`,
+  `destination` (respecting `destination_manual`), items, and `Order confirmed`
+  event (`origin: "order"`, kept when carrier scans arrive) onto the tracked
+  shipment and deletes the pending row. If a pending order is posted after a
+  tracked shipment already holds that `order_id`, the Worker enriches the
+  tracked shipment and returns it instead of creating a duplicate pending row.
+- **Manual attachment**: `PATCH /v1/shipments/{id}` with
+  `{"carrier":"…","tracking_number":"…"}` promotes the pending order into
+  `shipments` under the same `id` (queuing polled carriers for the relay), or
+  merges it into the existing tracked shipment if that `(carrier, tracking_number)`
+  already exists.
 
 Each event records where it came from: the carrier page through the relay, or
 the device through `PUT`. When a relay result for a UPS, FedEx or USPS

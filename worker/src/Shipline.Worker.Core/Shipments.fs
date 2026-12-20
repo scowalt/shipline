@@ -31,6 +31,7 @@ let parseCarrier (name: string) =
 
 let statusName status =
     match status with
+    | Ordered -> "Ordered"
     | PreTransit -> "PreTransit"
     | InTransit -> "InTransit"
     | OutForDelivery -> "OutForDelivery"
@@ -41,7 +42,7 @@ let statusName status =
     | ReturnedToSender -> "ReturnedToSender"
 
 let private statuses =
-    [ PreTransit; InTransit; OutForDelivery; ReadyForPickup; Delivered; AttemptFailed; Exception; ReturnedToSender ]
+    [ Ordered; PreTransit; InTransit; OutForDelivery; ReadyForPickup; Delivered; AttemptFailed; Exception; ReturnedToSender ]
 
 let parseStatus (name: string) =
     statuses |> List.tryFind (fun s -> statusName s = name)
@@ -53,6 +54,7 @@ let fedexFloor = minutes 30
 let pollInterval (carrier: Carrier) (status: Status option) : int option =
     let interval =
         match status with
+        | Some Ordered
         | Some ReadyForPickup
         | Some Delivered -> None
         | Some OutForDelivery -> Some(minutes 10)
@@ -79,6 +81,9 @@ let polledCarriersSql =
     |> sprintf "(%s)"
 
 let maxDestinationLength = 60
+let maxMerchantLength = 100
+let maxLabelLength = 200
+let maxOrderUrlLength = 2000
 
 let private destinationIn json =
     match field "destination" json with
@@ -87,30 +92,128 @@ let private destinationIn json =
     | JString name when name.Trim().Length <= maxDestinationLength -> Ok(Some(name.Trim()))
     | _ -> Error(sprintf "destination must be a place name of at most %d characters" maxDestinationLength)
 
+let private merchantIn json : Result<string option, string> =
+    match field "merchant" json with
+    | JNull -> Ok None
+    | JString name when name.Trim() = "" -> Ok None
+    | JString name when name.Trim().Length <= maxMerchantLength -> Ok(Some(name.Trim()))
+    | _ -> Error(sprintf "merchant must be at most %d characters" maxMerchantLength)
+
+let private labelIn json : Result<string option, string> =
+    match field "label" json with
+    | JNull -> Ok None
+    | JString name when name.Trim() = "" -> Ok None
+    | JString name when name.Trim().Length <= maxLabelLength -> Ok(Some(name.Trim()))
+    | _ -> Error(sprintf "label must be at most %d characters" maxLabelLength)
+
+let private orderUrlIn json : Result<string option, string> =
+    match field "order_url" json with
+    | JNull -> Ok None
+    | JString url ->
+        let trimmed = url.Trim()
+        if trimmed.StartsWith "https://" && trimmed.Length <= maxOrderUrlLength then Ok(Some trimmed)
+        else Error(sprintf "order_url must start with https:// and be at most %d characters" maxOrderUrlLength)
+    | _ -> Error(sprintf "order_url must start with https:// and be at most %d characters" maxOrderUrlLength)
+
+let private isoDateIn (name: string) json : Result<string option, string> =
+    match field name json with
+    | JNull -> Ok None
+    | JString value ->
+        let trimmed = value.Trim()
+        let m = Regex.Match(trimmed, @"^(\d{4})-(\d{2})-(\d{2})$")
+        if m.Success then
+            let year = int m.Groups.[1].Value
+            let month = int m.Groups.[2].Value
+            let day = int m.Groups.[3].Value
+            if year >= 1 && month >= 1 && month <= 12 && day >= 1 && day <= System.DateTime.DaysInMonth(year, month) then
+                Ok(Some trimmed)
+            else
+                Error(sprintf "%s must be a valid YYYY-MM-DD date" name)
+        else
+            Error(sprintf "%s must be a valid YYYY-MM-DD date" name)
+    | _ -> Error(sprintf "%s must be a valid YYYY-MM-DD date" name)
+
+let private offsetInstant (value: string) : System.DateTime option =
+    let m =
+        Regex.Match(value, @"^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::(\d{2}))?(?:\.\d+)?(Z|[+-]\d{2}:\d{2})$")
+    if not m.Success then
+        None
+    else
+        let part (i: int) = if m.Groups.[i].Success then int m.Groups.[i].Value else 0
+        let offset =
+            let zone = m.Groups.[7].Value
+            if zone = "Z" then 0
+            else (if zone.[0] = '-' then -1 else 1) * (int (zone.Substring(1, 2)) * 60 + int (zone.Substring(4, 2)))
+        let inRange =
+            part 1 >= 1 && part 2 >= 1 && part 2 <= 12 && part 3 >= 1 && part 3 <= 31 && part 4 <= 23 && part 5 <= 59 && part 6 <= 59
+            && abs offset <= 18 * 60
+        if not inRange || part 3 > System.DateTime.DaysInMonth(part 1, part 2) then
+            None
+        else
+            Some((System.DateTime(part 1, part 2, part 3, part 4, part 5, part 6)).AddMinutes(float -offset))
+
+let private orderedAtIn json : Result<string option, string> =
+    match field "ordered_at" json with
+    | JNull -> Ok None
+    | JString value ->
+        let trimmed = value.Trim()
+        match offsetInstant trimmed with
+        | Some _ -> Ok(Some trimmed)
+        | None -> Error "ordered_at must be an ISO 8601 timestamp with an offset, such as 2026-12-08T07:00:00Z"
+    | _ -> Error "ordered_at must be an ISO 8601 timestamp with an offset, such as 2026-12-08T07:00:00Z"
+
+let private trackingNumberIn json =
+    text (field "tracking_number" json)
+    |> Option.map (fun n -> n.Replace(" ", "").ToUpperInvariant())
+    |> Option.filter (fun n -> n <> "")
+
 type ShipmentChange =
     | ChooseDestination of string option
     | SetArchived of bool
+    | AttachTracking of Carrier * string
 
 let parseShipmentChange (body: string) : Result<ShipmentChange, string> =
     match parse body with
+    | Ok(JObject fields as json) when fields |> List.exists (fun (k, _) -> k = "carrier" || k = "tracking_number") ->
+        match text (field "carrier" json) |> Option.bind parseCarrier, trackingNumberIn json with
+        | None, _ -> Error("carrier must be one of " + (carriers |> List.map carrierName |> String.concat ", "))
+        | _, None -> Error "tracking_number is required"
+        | Some carrier, Some number -> Ok(AttachTracking(carrier, number))
     | Ok(JObject fields as json) when fields |> List.exists (fst >> (=) "destination") ->
         destinationIn json |> Result.map ChooseDestination
     | Ok(JObject fields) ->
         match fields |> List.tryFind (fst >> (=) "archived") with
         | Some(_, JBool archived) -> Ok(SetArchived archived)
-        | _ -> Error "send destination as a place name or null, or archived as true or false"
-    | Ok _ -> Error "send destination as a place name or null, or archived as true or false"
+        | _ -> Error "send destination as a place name or null, archived as true or false, or carrier and tracking_number"
+    | Ok _ -> Error "send destination as a place name or null, archived as true or false, or carrier and tracking_number"
     | Error _ -> Error "body is not JSON"
 
 type Item = { Title: string; ImageUrl: string option }
 
-type NewShipment =
+type NewTrackedShipment =
     { Carrier: Carrier
       TrackingNumber: string
+      Merchant: string option
+      OrderUrl: string option
       Label: string option
       Destination: string option
       OrderId: string option
       Items: Item list }
+
+type NewPendingOrder =
+    { Merchant: string option
+      Label: string option
+      OrderId: string option
+      Destination: string option
+      EstimatedDelivery: string option
+      OrderUrl: string option
+      OrderedAt: string option
+      Items: Item list }
+
+[<RequireQualifiedAccess>]
+type NewShipment =
+    | Tracked of NewTrackedShipment
+    | Pending of NewPendingOrder
 
 let private orderIdIn json =
     text (field "order_id" json) |> Option.map (fun n -> n.Trim()) |> Option.filter (fun n -> n <> "")
@@ -129,16 +232,53 @@ let private itemsIn json : Item list =
 let parseNewShipment (body: string) : Result<NewShipment, string> =
     match parse body with
     | Error _ -> Error "body is not JSON"
-    | Ok json ->
-        let number =
-            text (field "tracking_number" json)
-            |> Option.map (fun n -> n.Replace(" ", "").ToUpperInvariant())
-        match text (field "carrier" json) |> Option.bind parseCarrier, number, destinationIn json with
-        | None, _, _ -> Error("carrier must be one of " + (carriers |> List.map carrierName |> String.concat ", "))
-        | _, None, _ -> Error "tracking_number is required"
-        | _, _, Error message -> Error message
-        | Some carrier, Some number, Ok destination ->
-            Ok { Carrier = carrier; TrackingNumber = number; Label = text (field "label" json); Destination = destination; OrderId = orderIdIn json; Items = itemsIn json }
+    | Ok(JObject _ as json) ->
+        let hasTracking = field "carrier" json <> JNull || field "tracking_number" json <> JNull
+        if hasTracking then
+            match text (field "carrier" json) |> Option.bind parseCarrier, trackingNumberIn json, destinationIn json, merchantIn json, orderUrlIn json with
+            | None, _, _, _, _ -> Error("carrier must be one of " + (carriers |> List.map carrierName |> String.concat ", "))
+            | _, None, _, _, _ -> Error "tracking_number is required"
+            | _, _, Error message, _, _ -> Error message
+            | _, _, _, Error message, _ -> Error message
+            | _, _, _, _, Error message -> Error message
+            | Some carrier, Some number, Ok destination, Ok merchant, Ok orderUrl ->
+                Ok(
+                    NewShipment.Tracked
+                        { Carrier = carrier
+                          TrackingNumber = number
+                          Merchant = merchant
+                          OrderUrl = orderUrl
+                          Label = text (field "label" json)
+                          Destination = destination
+                          OrderId = orderIdIn json
+                          Items = itemsIn json }
+                )
+        else
+            match merchantIn json, labelIn json, destinationIn json, isoDateIn "estimated_delivery" json, orderUrlIn json, orderedAtIn json with
+            | Error message, _, _, _, _, _ -> Error message
+            | _, Error message, _, _, _, _ -> Error message
+            | _, _, Error message, _, _, _ -> Error message
+            | _, _, _, Error message, _, _ -> Error message
+            | _, _, _, _, Error message, _ -> Error message
+            | _, _, _, _, _, Error message -> Error message
+            | Ok merchant, Ok label, Ok destination, Ok estimatedDelivery, Ok orderUrl, Ok orderedAt ->
+                let orderId = orderIdIn json
+                let orderItems = itemsIn json
+                if label.IsSome || not (List.isEmpty orderItems) || merchant.IsSome || orderId.IsSome then
+                    Ok(
+                        NewShipment.Pending
+                            { Merchant = merchant
+                              Label = label
+                              OrderId = orderId
+                              Destination = destination
+                              EstimatedDelivery = estimatedDelivery
+                              OrderUrl = orderUrl
+                              OrderedAt = orderedAt
+                              Items = orderItems }
+                    )
+                else
+                    Error "provide a label, items, merchant, or order_id"
+    | Ok _ -> Error "body must be a JSON object"
 
 type PickupInfo =
     { Room: string
@@ -168,25 +308,6 @@ let private pickupIn json : Result<PickupInfo option, string> =
     | _ -> Error "pickup must be an object or null"
 
 type DeliveryWindow = { Start: string; End: string }
-
-let private offsetInstant (value: string) : System.DateTime option =
-    let m =
-        Regex.Match(value, @"^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::(\d{2}))?(?:\.\d+)?(Z|[+-]\d{2}:\d{2})$")
-    if not m.Success then
-        None
-    else
-        let part (i: int) = if m.Groups.[i].Success then int m.Groups.[i].Value else 0
-        let offset =
-            let zone = m.Groups.[7].Value
-            if zone = "Z" then 0
-            else (if zone.[0] = '-' then -1 else 1) * (int (zone.Substring(1, 2)) * 60 + int (zone.Substring(4, 2)))
-        let inRange =
-            part 2 >= 1 && part 2 <= 12 && part 3 >= 1 && part 3 <= 31 && part 4 <= 23 && part 5 <= 59 && part 6 <= 59
-            && abs offset <= 18 * 60
-        if not inRange || part 3 > System.DateTime.DaysInMonth(part 1, part 2) then
-            None
-        else
-            Some((System.DateTime(part 1, part 2, part 3, part 4, part 5, part 6)).AddMinutes(float -offset))
 
 let private windowIn json : Result<DeliveryWindow option, string> =
     match field "estimated_window" json with
@@ -386,15 +507,22 @@ type StoredEvent =
       Summary: string
       Location: string option }
 
+[<RequireQualifiedAccess>]
+type StoredTracking =
+    | Pending
+    | Tracked of carrier: string * trackingNumber: string
+
 type StoredShipment =
     { Id: string
-      Carrier: string
-      TrackingNumber: string
+      Tracking: StoredTracking
+      Merchant: string option
+      OrderUrl: string option
       Label: string option
       Status: string
       Source: string
       EstimatedDelivery: string option
       EstimatedWindow: DeliveryWindow option
+      CreatedAt: string
       UpdatedAt: string
       NextPollAt: string option
       LastPolledAt: string option
@@ -421,10 +549,16 @@ let private pickupJson (pickup: PickupInfo option) : Json =
               "ready_at", JString p.ReadyAt ]
 
 let shipmentJson (s: StoredShipment) : Json =
+    let carrier, trackingNumber =
+        match s.Tracking with
+        | StoredTracking.Pending -> JNull, JNull
+        | StoredTracking.Tracked(c, n) -> JString c, JString n
     JObject
         [ "id", JString s.Id
-          "carrier", JString s.Carrier
-          "tracking_number", JString s.TrackingNumber
+          "carrier", carrier
+          "tracking_number", trackingNumber
+          "merchant", optional s.Merchant
+          "order_url", optional s.OrderUrl
           "label", optional s.Label
           "status", JString s.Status
           "source", JString s.Source

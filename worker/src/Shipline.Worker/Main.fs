@@ -79,6 +79,9 @@ let private queryParam (url: string) (name: string) : string option = jsNative
 [<Emit("Math.floor(Date.now() / 1000)")>]
 let private nowSeconds () : int = jsNative
 
+[<Emit("new Date().toISOString().replace(/\\.\\d{3}Z$/, 'Z')")>]
+let private nowIsoUtc () : string = jsNative
+
 [<Emit("crypto.randomUUID()")>]
 let private newId () : string = jsNative
 
@@ -117,13 +120,24 @@ let private required (row: objnull) (name: string) : string =
 let private await (promise: JS.Promise<'a>) = Async.AwaitPromise promise
 
 let private shipmentsSql =
-    """SELECT id, carrier, tracking_number, label, status, source, estimated_delivery, estimated_window_start, estimated_window_end, updated_at, archived_at, last_error,
+    """SELECT id, carrier, tracking_number, merchant, order_url, label, status, source,
+       estimated_delivery, estimated_window_start, estimated_window_end,
+       created_at, updated_at, archived_at, last_error,
        destination, destination_city, destination_manual, order_id,
        pickup_room, pickup_location, pickup_pin, pickup_ready_at,
        EXISTS (SELECT 1 FROM delivery_photos p WHERE p.shipment_id = shipments.id) AS has_delivery_photo,
        strftime('%Y-%m-%dT%H:%M:%SZ', next_poll_at, 'unixepoch') AS next_poll_at,
        strftime('%Y-%m-%dT%H:%M:%SZ', last_polled_at, 'unixepoch') AS last_polled_at
        FROM shipments WHERE (?1 IS NULL OR id = ?1) ORDER BY created_at DESC, id"""
+
+let private pendingOrdersSql =
+    """SELECT id, merchant, order_id, label, estimated_delivery,
+       destination, destination_manual, order_url, ordered_at,
+       created_at, updated_at, archived_at
+       FROM pending_orders WHERE (?1 IS NULL OR id = ?1) ORDER BY created_at DESC, id"""
+
+let private pendingOrderItemsSql =
+    """SELECT order_row_id, title, image_url FROM pending_order_items WHERE (?1 IS NULL OR order_row_id = ?1) ORDER BY rowid"""
 
 let private eventsSql =
     """SELECT shipment_id, occurred_at, status, description, location FROM tracking_events
@@ -150,12 +164,24 @@ let private insertItems (db: Database) (shipmentId: string) (items: Item list) =
             )
             .bind(box shipmentId, box item.Title, nullable item.ImageUrl))
 
+let private insertPendingItems (db: Database) (orderRowId: string) (items: Item list) =
+    items
+    |> List.map (fun item ->
+        db
+            .prepare(
+                """INSERT INTO pending_order_items (order_row_id, title, image_url) VALUES (?1, ?2, ?3)
+                   ON CONFLICT (order_row_id, title) DO UPDATE SET image_url = COALESCE(excluded.image_url, image_url)"""
+            )
+            .bind(box orderRowId, box item.Title, nullable item.ImageUrl))
+
 let private loadShipments (db: Database) (onlyId: string option) : Async<StoredShipment list> =
     async {
         let! shipments = db.prepare(shipmentsSql).bind([| nullable onlyId |]).all () |> await
         let! events = db.prepare(eventsSql).bind([| nullable onlyId |]).all () |> await
         let! items = db.prepare(itemsSql).bind([| nullable onlyId |]).all () |> await
         let! orders = db.prepare(ordersSql).bind([| nullable onlyId |]).all () |> await
+        let! pendingOrders = db.prepare(pendingOrdersSql).bind([| nullable onlyId |]).all () |> await
+        let! pendingItems = db.prepare(pendingOrderItemsSql).bind([| nullable onlyId |]).all () |> await
         let ordersByShipment =
             orders.results
             |> List.ofArray
@@ -171,14 +197,20 @@ let private loadShipments (db: Database) (onlyId: string option) : Async<StoredS
             |> List.ofArray
             |> List.groupBy (fun row -> required row "shipment_id")
             |> Map.ofList
-        return
+        let itemsByPending =
+            pendingItems.results
+            |> List.ofArray
+            |> List.groupBy (fun row -> required row "order_row_id")
+            |> Map.ofList
+        let tracked =
             shipments.results
             |> List.ofArray
             |> List.map (fun row ->
                 let id = required row "id"
                 { Id = id
-                  Carrier = required row "carrier"
-                  TrackingNumber = required row "tracking_number"
+                  Tracking = StoredTracking.Tracked(required row "carrier", required row "tracking_number")
+                  Merchant = text row "merchant"
+                  OrderUrl = text row "order_url"
                   Label = text row "label"
                   Status = required row "status"
                   Source = required row "source"
@@ -187,6 +219,7 @@ let private loadShipments (db: Database) (onlyId: string option) : Async<StoredS
                     match text row "estimated_window_start", text row "estimated_window_end" with
                     | Some start, Some finish -> Some { Start = start; End = finish }
                     | _ -> None
+                  CreatedAt = required row "created_at"
                   UpdatedAt = required row "updated_at"
                   NextPollAt = text row "next_poll_at"
                   LastPolledAt = text row "last_polled_at"
@@ -222,6 +255,49 @@ let private loadShipments (db: Database) (onlyId: string option) : Async<StoredS
                           Status = required e "status"
                           Summary = required e "description"
                           Location = text e "location" }) })
+        let pending =
+            pendingOrders.results
+            |> List.ofArray
+            |> List.map (fun row ->
+                let id = required row "id"
+                let orderId = text row "order_id"
+                { Id = id
+                  Tracking = StoredTracking.Pending
+                  Merchant = text row "merchant"
+                  OrderUrl = text row "order_url"
+                  Label = text row "label"
+                  Status = statusName Tracking.Ordered
+                  Source = "order"
+                  EstimatedDelivery = text row "estimated_delivery"
+                  EstimatedWindow = None
+                  CreatedAt = required row "created_at"
+                  UpdatedAt = required row "updated_at"
+                  NextPollAt = None
+                  LastPolledAt = None
+                  LastError = None
+                  ArchivedAt = text row "archived_at"
+                  Destination = text row "destination"
+                  DestinationCity = None
+                  DestinationManual = text row "destination_manual" = Some "1"
+                  OrderId = orderId
+                  OrderIds = orderId |> Option.toList
+                  Items =
+                    itemsByPending.TryFind id
+                    |> Option.defaultValue []
+                    |> List.map (fun item -> { Title = required item "title"; ImageUrl = text item "image_url" })
+                  Pickup = None
+                  HasDeliveryPhoto = false
+                  Events =
+                    [ { OccurredAt = required row "ordered_at"
+                        Status = statusName Tracking.Ordered
+                        Summary = "Order confirmed"
+                        Location = None } ] })
+        return
+            (tracked @ pending)
+            |> List.sortWith (fun a b ->
+                match String.CompareOrdinal(b.CreatedAt, a.CreatedAt) with
+                | 0 -> String.CompareOrdinal(a.Id, b.Id)
+                | cmp -> cmp)
     }
 
 let private listShipments (db: Database) =
@@ -298,41 +374,241 @@ let private absorbOrderEntry (db: Database) (shipmentId: string) (trackingNumber
               .bind(box shipmentId, box order) ]
     | _ -> []
 
+let private absorbPendingOrder (db: Database) (shipmentId: string) (orderId: string option) (merchant: string option) =
+    match orderId with
+    | Some order ->
+        [ db
+              .prepare(
+                  """INSERT INTO shipment_items (shipment_id, title, image_url)
+                     SELECT ?1, i.title, i.image_url
+                     FROM pending_orders p
+                     JOIN pending_order_items i ON i.order_row_id = p.id
+                     WHERE lower(p.order_id) = lower(?2) AND (p.merchant IS NULL OR ?3 IS NULL OR lower(p.merchant) = lower(?3))
+                     ON CONFLICT (shipment_id, title) DO UPDATE SET image_url = COALESCE(shipment_items.image_url, excluded.image_url)"""
+              )
+              .bind(box shipmentId, box order, nullable merchant)
+          db
+              .prepare(
+                  """INSERT OR IGNORE INTO tracking_events (shipment_id, occurred_at, status, description, location, origin)
+                     SELECT ?1, p.ordered_at, 'Ordered', 'Order confirmed', NULL, 'order'
+                     FROM pending_orders p
+                     WHERE lower(p.order_id) = lower(?2) AND (p.merchant IS NULL OR ?3 IS NULL OR lower(p.merchant) = lower(?3))"""
+              )
+              .bind(box shipmentId, box order, nullable merchant)
+          db
+              .prepare(
+                  """UPDATE shipments SET
+                       merchant = COALESCE(merchant, (SELECT p.merchant FROM pending_orders p WHERE lower(p.order_id) = lower(?2) AND (p.merchant IS NULL OR ?3 IS NULL OR lower(p.merchant) = lower(?3)) AND p.merchant IS NOT NULL ORDER BY p.created_at DESC, p.id LIMIT 1)),
+                       order_url = COALESCE(order_url, (SELECT p.order_url FROM pending_orders p WHERE lower(p.order_id) = lower(?2) AND (p.merchant IS NULL OR ?3 IS NULL OR lower(p.merchant) = lower(?3)) AND p.order_url IS NOT NULL ORDER BY p.created_at DESC, p.id LIMIT 1)),
+                       label = COALESCE(label, (SELECT p.label FROM pending_orders p WHERE lower(p.order_id) = lower(?2) AND (p.merchant IS NULL OR ?3 IS NULL OR lower(p.merchant) = lower(?3)) AND p.label IS NOT NULL ORDER BY p.created_at DESC, p.id LIMIT 1)),
+                       estimated_delivery = COALESCE(estimated_delivery, (SELECT p.estimated_delivery FROM pending_orders p WHERE lower(p.order_id) = lower(?2) AND (p.merchant IS NULL OR ?3 IS NULL OR lower(p.merchant) = lower(?3)) AND p.estimated_delivery IS NOT NULL ORDER BY p.created_at DESC, p.id LIMIT 1)),
+                       destination = CASE
+                         WHEN destination_manual = 1 THEN destination
+                         WHEN EXISTS (SELECT 1 FROM pending_orders p WHERE lower(p.order_id) = lower(?2) AND (p.merchant IS NULL OR ?3 IS NULL OR lower(p.merchant) = lower(?3)) AND p.destination_manual = 1)
+                           THEN (SELECT p.destination FROM pending_orders p WHERE lower(p.order_id) = lower(?2) AND (p.merchant IS NULL OR ?3 IS NULL OR lower(p.merchant) = lower(?3)) AND p.destination_manual = 1 ORDER BY p.created_at DESC, p.id LIMIT 1)
+                         ELSE COALESCE(destination, (SELECT p.destination FROM pending_orders p WHERE lower(p.order_id) = lower(?2) AND (p.merchant IS NULL OR ?3 IS NULL OR lower(p.merchant) = lower(?3)) AND p.destination IS NOT NULL ORDER BY p.created_at DESC, p.id LIMIT 1))
+                       END,
+                       destination_manual = CASE
+                         WHEN destination_manual = 1 THEN 1
+                         WHEN EXISTS (SELECT 1 FROM pending_orders p WHERE lower(p.order_id) = lower(?2) AND (p.merchant IS NULL OR ?3 IS NULL OR lower(p.merchant) = lower(?3)) AND p.destination_manual = 1) THEN 1
+                         ELSE 0
+                       END
+                     WHERE id = ?1
+                       AND EXISTS (SELECT 1 FROM pending_orders p WHERE lower(p.order_id) = lower(?2) AND (p.merchant IS NULL OR ?3 IS NULL OR lower(p.merchant) = lower(?3)))"""
+              )
+              .bind(box shipmentId, box order, nullable merchant)
+          db
+              .prepare(
+                  """DELETE FROM pending_order_items
+                     WHERE order_row_id IN (
+                       SELECT id FROM pending_orders
+                       WHERE lower(order_id) = lower(?1) AND (merchant IS NULL OR ?2 IS NULL OR lower(merchant) = lower(?2)))"""
+              )
+              .bind(box order, nullable merchant)
+          db
+              .prepare(
+                  """DELETE FROM pending_orders
+                     WHERE lower(order_id) = lower(?1) AND (merchant IS NULL OR ?2 IS NULL OR lower(merchant) = lower(?2))"""
+              )
+              .bind(box order, nullable merchant) ]
+    | None -> []
+
+let private addTrackedShipment (db: Database) (shipment: NewTrackedShipment) =
+    async {
+        match renameOrderEntry db shipment.Carrier shipment.TrackingNumber shipment.OrderId with
+        | [] -> ()
+        | statements ->
+            let! _ = db.batch (List.toArray statements) |> await
+            ()
+        let now = if pollInterval shipment.Carrier None = None then None else Some(nowSeconds ())
+        let! row =
+            db
+                .prepare(
+                    """INSERT INTO shipments (id, carrier, tracking_number, label, next_poll_at, poll_requested_at, destination, order_id, merchant, order_url)
+                       VALUES (?1, ?2, ?3, ?4, ?5, ?5, ?6, ?7, ?8, ?9)
+                       ON CONFLICT (carrier, tracking_number) DO UPDATE SET
+                         label = COALESCE(excluded.label, shipments.label),
+                         destination = CASE WHEN shipments.destination_manual = 1 THEN shipments.destination
+                                       ELSE COALESCE(excluded.destination, shipments.destination) END,
+                         order_id = COALESCE(excluded.order_id, shipments.order_id),
+                         merchant = COALESCE(excluded.merchant, shipments.merchant),
+                         order_url = COALESCE(excluded.order_url, shipments.order_url),
+                         poll_requested_at = COALESCE(shipments.poll_requested_at, excluded.poll_requested_at)
+                       RETURNING id, merchant"""
+                )
+                .bind(
+                    box (newId ()),
+                    box (carrierName shipment.Carrier),
+                    box shipment.TrackingNumber,
+                    nullable shipment.Label,
+                    nullable now,
+                    nullable shipment.Destination,
+                    nullable shipment.OrderId,
+                    nullable shipment.Merchant,
+                    nullable shipment.OrderUrl
+                )
+                .first ()
+            |> await
+        let id = required row "id"
+        let storedMerchant = text row "merchant"
+        match
+            absorbOrderEntry db id shipment.TrackingNumber shipment.OrderId
+            @ absorbPendingOrder db id shipment.OrderId storedMerchant
+            @ insertOrder db id shipment.OrderId
+            @ insertItems db id shipment.Items
+        with
+        | [] -> ()
+        | statements ->
+            let! _ = db.batch (List.toArray statements) |> await
+            ()
+        let! stored = loadShipments db (Some id)
+        return Reply.json 201 (stored |> List.head |> shipmentJson |> Json.serialize)
+    }
+
+let private addPendingOrder (db: Database) (pending: NewPendingOrder) =
+    async {
+        let! existingTracked =
+            match pending.OrderId with
+            | Some order ->
+                db
+                    .prepare(
+                        """SELECT id FROM shipments
+                           WHERE (lower(order_id) = lower(?1) OR EXISTS (SELECT 1 FROM shipment_orders o WHERE o.shipment_id = shipments.id AND lower(o.order_id) = lower(?1)))
+                             AND (merchant IS NULL OR ?2 IS NULL OR lower(merchant) = lower(?2))
+                           ORDER BY created_at DESC, id
+                           LIMIT 1"""
+                    )
+                    .bind(box order, nullable pending.Merchant)
+                    .first ()
+                |> await
+            | None -> async { return null }
+        match text existingTracked "id" with
+        | Some existingId ->
+            let orderedAt = pending.OrderedAt |> Option.defaultWith nowIsoUtc
+            let enrich =
+                db
+                    .prepare(
+                        """UPDATE shipments SET
+                             merchant = COALESCE(?2, merchant),
+                             order_url = COALESCE(?3, order_url),
+                             label = COALESCE(label, ?4),
+                             estimated_delivery = COALESCE(estimated_delivery, ?5),
+                             destination = CASE WHEN destination_manual = 1 THEN destination ELSE COALESCE(destination, ?6) END,
+                             updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
+                           WHERE id = ?1"""
+                    )
+                    .bind(
+                        box existingId,
+                        nullable pending.Merchant,
+                        nullable pending.OrderUrl,
+                        nullable pending.Label,
+                        nullable pending.EstimatedDelivery,
+                        nullable pending.Destination
+                    )
+            let orderEvent =
+                db
+                    .prepare(
+                        """INSERT OR IGNORE INTO tracking_events (shipment_id, occurred_at, status, description, location, origin)
+                           SELECT ?1, ?2, 'Ordered', 'Order confirmed', NULL, 'order'
+                           WHERE NOT EXISTS (SELECT 1 FROM tracking_events WHERE shipment_id = ?1 AND origin = 'order')"""
+                    )
+                    .bind(box existingId, box orderedAt)
+            let statements = [ enrich; orderEvent ] @ insertOrder db existingId pending.OrderId @ insertItems db existingId pending.Items
+            let! _ = db.batch (List.toArray statements) |> await
+            let! stored = loadShipments db (Some existingId)
+            return Reply.json 201 (stored |> List.head |> shipmentJson |> Json.serialize)
+        | None ->
+            let! existingPending =
+                match pending.OrderId with
+                | Some order ->
+                    db
+                        .prepare(
+                            """SELECT id FROM pending_orders
+                               WHERE lower(order_id) = lower(?1) AND (merchant IS NULL OR ?2 IS NULL OR lower(merchant) = lower(?2))
+                               ORDER BY created_at DESC, id
+                               LIMIT 1"""
+                        )
+                        .bind(box order, nullable pending.Merchant)
+                        .first ()
+                    |> await
+                | None -> async { return null }
+            match text existingPending "id" with
+            | Some existingId ->
+                let updateStmt =
+                    db
+                        .prepare(
+                            """UPDATE pending_orders SET
+                                 merchant = COALESCE(?2, merchant),
+                                 label = COALESCE(?3, label),
+                                 estimated_delivery = COALESCE(?4, estimated_delivery),
+                                 order_url = COALESCE(?5, order_url),
+                                 destination = CASE WHEN destination_manual = 1 THEN destination ELSE COALESCE(?6, destination) END,
+                                 ordered_at = COALESCE(?7, ordered_at),
+                                 updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
+                               WHERE id = ?1"""
+                        )
+                        .bind(
+                            box existingId,
+                            nullable pending.Merchant,
+                            nullable pending.Label,
+                            nullable pending.EstimatedDelivery,
+                            nullable pending.OrderUrl,
+                            nullable pending.Destination,
+                            nullable pending.OrderedAt
+                        )
+                let! _ = db.batch (List.toArray (updateStmt :: insertPendingItems db existingId pending.Items)) |> await
+                let! stored = loadShipments db (Some existingId)
+                return Reply.json 201 (stored |> List.head |> shipmentJson |> Json.serialize)
+            | None ->
+                let id = newId ()
+                let orderedAt = pending.OrderedAt |> Option.defaultWith nowIsoUtc
+                let insertStmt =
+                    db
+                        .prepare(
+                            """INSERT INTO pending_orders (id, merchant, order_id, label, estimated_delivery, destination, order_url, ordered_at)
+                               VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)"""
+                        )
+                        .bind(
+                            box id,
+                            nullable pending.Merchant,
+                            nullable pending.OrderId,
+                            nullable pending.Label,
+                            nullable pending.EstimatedDelivery,
+                            nullable pending.Destination,
+                            nullable pending.OrderUrl,
+                            box orderedAt
+                        )
+                let! _ = db.batch (List.toArray (insertStmt :: insertPendingItems db id pending.Items)) |> await
+                let! stored = loadShipments db (Some id)
+                return Reply.json 201 (stored |> List.head |> shipmentJson |> Json.serialize)
+    }
+
 let private addShipment (db: Database) (body: string) =
     async {
         match parseNewShipment body with
         | Error message -> return Routing.badRequest message
-        | Ok shipment ->
-            match renameOrderEntry db shipment.Carrier shipment.TrackingNumber shipment.OrderId with
-            | [] -> ()
-            | statements ->
-                let! _ = db.batch (List.toArray statements) |> await
-                ()
-            let now = if pollInterval shipment.Carrier None = None then None else Some(nowSeconds ())
-            let! row =
-                db
-                    .prepare(
-                        """INSERT INTO shipments (id, carrier, tracking_number, label, next_poll_at, poll_requested_at, destination, order_id)
-                           VALUES (?1, ?2, ?3, ?4, ?5, ?5, ?6, ?7)
-                           ON CONFLICT (carrier, tracking_number) DO UPDATE SET
-                             label = COALESCE(excluded.label, shipments.label),
-                             destination = CASE WHEN shipments.destination_manual = 1 THEN shipments.destination
-                                           ELSE COALESCE(excluded.destination, shipments.destination) END,
-                             order_id = COALESCE(excluded.order_id, shipments.order_id),
-                             poll_requested_at = COALESCE(shipments.poll_requested_at, excluded.poll_requested_at)
-                           RETURNING id"""
-                    )
-                    .bind(box (newId ()), box (carrierName shipment.Carrier), box shipment.TrackingNumber, nullable shipment.Label, nullable now, nullable shipment.Destination, nullable shipment.OrderId)
-                    .first ()
-                |> await
-            let id = required row "id"
-            match absorbOrderEntry db id shipment.TrackingNumber shipment.OrderId @ insertOrder db id shipment.OrderId @ insertItems db id shipment.Items with
-            | [] -> ()
-            | statements ->
-                let! _ = db.batch (List.toArray statements) |> await
-                ()
-            let! stored = loadShipments db (Some id)
-            return Reply.json 201 (stored |> List.head |> shipmentJson |> Json.serialize)
+        | Ok(NewShipment.Tracked shipment) -> return! addTrackedShipment db shipment
+        | Ok(NewShipment.Pending pending) -> return! addPendingOrder db pending
     }
 
 [<Emit("new TextEncoder().encode($0).length")>]
@@ -902,11 +1178,13 @@ let private putShipmentEvents (env: Env) (id: string) (body: string) =
         match parseDeviceUpdate body with
         | Error message -> return Routing.badRequest message
         | Ok update ->
-            let! row = db.prepare("SELECT id, carrier, status, label, tracking_number FROM shipments WHERE id = ?1").bind(box id).first () |> await
+            let! row = db.prepare("SELECT id, carrier, status, label, tracking_number, merchant FROM shipments WHERE id = ?1").bind(box id).first () |> await
             if isNull row then
                 return notFound
             else
-                let absorb = absorbOrderEntry db id (required row "tracking_number") update.OrderId
+                let absorb =
+                    absorbOrderEntry db id (required row "tracking_number") update.OrderId
+                    @ absorbPendingOrder db id update.OrderId (text row "merchant")
                 let inserts =
                     update.Events
                     |> List.map (fun e ->
@@ -1004,35 +1282,173 @@ let private deleteShipment (db: Database) (id: string) =
         let! results =
             db.batch
                 [| db.prepare("DELETE FROM tracking_events WHERE shipment_id = ?1").bind(box id)
-                   db.prepare("DELETE FROM shipments WHERE id = ?1 RETURNING id").bind(box id) |]
+                   db.prepare("DELETE FROM shipments WHERE id = ?1 RETURNING id").bind(box id)
+                   db.prepare("DELETE FROM pending_order_items WHERE order_row_id = ?1").bind(box id)
+                   db.prepare("DELETE FROM pending_orders WHERE id = ?1 RETURNING id").bind(box id) |]
             |> await
-        let deleted: Rows = (results :?> Rows array).[1]
-        return if Array.isEmpty deleted.results then notFound else { Reply.Status = 204; Reply.Headers = []; Reply.Body = None }
+        let rows = results :?> Rows array
+        let deletedTracked = not (Array.isEmpty rows.[1].results)
+        let deletedPending = not (Array.isEmpty rows.[3].results)
+        return if deletedTracked || deletedPending then { Reply.Status = 204; Reply.Headers = []; Reply.Body = None } else notFound
+    }
+
+let private attachTracking (db: Database) (id: string) (carrier: Carrier) (trackingNumber: string) =
+    async {
+        let! pendingRow =
+            db
+                .prepare(
+                    """SELECT id, merchant, order_id, label, estimated_delivery, destination, destination_manual, order_url, ordered_at, archived_at
+                       FROM pending_orders WHERE id = ?1"""
+                )
+                .bind(box id)
+                .first ()
+            |> await
+        if isNull pendingRow then
+            let! trackedRow = db.prepare("SELECT id FROM shipments WHERE id = ?1").bind(box id).first () |> await
+            if isNull trackedRow then
+                return notFound
+            else
+                return Routing.badRequest "shipment already has a tracking number"
+        else
+            let carrierText = carrierName carrier
+            let! existingRow =
+                db.prepare("SELECT id FROM shipments WHERE carrier = ?1 AND tracking_number = ?2").bind(box carrierText, box trackingNumber).first () |> await
+            match text existingRow "id" with
+            | Some existingId ->
+                let pendingManual = if text pendingRow "destination_manual" = Some "1" then 1 else 0
+                let statements =
+                    [ db
+                          .prepare(
+                              """INSERT INTO shipment_items (shipment_id, title, image_url)
+                                 SELECT ?1, title, image_url FROM pending_order_items WHERE order_row_id = ?2
+                                 ON CONFLICT (shipment_id, title) DO UPDATE SET image_url = COALESCE(shipment_items.image_url, excluded.image_url)"""
+                          )
+                          .bind(box existingId, box id)
+                      db
+                          .prepare(
+                              """INSERT OR IGNORE INTO tracking_events (shipment_id, occurred_at, status, description, location, origin)
+                                 SELECT ?1, ?2, 'Ordered', 'Order confirmed', NULL, 'order'
+                                 WHERE NOT EXISTS (SELECT 1 FROM tracking_events WHERE shipment_id = ?1 AND origin = 'order')"""
+                          )
+                          .bind(box existingId, box (required pendingRow "ordered_at"))
+                      db
+                          .prepare(
+                              """UPDATE shipments SET
+                                   merchant = COALESCE(merchant, ?2),
+                                   order_url = COALESCE(order_url, ?3),
+                                   label = COALESCE(label, ?4),
+                                   order_id = COALESCE(order_id, ?5),
+                                   estimated_delivery = COALESCE(estimated_delivery, ?6),
+                                   destination = CASE
+                                     WHEN destination_manual = 1 THEN destination
+                                     WHEN ?8 = 1 THEN ?7
+                                     ELSE COALESCE(destination, ?7)
+                                   END,
+                                   destination_manual = CASE WHEN destination_manual = 1 OR ?8 = 1 THEN 1 ELSE 0 END,
+                                   updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
+                                 WHERE id = ?1"""
+                          )
+                          .bind(
+                              box existingId,
+                              nullable (text pendingRow "merchant"),
+                              nullable (text pendingRow "order_url"),
+                              nullable (text pendingRow "label"),
+                              nullable (text pendingRow "order_id"),
+                              nullable (text pendingRow "estimated_delivery"),
+                              nullable (text pendingRow "destination"),
+                              box pendingManual
+                          ) ]
+                    @ insertOrder db existingId (text pendingRow "order_id")
+                    @ [ db.prepare("DELETE FROM pending_order_items WHERE order_row_id = ?1").bind(box id)
+                        db.prepare("DELETE FROM pending_orders WHERE id = ?1").bind(box id) ]
+                let! _ = db.batch (List.toArray statements) |> await
+                let! stored = loadShipments db (Some existingId)
+                return Reply.json 200 (stored |> List.head |> shipmentJson |> Json.serialize)
+            | None ->
+                let pollNow = if pollInterval carrier None = None then None else Some(nowSeconds ())
+                let statements =
+                    [| db
+                           .prepare(
+                               """INSERT INTO shipments (
+                                    id, carrier, tracking_number, label, status, estimated_delivery,
+                                    next_poll_at, poll_requested_at, destination, destination_manual,
+                                    order_id, merchant, order_url, created_at, archived_at)
+                                  SELECT id, ?2, ?3, label, 'unknown', estimated_delivery,
+                                    ?4, ?4, destination, destination_manual,
+                                    order_id, merchant, order_url, created_at, archived_at
+                                  FROM pending_orders WHERE id = ?1"""
+                           )
+                           .bind(box id, box carrierText, box trackingNumber, nullable pollNow)
+                       db
+                           .prepare(
+                               """INSERT INTO shipment_items (shipment_id, title, image_url)
+                                  SELECT order_row_id, title, image_url FROM pending_order_items WHERE order_row_id = ?1"""
+                           )
+                           .bind(box id)
+                       db
+                           .prepare(
+                               """INSERT OR IGNORE INTO shipment_orders (shipment_id, order_id)
+                                  SELECT id, order_id FROM pending_orders WHERE id = ?1 AND order_id IS NOT NULL"""
+                           )
+                           .bind(box id)
+                       db
+                           .prepare(
+                               """INSERT OR IGNORE INTO tracking_events (shipment_id, occurred_at, status, description, location, origin)
+                                  SELECT id, ordered_at, 'Ordered', 'Order confirmed', NULL, 'order'
+                                  FROM pending_orders WHERE id = ?1"""
+                           )
+                           .bind(box id)
+                       db.prepare("DELETE FROM pending_order_items WHERE order_row_id = ?1").bind(box id)
+                       db.prepare("DELETE FROM pending_orders WHERE id = ?1").bind(box id) |]
+                let! _ = db.batch statements |> await
+                let! stored = loadShipments db (Some id)
+                return Reply.json 200 (stored |> List.head |> shipmentJson |> Json.serialize)
     }
 
 let private patchShipment (db: Database) (id: string) (body: string) =
     async {
+        let applyUpdate (trackedStmt: Statement) (pendingStmt: Statement) =
+            async {
+                let! row = trackedStmt.first () |> await
+                let! updated = if isNull row then pendingStmt.first () |> await else async { return row }
+                if isNull updated then
+                    return notFound
+                else
+                    let! stored = loadShipments db (Some id)
+                    return Reply.json 200 (stored |> List.head |> shipmentJson |> Json.serialize)
+            }
         match parseShipmentChange body with
         | Error message -> return Routing.badRequest message
-        | Ok change ->
-            let statement =
-                match change with
-                | ChooseDestination destination ->
-                    db.prepare("UPDATE shipments SET destination = ?2, destination_manual = 1 WHERE id = ?1 RETURNING id")
-                        .bind(box id, nullable destination)
-                | SetArchived true ->
-                    db.prepare(
-                        "UPDATE shipments SET archived_at = COALESCE(archived_at, strftime('%Y-%m-%dT%H:%M:%fZ', 'now')) WHERE id = ?1 RETURNING id"
-                    )
-                        .bind(box id)
-                | SetArchived false ->
-                    db.prepare("UPDATE shipments SET archived_at = NULL WHERE id = ?1 RETURNING id").bind(box id)
-            let! row = statement.first () |> await
-            if isNull row then
-                return notFound
-            else
-                let! stored = loadShipments db (Some id)
-                return Reply.json 200 (stored |> List.head |> shipmentJson |> Json.serialize)
+        | Ok(AttachTracking(carrier, trackingNumber)) -> return! attachTracking db id carrier trackingNumber
+        | Ok(ChooseDestination destination) ->
+            return!
+                applyUpdate
+                    (db.prepare("UPDATE shipments SET destination = ?2, destination_manual = 1 WHERE id = ?1 RETURNING id").bind(box id, nullable destination))
+                    (db
+                        .prepare(
+                            "UPDATE pending_orders SET destination = ?2, destination_manual = 1, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE id = ?1 RETURNING id"
+                        )
+                        .bind(box id, nullable destination))
+        | Ok(SetArchived true) ->
+            return!
+                applyUpdate
+                    (db
+                        .prepare(
+                            "UPDATE shipments SET archived_at = COALESCE(archived_at, strftime('%Y-%m-%dT%H:%M:%fZ', 'now')) WHERE id = ?1 RETURNING id"
+                        )
+                        .bind(box id))
+                    (db
+                        .prepare(
+                            "UPDATE pending_orders SET archived_at = COALESCE(archived_at, strftime('%Y-%m-%dT%H:%M:%fZ', 'now')), updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE id = ?1 RETURNING id"
+                        )
+                        .bind(box id))
+        | Ok(SetArchived false) ->
+            return!
+                applyUpdate
+                    (db.prepare("UPDATE shipments SET archived_at = NULL WHERE id = ?1 RETURNING id").bind(box id))
+                    (db
+                        .prepare("UPDATE pending_orders SET archived_at = NULL, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE id = ?1 RETURNING id")
+                        .bind(box id))
     }
 
 let private relayResults (env: Env) (body: string) =
