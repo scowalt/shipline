@@ -8,7 +8,7 @@ struct DeliveryMapCard: View {
 
     init(shipments: [TrackedShipment], places: [Place]) {
         routes = shipments
-            .filter { !$0.status.isTerminal }
+            .filter { !$0.status.isTerminal && !$0.isNotYetShipped }
             .map { ($0, Route(shipment: $0, places: places)) }
             .filter { $0.route.destinationPlace != nil }
     }

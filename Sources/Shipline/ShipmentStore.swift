@@ -82,6 +82,26 @@ final class ShipmentStore {
         if let index = shipments.firstIndex(where: { $0.id == id }) { shipments[index] = updated }
     }
 
+    @discardableResult
+    func attachTracking(carrier: Carrier, trackingNumber: TrackingNumber, for id: String) async throws(ShiplineAPIError) -> TrackedShipment {
+        let updated = try await service.attachTracking(shipmentID: id, carrier: carrier, trackingNumber: trackingNumber)
+        if updated.id == id {
+            if let index = shipments.firstIndex(where: { $0.id == id }) {
+                shipments[index] = updated
+            } else {
+                shipments.insert(updated, at: 0)
+            }
+        } else {
+            shipments.removeAll { $0.id == id }
+            if let index = shipments.firstIndex(where: { $0.id == updated.id }) {
+                shipments[index] = updated
+            } else {
+                shipments.insert(updated, at: 0)
+            }
+        }
+        return updated
+    }
+
     private func publishSnapshot() {
         let snapshot = DeliverySnapshot(shipments: shipments, writtenAt: now())
         guard snapshot.deliveries != publishedDeliveries, let store = SnapshotStore.shared, (try? store.save(snapshot)) != nil else { return }

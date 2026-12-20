@@ -6,6 +6,10 @@ struct AddShipmentView: View {
     @Environment(\.dismiss) private var dismiss
     @State private var number = ""
     @State private var label = ""
+    @State private var merchant = ""
+    @State private var orderID = ""
+    @State private var destination: String?
+    @State private var places = PlacesModel.shared
     @State private var chosenCarrier: Carrier?
     @State private var saving = false
     @State private var error: ShiplineAPIError?
@@ -14,18 +18,29 @@ struct AddShipmentView: View {
     @State private var unreadableLabel = false
     @FocusState private var numberFocused: Bool
 
+    private var isPending: Bool { number.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+    private var trimmedLabel: String { label.trimmingCharacters(in: .whitespacesAndNewlines) }
+    private var trimmedMerchant: String { merchant.trimmingCharacters(in: .whitespacesAndNewlines) }
+    private var trimmedOrderID: String { orderID.trimmingCharacters(in: .whitespacesAndNewlines) }
     private var trackingNumber: TrackingNumber? { LabelScan.trackingNumber(fromPayload: number) ?? TrackingNumber(number) }
     private var outcome: ScanOutcome? { trackingNumber.map { ScanOutcome.classify($0, among: store.shipments) } }
     private var detected: Carrier? {
         if case .new(_, let carrier) = outcome { carrier } else { nil }
     }
     private var carrier: Carrier? { chosenCarrier ?? detected }
+    private var canAdd: Bool {
+        if isPending {
+            return !trimmedLabel.isEmpty || !trimmedMerchant.isEmpty || !trimmedOrderID.isEmpty
+        }
+        return outcome?.canAdd == true && carrier != nil
+    }
 
     var body: some View {
         NavigationStack {
             Form {
                 Section {
-                    TextField("Tracking number", text: $number)
+                    TextField("Label", text: $label)
+                    TextField("Tracking number (optional)", text: $number)
                         .capitalization(.characters)
                         .autocorrectionDisabled()
                         .monospaced()
@@ -34,37 +49,48 @@ struct AddShipmentView: View {
                         if let first = strings.first { fill(first) }
                     }
                     scanButton
-                    TextField("Label (optional)", text: $label)
                 } footer: {
                     footer
                 }
-                if case .tracked(let shipment) = outcome {
-                    Section("Already tracking") {
-                        NavigationLink(value: shipment) { ShipmentRow(shipment: shipment) }
-                    }
-                }
-                if case .amazonNotSynced = outcome {
+                if isPending {
                     Section {
-                        Button("Sync Amazon", systemImage: "arrow.triangle.2.circlepath") {
-                            Task {
-                                await AmazonSyncer.shared.sync()
-                                await store.refresh()
-                            }
+                        TextField("Store (optional)", text: $merchant)
+                        TextField("Order number (optional)", text: $orderID)
+                            .autocorrectionDisabled()
+                            .monospaced()
+                        Picker("Destination", selection: $destination) {
+                            Text("None").tag(String?.none)
+                            ForEach(places.places.map(\.name), id: \.self) { Text($0).tag(Optional($0)) }
                         }
-                        .disabled(AmazonSyncer.shared.isSyncing)
                     }
-                }
-                Section {
-                    Picker("Carrier", selection: Binding(get: { carrier }, set: { chosenCarrier = $0 })) {
-                        Text("Choose").tag(Carrier?.none)
-                        ForEach(ShiplineAPI.trackedCarriers, id: \.self) { Text($0.displayName).tag(Carrier?.some($0)) }
+                } else {
+                    if case .tracked(let shipment) = outcome {
+                        Section("Already tracking") {
+                            NavigationLink(value: shipment) { ShipmentRow(shipment: shipment) }
+                        }
+                    }
+                    if case .amazonNotSynced = outcome {
+                        Section {
+                            Button("Sync Amazon", systemImage: "arrow.triangle.2.circlepath") {
+                                Task {
+                                    await AmazonSyncer.shared.sync()
+                                    await store.refresh()
+                                }
+                            }
+                            .disabled(AmazonSyncer.shared.isSyncing)
+                        }
+                    }
+                    Section {
+                        Picker("Carrier", selection: Binding(get: { carrier }, set: { chosenCarrier = $0 })) {
+                            Text("Choose").tag(Carrier?.none)
+                            ForEach(ShiplineAPI.trackedCarriers, id: \.self) { Text($0.displayName).tag(Carrier?.some($0)) }
+                        }
                     }
                 }
                 if let error {
                     Section { Text(error.message).foregroundStyle(.red) }
                 }
             }
-            .onAppear { numberFocused = true }
             .onChange(of: number) { unreadableLabel = false }
             .navigationTitle("Add Delivery")
             .inlineNavigationTitle()
@@ -73,7 +99,7 @@ struct AddShipmentView: View {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Add") { Task { await save() } }
-                        .disabled(outcome?.canAdd != true || carrier == nil || saving)
+                        .disabled(!canAdd || saving)
                 }
             }
             #if os(iOS)
@@ -98,6 +124,8 @@ struct AddShipmentView: View {
     @ViewBuilder private var footer: some View {
         if unreadableLabel {
             Text("No tracking number found on that label.")
+        } else if isPending {
+            Text("Leave tracking blank for an item that hasn't shipped yet.")
         } else {
             switch outcome {
             case .new(_, let carrier?):
@@ -142,11 +170,15 @@ struct AddShipmentView: View {
     }
 
     private func save() async {
-        guard let trackingNumber, let carrier else { return }
         saving = true
         defer { saving = false }
         do {
-            try await store.add(AddShipmentRequest(carrier: carrier, trackingNumber: trackingNumber, label: label))
+            if isPending {
+                try await store.add(AddShipmentRequest(label: label, merchant: merchant, orderID: orderID, destination: destination))
+            } else {
+                guard let trackingNumber, let carrier else { return }
+                try await store.add(AddShipmentRequest(carrier: carrier, trackingNumber: trackingNumber, label: label))
+            }
             dismiss()
         } catch {
             self.error = error

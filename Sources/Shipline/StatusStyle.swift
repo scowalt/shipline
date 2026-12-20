@@ -4,7 +4,7 @@ import SwiftUI
 extension DeliveryStatus {
     var tint: Color {
         switch self {
-        case .awaitingCarrier, .preTransit: .secondary
+        case .ordered, .awaitingCarrier, .preTransit: .secondary
         case .inTransit: .blue
         case .outForDelivery: .orange
         case .readyForPickup: .teal

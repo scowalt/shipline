@@ -119,7 +119,10 @@ final class AmazonSyncer {
             return "already tracked"
         case .add(let request):
             _ = try await service.add(request)
-            return "added \(request.carrier.displayName) \(request.trackingNumber)"
+            if case .carrier(let carrier, let trackingNumber) = request.tracking {
+                return "added \(carrier.displayName) \(trackingNumber)"
+            }
+            return "added pending order"
         case .report(let id, let request, let update):
             let shipmentID: String
             if let id {
