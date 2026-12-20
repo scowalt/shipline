@@ -203,7 +203,7 @@ extension DeliveryLiveState.Phase {
         case .delivered(let at), .readyForPickup(let at): self = .delivered(at: Int(at.timeIntervalSince1970.rounded()))
         case .attemptFailed: self = .attempted
         case .exception, .returnedToSender: self = .delayed
-        case .awaitingCarrier, .preTransit, .inTransit, .outForDelivery: return nil
+        case .ordered, .awaitingCarrier, .preTransit, .inTransit, .outForDelivery: return nil
         }
     }
 }

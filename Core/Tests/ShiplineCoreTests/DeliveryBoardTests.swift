@@ -36,8 +36,8 @@ private func board(_ shipments: [TrackedShipment], now: Date, calendar: Calendar
     #expect(board.today.map(\.note) == [.window("10 AM–1 PM"), .retry])
     #expect(board.pickup.map(\.title) == ["Library book return"])
     #expect(board.pickup.first?.note?.pin == "482913")
-    #expect(board.later.map(\.title) == ["Running shoes", "Coffee beans", "Desk lamp", "Etsy order"])
-    #expect(board.later.map(\.note.text) == ["Fri", "Sat", "Mon", "no date"])
+    #expect(board.later.map(\.title) == ["Running shoes", "Coffee beans", "Tallpine Tablet Floor Stand", "Desk lamp", "Etsy order"])
+    #expect(board.later.map(\.note.text) == ["Fri", "Sat", "Sat", "Mon", "no date"])
     #expect(board.inlineText == "2 today · 1 pickup")
 }
 
@@ -130,4 +130,45 @@ private func board(_ shipments: [TrackedShipment], now: Date, calendar: Calendar
     let snapshot = try DeliverySnapshot.decode(Data(older.utf8))
     #expect(snapshot.deliveries.map(\.title) == ["Shoes"])
     #expect(snapshot.deliveries.first?.pickup == nil)
+}
+
+@Test func pendingOrdersNeverAppearInTodayAndUndatedOnesStayOutOfWidgets() throws {
+    let now = try at("2026-12-10T09:00:00-06:00")
+    let today = DeliveryEstimate.day(try at("2026-12-10T00:00:00-06:00"))
+    let yesterday = DeliveryEstimate.day(try at("2026-12-09T00:00:00-06:00"))
+    let nextWeek = DeliveryEstimate.day(try at("2026-12-12T00:00:00-06:00"))
+    let orderedDueToday = TrackedShipment(
+        id: "o1",
+        shipment: Shipment(tracking: .notYetShipped, label: "Stand", estimate: today),
+        updatedAt: now,
+        merchant: "Amazon"
+    )
+    let orderedOverdue = TrackedShipment(
+        id: "o2",
+        shipment: Shipment(tracking: .notYetShipped, label: "Cable", estimate: yesterday),
+        updatedAt: now,
+        merchant: "B&H Photo"
+    )
+    let orderedLater = TrackedShipment(
+        id: "o3",
+        shipment: Shipment(tracking: .notYetShipped, label: "Keyboard", estimate: nextWeek),
+        updatedAt: now,
+        merchant: "Apple"
+    )
+    let orderedUndated = TrackedShipment(
+        id: "o4",
+        shipment: Shipment(tracking: .notYetShipped, label: "Piano"),
+        updatedAt: now,
+        merchant: "B&H Photo"
+    )
+
+    let snapshot = DeliverySnapshot(shipments: [orderedDueToday, orderedOverdue, orderedLater, orderedUndated], writtenAt: now)
+    #expect(snapshot.deliveries.map(\.id) == ["o2", "o1", "o3"])
+
+    let result = DeliveryBoard(snapshot, now: now, calendar: chicago)
+    #expect(result.today.isEmpty)
+    #expect(result.pickup.isEmpty)
+    #expect(result.later.map(\.id) == ["o2", "o1", "o3"])
+    #expect(result.later.map(\.note) == [.late, .day("Thu"), .day("Sat")])
+    #expect(result.later.map(\.sourceDisplayName) == ["B&H Photo", "Amazon", "Apple"])
 }

@@ -56,6 +56,31 @@ public enum SampleShipments {
                      estimate: .day(today + 4 * day),
                      events: [TrackingEvent(occurredAt: now - day, status: .preTransit, summary: "Label created")]),
             shipment("awaiting_carrier", .usps, "9400100000000000000002", label: "Etsy order", events: []),
+            TrackedShipment(
+                id: "demo_ordered_dated",
+                shipment: Shipment(
+                    tracking: .notYetShipped,
+                    estimate: .day(today + 2 * day),
+                    events: [TrackingEvent(occurredAt: now - 12 * hour, status: .ordered, summary: "Not yet shipped")]
+                ),
+                updatedAt: now,
+                destination: "Home",
+                items: ["Tallpine Tablet Floor Stand"],
+                merchant: "Amazon"
+            ),
+            TrackedShipment(
+                id: "demo_ordered",
+                shipment: Shipment(
+                    tracking: .notYetShipped,
+                    events: [TrackingEvent(occurredAt: now - 16 * hour, status: .ordered, summary: "Order confirmed")]
+                ),
+                updatedAt: now,
+                destination: "Home",
+                orderID: "1000000001",
+                items: ["Roland FP-10 Value Bundle Kit (Black)"],
+                merchant: "B&H Photo",
+                orderURL: URL(string: "https://www.bhphotovideo.com")
+            ),
             shipment("attempt_failed", .fedex, "000000000002", label: "Monitor arm",
                      estimate: .day(today),
                      events: [TrackingEvent(occurredAt: now - 4 * hour, status: .attemptFailed(reason: "No one available to sign"), summary: "No one available to sign", location: "San Francisco, CA")]),

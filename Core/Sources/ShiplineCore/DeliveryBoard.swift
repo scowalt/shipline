@@ -4,8 +4,11 @@ public struct DeliveryBoard: Hashable, Sendable {
     public struct Entry<Note: Hashable & Sendable>: Hashable, Identifiable, Sendable {
         public var id: String
         public var title: String
-        public var carrier: Carrier
+        public var carrier: Carrier?
+        public var merchant: String?
         public var note: Note
+
+        public var sourceDisplayName: String { carrier?.displayName ?? merchant ?? "" }
     }
 
     public enum TodayNote: Hashable, Sendable {
@@ -27,6 +30,17 @@ public struct DeliveryBoard: Hashable, Sendable {
 
     public init(_ snapshot: DeliverySnapshot, now: Date, calendar: Calendar = .current) {
         for delivery in snapshot.deliveries {
+            if delivery.status == .ordered {
+                switch delivery.arrival(now: now, calendar: calendar) {
+                case .inDays:
+                    later.append(Entry(delivery, note: .day(Self.dayText(delivery.estimate?.day ?? now, now: now, calendar: calendar))))
+                case .overdue:
+                    later.append(Entry(delivery, note: .late))
+                case .readyForPickup, .unknown, .delivered:
+                    later.append(Entry(delivery, note: .noDate))
+                }
+                continue
+            }
             switch delivery.arrival(now: now, calendar: calendar) {
             case .readyForPickup:
                 pickup.append(Entry(delivery, note: delivery.pickup))
@@ -66,7 +80,7 @@ public struct DeliveryBoard: Hashable, Sendable {
 
 extension DeliveryBoard.Entry {
     init(_ delivery: UpcomingDelivery, note: Note) {
-        self.init(id: delivery.id, title: delivery.title, carrier: delivery.carrier, note: note)
+        self.init(id: delivery.id, title: delivery.title, carrier: delivery.carrier, merchant: delivery.merchant, note: note)
     }
 }
 

@@ -60,6 +60,8 @@ private func window(_ start: String, _ end: String) throws -> DeliveryEstimate {
     let morning = try at("2026-12-08T08:00:00-06:00")
     #expect(shipment(.inTransit).deliveryWindow(now: morning, calendar: chicago) == "7–11 AM")
     #expect(shipment(.outForDelivery).deliveryWindow(now: morning, calendar: chicago) == "7–11 AM")
+    #expect(TrackedShipment(id: "p", shipment: Shipment(tracking: .notYetShipped, estimate: estimate), updatedAt: .now).upcomingEstimate == estimate)
+    #expect(shipment(.ordered).upcomingEstimate == estimate)
     #expect(shipment(.delivered(at: morning)).deliveryWindow(now: morning, calendar: chicago) == nil)
     #expect(shipment(.readyForPickup(at: morning)).deliveryWindow(now: morning, calendar: chicago) == nil)
     #expect(shipment(.readyForPickup(at: morning)).upcomingEstimate == nil)

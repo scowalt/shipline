@@ -45,7 +45,7 @@ struct ScanOutcomeTests {
     var shipments: [TrackedShipment] { SampleShipments.all(now: now) }
 
     func shipment(_ number: String) throws -> TrackedShipment {
-        try #require(shipments.first { $0.trackingNumber.value == number })
+        try #require(shipments.first { $0.trackingNumber?.value == number })
     }
 
     func classify(_ payload: String) throws -> ScanOutcome {
@@ -59,7 +59,7 @@ struct ScanOutcomeTests {
     @Test func aBoxOnTheDoneListIsAlreadyTracked() throws {
         let done = try shipment("1Z0000000000000003")
         #expect(done.isArchived)
-        #expect(ScanOutcome.classify(done.trackingNumber, among: shipments) == .tracked(done))
+        #expect(ScanOutcome.classify(try #require(done.trackingNumber), among: shipments) == .tracked(done))
     }
 
     @Test func anAmazonNumberShiplineDoesNotHaveYetWaitsForAmazonSync() throws {

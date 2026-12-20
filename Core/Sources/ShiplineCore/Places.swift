@@ -167,7 +167,7 @@ public enum DeliveryGroups {
             default: return s.shipment.estimate?.day ?? .distantFuture
             }
         }
-        return key(a) < key(b)
+        return (key(a), a.isNotYetShipped ? 1 : 0) < (key(b), b.isNotYetShipped ? 1 : 0)
     }
 
     private static func deliveredOrder(_ a: TrackedShipment, _ b: TrackedShipment) -> Bool {

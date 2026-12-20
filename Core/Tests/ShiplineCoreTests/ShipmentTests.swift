@@ -53,3 +53,58 @@ import Testing
     #expect(shipment.matches(search: "amazon"))
     #expect(!shipment.matches(search: "anker headphones"))
 }
+
+@Test func anUnshippedOrderDefaultsToOrderedStatusAndMatchesSearch() {
+    let pending = Shipment(tracking: .notYetShipped, label: "Roland FP-10")
+    #expect(pending.isNotYetShipped)
+    #expect(pending.carrier == nil)
+    #expect(pending.trackingNumber == nil)
+    #expect(pending.status == .ordered)
+    #expect(!pending.status.isTerminal)
+    #expect(pending.status.title == "Not yet shipped")
+    #expect(pending.status.symbol == "bag")
+
+    let tracked = TrackedShipment(
+        id: "p1",
+        shipment: pending,
+        updatedAt: Date(timeIntervalSince1970: 0),
+        destination: "Home",
+        orderID: "1000000001",
+        items: ["Roland FP-10 Value Bundle Kit (Black)"],
+        merchant: "B&H Photo"
+    )
+    #expect(tracked.isNotYetShipped)
+    #expect(tracked.sourceDisplayName == "B&H Photo")
+    #expect(tracked.matches(search: "b&h"))
+    #expect(tracked.matches(search: "roland bundle"))
+    #expect(tracked.matches(search: "1000000001"))
+    #expect(tracked.matches(search: "home"))
+    #expect(!tracked.matches(search: "ups"))
+
+    let merchantOnly = TrackedShipment(id: "p2", shipment: Shipment(), updatedAt: .distantPast, merchant: "Sweetwater")
+    #expect(merchantOnly.title == "Sweetwater")
+    let orderOnly = TrackedShipment(id: "p3", shipment: Shipment(), updatedAt: .distantPast, orderID: "9001")
+    #expect(orderOnly.title == "Order 9001")
+    let bare = TrackedShipment(id: "p4", shipment: Shipment(), updatedAt: .distantPast)
+    #expect(bare.title == "Order")
+}
+
+@Test func aPromotedShipmentWithOnlyAnOrderConfirmedEventAwaitsTheCarrier() throws {
+    let confirmed = TrackingEvent(occurredAt: Date(timeIntervalSince1970: 1_800_000_000), status: .ordered, summary: "Order confirmed")
+    let promoted = Shipment(
+        trackingNumber: try #require(TrackingNumber("1Z999AA10123456784")),
+        carrier: .ups,
+        events: [confirmed]
+    )
+    #expect(promoted.status == .awaitingCarrier)
+
+    let scanned = Shipment(
+        trackingNumber: try #require(TrackingNumber("1Z999AA10123456784")),
+        carrier: .ups,
+        events: [
+            confirmed,
+            TrackingEvent(occurredAt: Date(timeIntervalSince1970: 1_800_003_600), status: .inTransit, summary: "Departed facility"),
+        ]
+    )
+    #expect(scanned.status == .inTransit)
+}

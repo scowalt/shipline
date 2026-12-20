@@ -3,15 +3,19 @@ import Foundation
 public struct UpcomingDelivery: Codable, Hashable, Identifiable, Sendable {
     public var id: String
     public var title: String
-    public var carrier: Carrier
+    public var carrier: Carrier?
+    public var merchant: String?
     public var status: DeliveryStatus
     public var estimate: DeliveryEstimate?
     public var pickup: PickupInfo?
+
+    public var sourceDisplayName: String { carrier?.displayName ?? merchant ?? "" }
 
     public init(_ shipment: TrackedShipment) {
         id = shipment.id
         title = shipment.title
         carrier = shipment.carrier
+        merchant = shipment.merchant
         status = shipment.status
         estimate = shipment.shipment.estimate
         pickup = shipment.pickup
@@ -32,7 +36,7 @@ public struct DeliverySnapshot: Codable, Hashable, Sendable {
     }
 
     public init(shipments: [TrackedShipment], writtenAt: Date) {
-        let upcoming = shipments.filter { !$0.isArchived && !$0.status.isTerminal }
+        let upcoming = shipments.filter { !$0.isArchived && !$0.status.isTerminal && !($0.isNotYetShipped && $0.shipment.estimate == nil) }
         self.init(writtenAt: writtenAt, deliveries: DeliveryGroups.stableSorted(upcoming, by: DeliveryGroups.expectedOrder).map(UpcomingDelivery.init))
     }
 

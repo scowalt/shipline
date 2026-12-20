@@ -155,9 +155,58 @@ private let delivery = AmazonDelivery(orderID: "111-0000000-0000004", headline: 
     #expect(merged.matches(search: "tripod"))
 }
 
-@Test func anUnshippedPackageIsLeftForLater() throws {
+@Test func anUnshippedAmazonOrderIsAddedAsPendingAndDeduplicated() throws {
     let package = AmazonOrders.package(inTrackPage: try page("track-preparing"), now: monday, calendar: chicago)
-    #expect(AmazonSync.step(for: package, delivery: delivery, existing: []) == .notShippedYet)
+    let preparingCard = AmazonDelivery(
+        orderID: "111-0000000-0000005",
+        headline: "Arriving Wednesday",
+        titles: [],
+        trackURL: delivery.trackURL
+    )
+    guard case .add(let request) = AmazonSync.step(for: package, delivery: preparingCard, existing: [], destination: "Home", timeZone: chicago.timeZone) else {
+        Issue.record("expected a pending order add")
+        return
+    }
+    #expect(request.tracking == .notYetShipped)
+    #expect(request.merchant == "Amazon")
+    #expect(request.orderID == "111-0000000-0000005")
+    #expect(request.destination == "Home")
+    #expect(request.estimate == .day(date(2026, 12, 2)))
+    #expect(request.items == package.titles)
+
+    let knownPending = TrackedShipment(
+        id: "p1",
+        shipment: Shipment(tracking: .notYetShipped, label: request.label, estimate: .day(date(2026, 12, 2))),
+        updatedAt: monday,
+        destination: "Home",
+        orderID: "111-0000000-0000005",
+        items: package.titles,
+        itemImages: package.images,
+        merchant: "Amazon"
+    )
+    #expect(AmazonSync.step(for: package, delivery: preparingCard, existing: [knownPending], destination: "Home", timeZone: chicago.timeZone) == .alreadyTracked(id: "p1"))
+
+    var clearedEstimate = package
+    clearedEstimate.estimate = nil
+    #expect(AmazonSync.step(for: clearedEstimate, delivery: preparingCard, existing: [knownPending], destination: "Home", timeZone: chicago.timeZone) == .alreadyTracked(id: "p1"))
+
+    var shiftedEstimate = knownPending
+    shiftedEstimate.shipment.estimate = .day(date(2026, 12, 4))
+    guard case .add = AmazonSync.step(for: package, delivery: preparingCard, existing: [shiftedEstimate], destination: "Home", timeZone: chicago.timeZone) else {
+        Issue.record("expected a re-add when estimate changed")
+        return
+    }
+
+    let knownTracked = TrackedShipment(
+        id: "t1",
+        shipment: Shipment(trackingNumber: TrackingNumber("TBA000000000099")!, carrier: .amazon),
+        updatedAt: monday,
+        orderID: "111-0000000-0000005"
+    )
+    #expect(AmazonSync.step(for: package, delivery: preparingCard, existing: [knownTracked], destination: "Home", timeZone: chicago.timeZone) == .alreadyTracked(id: "t1"))
+
+    let noOrderID = AmazonDelivery(orderID: nil, headline: "Arriving Wednesday", titles: [], trackURL: delivery.trackURL)
+    #expect(AmazonSync.step(for: package, delivery: noOrderID, existing: [], timeZone: chicago.timeZone) == .notShippedYet)
 }
 
 @Test func syncVisitsAtMostTenActiveOrders() {

@@ -1,6 +1,7 @@
 import Foundation
 
 public enum DeliveryStatus: Codable, Hashable, Sendable {
+    case ordered
     case awaitingCarrier
     case preTransit
     case inTransit
@@ -70,23 +71,47 @@ public enum DeliveryEstimate: Codable, Hashable, Sendable {
     }
 }
 
-public struct Shipment: Codable, Hashable, Identifiable, Sendable {
-    public var id: TrackingNumber { trackingNumber }
-    public var trackingNumber: TrackingNumber
-    public var carrier: Carrier
+public enum ShipmentTracking: Codable, Hashable, Sendable {
+    case notYetShipped
+    case carrier(Carrier, TrackingNumber)
+
+    public var carrier: Carrier? {
+        if case .carrier(let carrier, _) = self { carrier } else { nil }
+    }
+
+    public var trackingNumber: TrackingNumber? {
+        if case .carrier(_, let number) = self { number } else { nil }
+    }
+}
+
+public struct Shipment: Codable, Hashable, Sendable {
+    public var tracking: ShipmentTracking
     public var label: String?
     public var estimate: DeliveryEstimate?
     public var events: [TrackingEvent]
 
-    public init(trackingNumber: TrackingNumber, carrier: Carrier, label: String? = nil, estimate: DeliveryEstimate? = nil, events: [TrackingEvent] = []) {
-        self.trackingNumber = trackingNumber
-        self.carrier = carrier
+    public var carrier: Carrier? { tracking.carrier }
+    public var trackingNumber: TrackingNumber? { tracking.trackingNumber }
+    public var isNotYetShipped: Bool { tracking == .notYetShipped }
+
+    public init(tracking: ShipmentTracking = .notYetShipped, label: String? = nil, estimate: DeliveryEstimate? = nil, events: [TrackingEvent] = []) {
+        self.tracking = tracking
         self.label = label
         self.estimate = estimate
         self.events = events
     }
 
+    public init(trackingNumber: TrackingNumber, carrier: Carrier, label: String? = nil, estimate: DeliveryEstimate? = nil, events: [TrackingEvent] = []) {
+        self.init(tracking: .carrier(carrier, trackingNumber), label: label, estimate: estimate, events: events)
+    }
+
     public var timeline: [TrackingEvent] { events.sorted { $0.occurredAt > $1.occurredAt } }
 
-    public var status: DeliveryStatus { timeline.first?.status ?? .awaitingCarrier }
+    public var status: DeliveryStatus {
+        if let latest = timeline.first(where: { $0.status != .ordered })?.status { return latest }
+        switch tracking {
+        case .notYetShipped: return .ordered
+        case .carrier: return .awaitingCarrier
+        }
+    }
 }

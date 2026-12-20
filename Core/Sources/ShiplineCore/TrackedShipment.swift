@@ -15,16 +15,27 @@ public struct TrackedShipment: Decodable, Hashable, Identifiable, Sendable {
     public var items: [String]
     public var itemImages: [String: URL]
     public var hasDeliveryPhoto: Bool
+    public var merchant: String?
+    public var orderURL: URL?
 
-    public var carrier: Carrier { shipment.carrier }
-    public var trackingNumber: TrackingNumber { shipment.trackingNumber }
+    public var carrier: Carrier? { shipment.carrier }
+    public var trackingNumber: TrackingNumber? { shipment.trackingNumber }
+    public var isNotYetShipped: Bool { shipment.isNotYetShipped }
+    public var sourceDisplayName: String? { carrier?.displayName ?? merchant }
     public var label: String? { shipment.label }
     public var status: DeliveryStatus { shipment.status }
     public var latestEvent: TrackingEvent? { shipment.timeline.first }
     public var isArchived: Bool { archivedAt != nil }
-    public var title: String { AmazonOrders.label(for: items) ?? label ?? "\(carrier.displayName) \(trackingNumber)" }
+    public var title: String {
+        AmazonOrders.label(for: items)
+            ?? label
+            ?? carrier.flatMap { c in trackingNumber.map { "\(c.displayName) \($0)" } }
+            ?? merchant
+            ?? orderID.map { "Order \($0)" }
+            ?? "Order"
+    }
 
-    public init(id: String, shipment: Shipment, updatedAt: Date, lastError: String? = nil, destination: String? = nil, destinationCity: String? = nil, destinationManual: Bool = false, archivedAt: Date? = nil, orderID: String? = nil, orderIDs: [String] = [], pickup: PickupInfo? = nil, items: [String] = [], itemImages: [String: URL] = [:], hasDeliveryPhoto: Bool = false) {
+    public init(id: String, shipment: Shipment, updatedAt: Date, lastError: String? = nil, destination: String? = nil, destinationCity: String? = nil, destinationManual: Bool = false, archivedAt: Date? = nil, orderID: String? = nil, orderIDs: [String] = [], pickup: PickupInfo? = nil, items: [String] = [], itemImages: [String: URL] = [:], hasDeliveryPhoto: Bool = false, merchant: String? = nil, orderURL: URL? = nil) {
         self.id = id
         self.shipment = shipment
         self.updatedAt = updatedAt
@@ -39,10 +50,12 @@ public struct TrackedShipment: Decodable, Hashable, Identifiable, Sendable {
         self.items = items
         self.itemImages = itemImages
         self.hasDeliveryPhoto = hasDeliveryPhoto
+        self.merchant = merchant
+        self.orderURL = orderURL
     }
 
     enum CodingKeys: String, CodingKey {
-        case id, carrier, label, events, pickup, items
+        case id, carrier, label, events, pickup, items, merchant
         case itemImages = "item_images"
         case hasDeliveryPhoto = "has_delivery_photo"
         case trackingNumber = "tracking_number"
@@ -56,6 +69,7 @@ public struct TrackedShipment: Decodable, Hashable, Identifiable, Sendable {
         case archivedAt = "archived_at"
         case orderID = "order_id"
         case orderIDs = "order_ids"
+        case orderURL = "order_url"
     }
 
     private static func estimate(in container: KeyedDecodingContainer<CodingKeys>) throws -> DeliveryEstimate? {
@@ -82,9 +96,23 @@ public struct TrackedShipment: Decodable, Hashable, Identifiable, Sendable {
         hasDeliveryPhoto = try container.decodeIfPresent(Bool.self, forKey: .hasDeliveryPhoto) ?? false
         pickup = try container.decodeIfPresent(WirePickup.self, forKey: .pickup)?.pickup
         archivedAt = try container.decodeIfPresent(String.self, forKey: .archivedAt).map { try WireDate.decode($0, at: container.codingPath) }
+        merchant = try container.decodeIfPresent(String.self, forKey: .merchant)
+        orderURL = try container.decodeIfPresent(String.self, forKey: .orderURL)
+            .flatMap(URL.init(string:))
+            .flatMap { $0.scheme?.lowercased() == "https" && $0.host()?.isEmpty == false ? $0 : nil }
+        let carrier = try container.decodeIfPresent(Carrier.self, forKey: .carrier)
+        let trackingNumber = try container.decodeIfPresent(TrackingNumber.self, forKey: .trackingNumber)
+        let tracking: ShipmentTracking
+        switch (carrier, trackingNumber) {
+        case (let carrier?, let trackingNumber?):
+            tracking = .carrier(carrier, trackingNumber)
+        case (nil, nil):
+            tracking = .notYetShipped
+        case (.some, nil), (nil, .some):
+            throw DecodingError.dataCorrupted(.init(codingPath: container.codingPath, debugDescription: "carrier and tracking_number must both be present or both be null"))
+        }
         shipment = Shipment(
-            trackingNumber: try container.decode(TrackingNumber.self, forKey: .trackingNumber),
-            carrier: try container.decode(Carrier.self, forKey: .carrier),
+            tracking: tracking,
             label: try container.decodeIfPresent(String.self, forKey: .label),
             estimate: try Self.estimate(in: container),
             events: events.map(\.event)
@@ -176,6 +204,7 @@ private struct WireEvent: Decodable {
 
     static func status(_ name: String, at date: Date, summary: String) -> DeliveryStatus? {
         switch name {
+        case "Ordered": .ordered
         case "PreTransit": .preTransit
         case "InTransit": .inTransit
         case "OutForDelivery": .outForDelivery
@@ -210,7 +239,7 @@ enum WireDate {
 extension TrackedShipment {
     public func matches(search query: String) -> Bool {
         let words = query.split(whereSeparator: \.isWhitespace)
-        let fields = items + orderIDs + [title, trackingNumber.description, carrier.displayName, orderID, destination, destinationCity].compactMap(\.self)
+        let fields = items + orderIDs + [title, trackingNumber?.description, carrier?.displayName, merchant, orderID, destination, destinationCity].compactMap(\.self)
         return words.allSatisfy { word in fields.contains { $0.localizedStandardContains(word) } }
     }
 }

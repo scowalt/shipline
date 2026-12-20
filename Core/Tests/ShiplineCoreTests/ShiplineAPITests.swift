@@ -12,7 +12,7 @@ private func fixtureShipments() throws -> [TrackedShipment] {
 
     let delivered = shipments[0]
     #expect(delivered.title == "Headphones")
-    #expect(delivered.trackingNumber.value == "1Z999AA10123456784")
+    #expect(delivered.trackingNumber?.value == "1Z999AA10123456784")
     #expect(delivered.latestEvent?.summary == "Delivered")
     #expect(delivered.latestEvent?.location == "Springfield, IL")
     #expect(delivered.status == .delivered(at: Date(timeIntervalSinceReferenceDate: 816_379_800)))
@@ -217,4 +217,101 @@ private func fixtureShipments() throws -> [TrackedShipment] {
     #expect(registered.method == .put)
     #expect(registered.url.absoluteString == "https://shipline.scowalt.com/v1/live-activities/2026-12-08-1/devices/0aff")
     #expect(String(decoding: try #require(registered.body), as: UTF8.self) == #"{"push_token":"beef"}"#)
+}
+
+@Test func pendingOrdersAndPromotedOrdersDecodeWithMerchantAndOrderURL() throws {
+    let response = try Fixtures.decode(ShipmentsResponse.self, "api/pending-orders.json")
+    #expect(response.unreadable == 0)
+    #expect(response.shipments.count == 2)
+
+    let pending = response.shipments[0]
+    #expect(pending.isNotYetShipped)
+    #expect(pending.carrier == nil)
+    #expect(pending.trackingNumber == nil)
+    #expect(pending.status == .ordered)
+    #expect(pending.merchant == "B&H Photo")
+    #expect(pending.sourceDisplayName == "B&H Photo")
+    #expect(pending.orderURL?.host() == "www.bhphotovideo.com")
+    #expect(pending.title == "Roland FP-10 Value Bundle Kit")
+    #expect(pending.itemImages.count == 1)
+    #expect(pending.latestEvent?.status == .ordered)
+
+    let promoted = response.shipments[1]
+    #expect(!promoted.isNotYetShipped)
+    #expect(promoted.carrier == .ups)
+    #expect(promoted.trackingNumber?.value == "1Z999AA10123456784")
+    #expect(promoted.merchant == "B&H Photo")
+    #expect(promoted.sourceDisplayName == "UPS")
+    #expect(promoted.orderURL?.host() == "www.bhphotovideo.com")
+    #expect(promoted.shipment.timeline.map(\.status) == [.inTransit, .ordered])
+}
+
+@Test func halfTrackedShipmentsAreRejectedAndNonHttpsOrderURLsAreDropped() throws {
+    let body = """
+    {"shipments":[
+      {"id":"only-carrier","carrier":"ups","tracking_number":null,"label":"Bad","updated_at":"2026-12-20T00:00:00Z","events":[]},
+      {"id":"only-number","carrier":null,"tracking_number":"1Z999AA10123456784","label":"Bad","updated_at":"2026-12-20T00:00:00Z","events":[]},
+      {"id":"http-url","carrier":null,"tracking_number":null,"label":"Order","merchant":"Shop","order_url":"http://example.com/order","updated_at":"2026-12-20T00:00:00Z","events":[]}
+    ]}
+    """
+    let response = try ShiplineAPI.decode(ShipmentsResponse.self, from: HTTPResponse(status: 200, body: Data(body.utf8)))
+    #expect(response.unreadable == 2)
+    #expect(response.shipments.map(\.id) == ["http-url"])
+    #expect(response.shipments.first?.orderURL == nil)
+}
+
+@Test func addingAPendingOrderPostsItsContractBodyAndRequiresAnIdentifier() throws {
+    let zone = TimeZone(identifier: "America/Chicago")!
+    let estimateDay = try Date("2026-12-24T12:00:00-06:00", strategy: .iso8601)
+    let orderedAt = try Date("2026-12-20T09:15:00-06:00", strategy: .iso8601)
+    let image = URL(string: "https://static.bhphoto.com/fp10.jpg")!
+    let orderURL = URL(string: "https://www.bhphotovideo.com/order/1000000001")!
+    let request = try ShiplineAPI(token: "t").addShipment(AddShipmentRequest(
+        label: "  Roland FP-10  ",
+        merchant: " B&H Photo ",
+        orderID: " 1000000001 ",
+        destination: "Home",
+        estimate: .day(estimateDay),
+        orderURL: orderURL,
+        orderedAt: orderedAt,
+        items: ["Roland FP-10 Value Bundle Kit (Black)"],
+        itemImages: ["Roland FP-10 Value Bundle Kit (Black)": image],
+        timeZone: zone
+    ))
+    #expect(request.method == .post)
+    let data = try #require(request.body)
+    let body = try #require(try JSONSerialization.jsonObject(with: data) as? [String: Any])
+    #expect(body["carrier"] == nil)
+    #expect(body["tracking_number"] == nil)
+    #expect(body["label"] as? String == "Roland FP-10")
+    #expect(body["merchant"] as? String == "B&H Photo")
+    #expect(body["order_id"] as? String == "1000000001")
+    #expect(body["destination"] as? String == "Home")
+    #expect(body["estimated_delivery"] as? String == "2026-12-24")
+    #expect(body["order_url"] as? String == orderURL.absoluteString)
+    #expect(body["ordered_at"] as? String == "2026-12-20T09:15:00-06:00")
+    #expect(body["items"] as? [String] == ["Roland FP-10 Value Bundle Kit (Black)"])
+    #expect(body["item_images"] as? [String: String] == ["Roland FP-10 Value Bundle Kit (Black)": image.absoluteString])
+
+    #expect(throws: ShiplineAPIError.invalidRequest("Add a label, store, or order number.")) {
+        try ShiplineAPI(token: "t").addShipment(AddShipmentRequest(label: "   ", merchant: "", orderID: " "))
+    }
+}
+
+@Test func attachingTrackingSendsPatchAndValidatesTheCarrier() throws {
+    let api = ShiplineAPI(token: "t")
+    let ups = try #require(TrackingNumber("1Z999AA10123456784"))
+    let request = try api.attachTracking(shipmentID: "ord-1", carrier: .ups, trackingNumber: ups)
+    #expect(request.method == .patch)
+    #expect(request.url.absoluteString == "https://shipline.scowalt.com/v1/shipments/ord-1")
+    #expect(String(decoding: try #require(request.body), as: UTF8.self) == #"{"carrier":"ups","tracking_number":"1Z999AA10123456784"}"#)
+
+    let amazon = try #require(TrackingNumber("TBA000000000001"))
+    let amazonRequest = try api.attachTracking(shipmentID: "ord-1", carrier: .amazon, trackingNumber: amazon)
+    #expect(String(decoding: try #require(amazonRequest.body), as: UTF8.self) == #"{"carrier":"amazon","tracking_number":"TBA000000000001"}"#)
+
+    let dhl = try #require(TrackingNumber("1234567890"))
+    #expect(throws: ShiplineAPIError.invalidRequest("Shipline can't track DHL yet.")) {
+        try api.attachTracking(shipmentID: "ord-1", carrier: .dhl, trackingNumber: dhl)
+    }
 }
