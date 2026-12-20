@@ -115,7 +115,7 @@ public struct TrackedShipment: Decodable, Hashable, Identifiable, Sendable {
             tracking: tracking,
             label: try container.decodeIfPresent(String.self, forKey: .label),
             estimate: try Self.estimate(in: container),
-            events: events.map(\.event)
+            events: events.compactMap(\.event)
         )
     }
 }
@@ -184,7 +184,7 @@ private struct WirePickup: Decodable {
 }
 
 private struct WireEvent: Decodable {
-    var event: TrackingEvent
+    var event: TrackingEvent?
 
     enum CodingKeys: String, CodingKey {
         case status, summary, location
@@ -196,10 +196,9 @@ private struct WireEvent: Decodable {
         let occurredAt = try WireDate.decode(container.decode(String.self, forKey: .occurredAt), at: container.codingPath)
         let summary = try container.decode(String.self, forKey: .summary)
         let name = try container.decode(String.self, forKey: .status)
-        guard let status = Self.status(name, at: occurredAt, summary: summary) else {
-            throw DecodingError.dataCorruptedError(forKey: .status, in: container, debugDescription: "Unknown status \(name)")
+        event = try Self.status(name, at: occurredAt, summary: summary).map { status in
+            TrackingEvent(occurredAt: occurredAt, status: status, summary: summary, location: try container.decodeIfPresent(String.self, forKey: .location))
         }
-        event = TrackingEvent(occurredAt: occurredAt, status: status, summary: summary, location: try container.decodeIfPresent(String.self, forKey: .location))
     }
 
     static func status(_ name: String, at date: Date, summary: String) -> DeliveryStatus? {
