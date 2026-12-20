@@ -5,6 +5,7 @@ open System.Text.RegularExpressions
 open Shipline.Worker.Core.Json
 
 type Status =
+    | Ordered
     | PreTransit
     | InTransit
     | OutForDelivery
@@ -256,6 +257,7 @@ let uspsDestination (markup: string) : string option =
             | ReadyForPickup
             | AttemptFailed
             | Delivered -> e.Location
+            | Ordered
             | PreTransit
             | InTransit
             | Exception

@@ -1,6 +1,7 @@
 extension DeliveryStatus {
     public var title: String {
         switch self {
+        case .ordered: "Not yet shipped"
         case .awaitingCarrier: "Waiting on carrier"
         case .preTransit: "Label created"
         case .inTransit: "In transit"
@@ -15,6 +16,7 @@ extension DeliveryStatus {
 
     public var symbol: String {
         switch self {
+        case .ordered: "bag"
         case .awaitingCarrier: "clock"
         case .preTransit: "tag"
         case .inTransit: "shippingbox"

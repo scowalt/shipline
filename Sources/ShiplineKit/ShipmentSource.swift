@@ -7,6 +7,7 @@ public protocol ShipmentSource: Sendable {
     func deliveryPhoto(shipmentID: String) async throws(ShiplineAPIError) -> DeliveryPhoto
     func setDestination(shipmentID: String, _ destination: String?) async throws(ShiplineAPIError) -> TrackedShipment
     func setArchived(shipmentID: String, _ archived: Bool) async throws(ShiplineAPIError) -> TrackedShipment
+    func attachTracking(shipmentID: String, carrier: Carrier, trackingNumber: TrackingNumber) async throws(ShiplineAPIError) -> TrackedShipment
 }
 
 extension ShipmentService: ShipmentSource {}
@@ -36,4 +37,5 @@ public struct DemoShipmentSource: ShipmentSource {
     public func deliveryPhoto(shipmentID: String) async throws(ShiplineAPIError) -> DeliveryPhoto { throw Self.readOnly }
     public func setDestination(shipmentID: String, _ destination: String?) async throws(ShiplineAPIError) -> TrackedShipment { throw Self.readOnly }
     public func setArchived(shipmentID: String, _ archived: Bool) async throws(ShiplineAPIError) -> TrackedShipment { throw Self.readOnly }
+    public func attachTracking(shipmentID: String, carrier: Carrier, trackingNumber: TrackingNumber) async throws(ShiplineAPIError) -> TrackedShipment { throw Self.readOnly }
 }

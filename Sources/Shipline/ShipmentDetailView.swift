@@ -34,9 +34,13 @@ struct ShipmentDetailView: View {
     @State private var places = PlacesModel.shared
     @State private var saving = false
     @State private var failure: String?
+    @State private var attachingTracking = false
+    @State private var currentID: String?
+
+    private var activeID: String { currentID ?? shipmentID }
 
     var body: some View {
-        if let shipment = store.shipments.first(where: { $0.id == shipmentID }) {
+        if let shipment = store.shipments.first(where: { $0.id == activeID }) {
             details(shipment)
         } else {
             ContentUnavailableView("Delivery Not Found", systemImage: "shippingbox")
@@ -49,11 +53,17 @@ struct ShipmentDetailView: View {
         return names
     }
 
+    private static func orderHost(for url: URL) -> String {
+        guard let host = url.host(), !host.isEmpty else { return "Open" }
+        return host.hasPrefix("www.") ? String(host.dropFirst(4)) : host
+    }
+
     private func choose(_ destination: String?) {
+        let targetID = activeID
         saving = true
         Task {
             do {
-                try await store.setDestination(destination, for: shipmentID)
+                try await store.setDestination(destination, for: targetID)
                 failure = nil
             } catch {
                 failure = (error as? ShiplineAPIError)?.message ?? error.localizedDescription
@@ -63,10 +73,11 @@ struct ShipmentDetailView: View {
     }
 
     private func archive(_ archived: Bool) {
+        let targetID = activeID
         saving = true
         Task {
             do {
-                try await store.setArchived(archived, for: shipmentID)
+                try await store.setArchived(archived, for: targetID)
                 failure = nil
             } catch {
                 failure = (error as? ShiplineAPIError)?.message ?? error.localizedDescription
@@ -90,13 +101,36 @@ struct ShipmentDetailView: View {
                         Text([estimate.day.formatted(.dateTime.weekday(.abbreviated).month(.abbreviated).day()), shipment.deliveryWindow()].compactMap(\.self).joined(separator: " · "))
                     }
                 }
-                LabeledContent("Carrier", value: shipment.carrier.displayName)
-                LabeledContent("Tracking number") {
-                    Text(shipment.trackingNumber.value).textSelection(.enabled).monospaced()
+                if let merchant = shipment.merchant {
+                    LabeledContent("Store", value: merchant)
+                }
+                if let carrier = shipment.carrier {
+                    LabeledContent("Carrier", value: carrier.displayName)
+                }
+                if let trackingNumber = shipment.trackingNumber {
+                    LabeledContent("Tracking number") {
+                        Text(trackingNumber.value).textSelection(.enabled).monospaced()
+                    }
                 }
                 ForEach(shipment.orderIDs, id: \.self) { order in
                     LabeledContent(shipment.orderIDs.count == 1 ? "Order" : "Orders") {
                         Text(order).textSelection(.enabled).monospaced()
+                    }
+                }
+                if let orderURL = shipment.orderURL {
+                    Link(destination: orderURL) {
+                        HStack {
+                            Text("Order page").foregroundStyle(.primary)
+                            Spacer()
+                            Text(Self.orderHost(for: orderURL))
+                            Image(systemName: "arrow.up.right")
+                                .font(.footnote.weight(.semibold))
+                        }
+                    }
+                }
+                if shipment.isNotYetShipped {
+                    Button("Add Tracking Number", systemImage: "barcode.viewfinder") {
+                        attachingTracking = true
                     }
                 }
                 if let error = shipment.lastError {
@@ -107,7 +141,10 @@ struct ShipmentDetailView: View {
                 DeliveryPhotoSection(store: store, shipmentID: shipment.id)
             }
             if !shipment.items.isEmpty {
-                Section(shipment.items.count == 1 ? "Item in this package" : "Items in this package") {
+                let itemHeader = shipment.isNotYetShipped
+                    ? (shipment.items.count == 1 ? "Item in this order" : "Items in this order")
+                    : (shipment.items.count == 1 ? "Item in this package" : "Items in this package")
+                Section(itemHeader) {
                     ForEach(shipment.items, id: \.self) { item in
                         ItemRow(title: item, image: shipment.itemImages[item])
                     }
@@ -150,7 +187,7 @@ struct ShipmentDetailView: View {
             }
             Section("Timeline") {
                 if shipment.shipment.timeline.isEmpty {
-                    Text("The carrier hasn't reported this package yet.").foregroundStyle(.secondary)
+                    Text(shipment.isNotYetShipped ? "Waiting for the store to ship this order." : "The carrier hasn't reported this package yet.").foregroundStyle(.secondary)
                 }
                 ForEach(Array(shipment.shipment.timeline.enumerated()), id: \.offset) { _, event in
                     TimelineRow(event: event)
@@ -159,6 +196,11 @@ struct ShipmentDetailView: View {
         }
         .navigationTitle(shipment.title)
         .inlineNavigationTitle()
+        .sheet(isPresented: $attachingTracking) {
+            AttachTrackingView(store: store, shipmentID: shipment.id) { updated in
+                if updated.id != activeID { currentID = updated.id }
+            }
+        }
         .toolbar {
             ToolbarItem(placement: .primaryAction) {
                 Button(shipment.isArchived ? "Restore" : "Mark Done", systemImage: shipment.isArchived ? "arrow.uturn.backward" : "checkmark.circle") {
@@ -254,6 +296,138 @@ private struct ItemRow: View {
             .frame(width: 56, height: 56)
             .background(.white, in: .rect(cornerRadius: 8))
             Text(title).font(.subheadline).lineLimit(3)
+        }
+    }
+}
+
+private struct AttachTrackingView: View {
+    let store: ShipmentStore
+    let shipmentID: String
+    let onAttached: (TrackedShipment) -> Void
+    @Environment(\.dismiss) private var dismiss
+    @State private var number = ""
+    @State private var chosenCarrier: Carrier?
+    @State private var saving = false
+    @State private var error: ShiplineAPIError?
+    @State private var scanning = false
+    @State private var choosingPhoto = false
+    @State private var unreadableLabel = false
+    @FocusState private var numberFocused: Bool
+
+    private static let attachableCarriers = ShiplineAPI.trackedCarriers + [.amazon]
+
+    private var trackingNumber: TrackingNumber? { LabelScan.trackingNumber(fromPayload: number) ?? TrackingNumber(number) }
+    private var detected: Carrier? { trackingNumber.flatMap(CarrierDetector.detect) }
+    private var supportedDetected: Carrier? { detected.flatMap { Self.attachableCarriers.contains($0) ? $0 : nil } }
+    private var carrier: Carrier? { chosenCarrier ?? supportedDetected }
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section {
+                    TextField("Tracking number", text: $number)
+                        .capitalization(.characters)
+                        .autocorrectionDisabled()
+                        .monospaced()
+                        .focused($numberFocused)
+                    PasteButton(payloadType: String.self) { strings in
+                        if let first = strings.first { fill(first) }
+                    }
+                    scanButton
+                } footer: {
+                    footer
+                }
+                Section {
+                    Picker("Carrier", selection: Binding(get: { carrier }, set: { chosenCarrier = $0 })) {
+                        Text("Choose").tag(Carrier?.none)
+                        ForEach(Self.attachableCarriers, id: \.self) { Text($0.displayName).tag(Carrier?.some($0)) }
+                    }
+                }
+                if let error {
+                    Section { Text(error.message).foregroundStyle(.red) }
+                }
+            }
+            .onAppear { numberFocused = true }
+            .onChange(of: number) { unreadableLabel = false }
+            .navigationTitle("Add Tracking Number")
+            .inlineNavigationTitle()
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Save") { Task { await save() } }
+                        .disabled(trackingNumber == nil || carrier == nil || saving)
+                }
+            }
+            #if os(iOS)
+            .fullScreenCover(isPresented: $scanning) { LabelScannerView { fill($0.value) } }
+            #endif
+            .fileImporter(isPresented: $choosingPhoto, allowedContentTypes: [.image]) { result in
+                if case .success(let url) = result { Task { await read(url) } }
+            }
+        }
+    }
+
+    @ViewBuilder private var scanButton: some View {
+        #if os(iOS)
+        if LabelScannerView.isSupported || LabelImageReader.launchImage != nil {
+            Button("Scan Label", systemImage: "barcode.viewfinder") { scan() }
+        }
+        #else
+        Button("Choose Label Photo…", systemImage: "photo") { scan() }
+        #endif
+    }
+
+    @ViewBuilder private var footer: some View {
+        if unreadableLabel {
+            Text("No tracking number found on that label.")
+        } else if let detected {
+            if Self.attachableCarriers.contains(detected) {
+                Text("Looks like \(detected.displayName).")
+            } else {
+                Label("A \(detected.displayName) number. Shipline can’t track \(detected.displayName) yet.", systemImage: "exclamationmark.triangle")
+            }
+        }
+    }
+
+    private func scan() {
+        if let image = LabelImageReader.launchImage {
+            Task { await read(image) }
+            return
+        }
+        #if os(iOS)
+        scanning = true
+        #else
+        choosingPhoto = true
+        #endif
+    }
+
+    private func read(_ image: URL) async {
+        let scoped = image.startAccessingSecurityScopedResource()
+        defer { if scoped { image.stopAccessingSecurityScopedResource() } }
+        guard let found = try? await LabelImageReader.trackingNumber(in: image) else {
+            unreadableLabel = true
+            return
+        }
+        fill(found.value)
+    }
+
+    private func fill(_ text: String) {
+        number = LabelScan.trackingNumber(fromPayload: text)?.value ?? text
+        chosenCarrier = nil
+        unreadableLabel = false
+        numberFocused = false
+    }
+
+    private func save() async {
+        guard let trackingNumber, let carrier else { return }
+        saving = true
+        defer { saving = false }
+        do {
+            let updated = try await store.attachTracking(carrier: carrier, trackingNumber: trackingNumber, for: shipmentID)
+            onAttached(updated)
+            dismiss()
+        } catch {
+            self.error = error
         }
     }
 }

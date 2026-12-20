@@ -31,9 +31,40 @@ public enum AmazonSync {
     }
 
     public static func step(for package: AmazonPackage, delivery: AmazonDelivery, existing: [TrackedShipment], destination: String? = nil, photo: DeliveryPhoto? = nil, timeZone: TimeZone = .current) -> AmazonSyncStep {
-        guard let number = package.trackingNumber, let carrier = package.carrier else { return .notShippedYet }
         let items = delivery.titles.isEmpty || package.titlesAreListed && Set(package.titles).isStrictSuperset(of: delivery.titles) ? package.titles : delivery.titles
         let images = package.images.merging(delivery.images) { _, card in card }.filter { items.contains($0.key) }
+        guard let number = package.trackingNumber, let carrier = package.carrier else {
+            guard let orderID = delivery.orderID, !items.isEmpty else { return .notShippedYet }
+            if let tracked = existing.first(where: { !$0.isNotYetShipped && $0.orderIDs.contains(orderID) }) {
+                return .alreadyTracked(id: tracked.id)
+            }
+            if let pending = existing.first(where: { $0.isNotYetShipped && $0.orderIDs.contains(orderID) }) {
+                var calendar = Calendar(identifier: .gregorian)
+                calendar.timeZone = timeZone
+                let sameEstimate: Bool = switch (pending.shipment.estimate?.day, package.estimate?.day) {
+                case (_, nil): true
+                case (let a?, let b?): calendar.isDate(a, inSameDayAs: b)
+                case (nil, .some): false
+                }
+                let destinationSynced = destination == nil || pending.destination == destination || pending.destinationManual
+                if Set(items).isSubset(of: pending.items),
+                   images.allSatisfy({ pending.itemImages[$0.key] == $0.value }),
+                   sameEstimate,
+                   destinationSynced {
+                    return .alreadyTracked(id: pending.id)
+                }
+            }
+            return .add(AddShipmentRequest(
+                label: AmazonOrders.label(for: items),
+                merchant: "Amazon",
+                orderID: orderID,
+                destination: destination,
+                estimate: package.estimate,
+                items: items,
+                itemImages: images,
+                timeZone: timeZone
+            ))
+        }
         let request = AddShipmentRequest(carrier: carrier, trackingNumber: number, label: AmazonOrders.label(for: items), destination: destination, orderID: delivery.orderID, items: items, itemImages: images)
         let known = existing.first { $0.carrier == carrier && $0.trackingNumber == number }
         switch carrier {

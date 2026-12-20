@@ -165,6 +165,7 @@ let alertBody status =
     | AttemptFailed -> Some "Delivery attempted"
     | Exception -> Some "Delivery exception"
     | ReturnedToSender -> Some "Returned to sender"
+    | Ordered
     | PreTransit
     | InTransit -> None
 

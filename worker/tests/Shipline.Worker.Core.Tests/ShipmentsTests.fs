@@ -17,6 +17,7 @@ let private fixture path =
 
 [<Fact>]
 let ``polling follows the adaptive schedule`` () =
+    Assert.Equal(None, pollInterval Ups (Some Ordered))
     Assert.Equal(Some(6 * 3600), pollInterval Ups (Some PreTransit))
     Assert.Equal(Some 3600, pollInterval Ups (Some InTransit))
     Assert.Equal(Some 600, pollInterval Usps (Some OutForDelivery))
@@ -32,12 +33,68 @@ let ``FedEx is never polled more often than every 30 minutes`` () =
 [<Fact>]
 let ``a new shipment needs a known carrier and a tracking number`` () =
     Assert.Equal(
-        Ok { Carrier = Ups; TrackingNumber = "1Z999AA10123456784"; Label = Some "Shoes"; Destination = None; OrderId = None; Items = [] },
-        parseNewShipment """{"carrier":"UPS","tracking_number":"1z999aa1 0123456784","label":"Shoes"}"""
+        Ok(
+            NewShipment.Tracked
+                { Carrier = Ups
+                  TrackingNumber = "1Z999AA10123456784"
+                  Merchant = Some "B&H Photo"
+                  OrderUrl = Some "https://www.bhphotovideo.com/c/order/1000000001"
+                  Label = Some "Shoes"
+                  Destination = None
+                  OrderId = None
+                  Items = [] }
+        ),
+        parseNewShipment
+            """{"carrier":"UPS","tracking_number":"1z999aa1 0123456784","label":"Shoes","merchant":" B&H Photo ","order_url":"https://www.bhphotovideo.com/c/order/1000000001"}"""
     )
     Assert.True(Result.isError (parseNewShipment """{"carrier":"pigeon","tracking_number":"1"}"""))
     Assert.True(Result.isError (parseNewShipment """{"carrier":"ups"}"""))
+    Assert.True(Result.isError (parseNewShipment """{"tracking_number":"1Z999"}"""))
+    Assert.True(Result.isError (parseNewShipment """{"carrier":"ups","tracking_number":"1Z1","order_url":"http://example.com"}"""))
+    Assert.True(Result.isError (parseNewShipment (sprintf """{"carrier":"ups","tracking_number":"1Z1","merchant":"%s"}""" (String.replicate 101 "m"))))
     Assert.True(Result.isError (parseNewShipment "nope"))
+
+[<Fact>]
+let ``a pending order without carrier or tracking number is parsed and validated`` () =
+    let body =
+        """{"merchant":" B&H Photo ","label":" Roland FP-10 ","order_id":" 1000000001 ","destination":"Home","estimated_delivery":"2026-12-28","order_url":"https://www.bhphotovideo.com/orders/1000000001","ordered_at":"2026-12-20T14:00:00Z","items":["Roland FP-10 Digital Piano"],"item_images":{"Roland FP-10 Digital Piano":"https://static.bhphoto.com/fp10.jpg"}}"""
+    Assert.Equal(
+        Ok(
+            NewShipment.Pending
+                { Merchant = Some "B&H Photo"
+                  Label = Some "Roland FP-10"
+                  OrderId = Some "1000000001"
+                  Destination = Some "Home"
+                  EstimatedDelivery = Some "2026-12-28"
+                  OrderUrl = Some "https://www.bhphotovideo.com/orders/1000000001"
+                  OrderedAt = Some "2026-12-20T14:00:00Z"
+                  Items = [ { Title = "Roland FP-10 Digital Piano"; ImageUrl = Some "https://static.bhphoto.com/fp10.jpg" } ] }
+        ),
+        parseNewShipment body
+    )
+    Assert.Equal(
+        Ok(
+            NewShipment.Pending
+                { Merchant = Some "B&H"
+                  Label = None
+                  OrderId = None
+                  Destination = None
+                  EstimatedDelivery = None
+                  OrderUrl = None
+                  OrderedAt = None
+                  Items = [] }
+        ),
+        parseNewShipment """{"carrier":null,"tracking_number":null,"merchant":"B&H"}"""
+    )
+    Assert.Equal(Error "provide a label, items, merchant, or order_id", parseNewShipment "{}")
+    Assert.True(Result.isError (parseNewShipment """{"carrier":"","tracking_number":"","merchant":"B&H"}"""))
+    Assert.True(Result.isError (parseNewShipment (sprintf """{"merchant":"%s"}""" (String.replicate 101 "x"))))
+    Assert.True(Result.isError (parseNewShipment (sprintf """{"label":"%s"}""" (String.replicate 201 "x"))))
+    Assert.True(Result.isError (parseNewShipment """{"label":"Piano","order_url":"http://bhphotovideo.com"}"""))
+    Assert.True(Result.isError (parseNewShipment (sprintf """{"label":"Piano","order_url":"https://example.com/%s"}""" (String.replicate 1990 "a"))))
+    Assert.True(Result.isError (parseNewShipment """{"label":"Piano","estimated_delivery":"2026-02-30"}"""))
+    Assert.True(Result.isError (parseNewShipment """{"label":"Piano","estimated_delivery":"12/28/2026"}"""))
+    Assert.True(Result.isError (parseNewShipment """{"label":"Piano","ordered_at":"2026-12-20T14:00:00"}"""))
 
 [<Fact>]
 let ``relay results carry a page or an error`` () =
@@ -80,7 +137,7 @@ let ``only the exact bearer token is authorized`` () =
 
 [<Fact>]
 let ``statuses round-trip through their stored names`` () =
-    for status in [ PreTransit; InTransit; OutForDelivery; Delivered; AttemptFailed; Exception; ReturnedToSender ] do
+    for status in [ Ordered; PreTransit; InTransit; OutForDelivery; ReadyForPickup; Delivered; AttemptFailed; Exception; ReturnedToSender ] do
         Assert.Equal(Some status, parseStatus (statusName status))
     Assert.Equal(None, parseStatus "unknown")
 
@@ -190,12 +247,44 @@ let ``a window without a day is refused`` () =
 [<Fact>]
 let ``a stored window is listed as an object and no window as null`` () =
     let stored =
-        { Id = "s"; Carrier = "amazon"; TrackingNumber = "TBA000000000011"; Label = None; Status = "InTransit"; Source = "device"
-          EstimatedDelivery = Some "2026-12-08"; EstimatedWindow = Some { Start = "2026-12-08T07:00:00-06:00"; End = "2026-12-08T11:00:00-06:00" }
-          UpdatedAt = "2026-12-08T12:00:00Z"; NextPollAt = None; LastPolledAt = None; LastError = None; ArchivedAt = None
-          Destination = None; DestinationCity = None; DestinationManual = false; OrderId = None; OrderIds = []; Items = []; Pickup = None; HasDeliveryPhoto = false; Events = [] }
+        { Id = "s"
+          Tracking = StoredTracking.Tracked("amazon", "TBA000000000011")
+          Merchant = None
+          OrderUrl = None
+          Label = None
+          Status = "InTransit"
+          Source = "device"
+          EstimatedDelivery = Some "2026-12-08"
+          EstimatedWindow = Some { Start = "2026-12-08T07:00:00-06:00"; End = "2026-12-08T11:00:00-06:00" }
+          CreatedAt = "2026-12-08T12:00:00Z"
+          UpdatedAt = "2026-12-08T12:00:00Z"
+          NextPollAt = None
+          LastPolledAt = None
+          LastError = None
+          ArchivedAt = None
+          Destination = None
+          DestinationCity = None
+          DestinationManual = false
+          OrderId = None
+          OrderIds = []
+          Items = []
+          Pickup = None
+          HasDeliveryPhoto = false
+          Events = [] }
     Assert.Contains("\"estimated_window\":{\"start\":\"2026-12-08T07:00:00-06:00\",\"end\":\"2026-12-08T11:00:00-06:00\"}", serialize (shipmentJson stored))
     Assert.Contains("\"estimated_window\":null", serialize (shipmentJson { stored with EstimatedWindow = None }))
+    let pending =
+        { stored with
+            Tracking = StoredTracking.Pending
+            Merchant = Some "B&H Photo"
+            OrderUrl = Some "https://www.bhphotovideo.com/orders/1000000001"
+            Status = "Ordered"
+            Source = "order" }
+    let pendingWire = serialize (shipmentJson pending)
+    Assert.Contains("\"carrier\":null", pendingWire)
+    Assert.Contains("\"tracking_number\":null", pendingWire)
+    Assert.Contains("\"merchant\":\"B&H Photo\"", pendingWire)
+    Assert.Contains("\"order_url\":\"https://www.bhphotovideo.com/orders/1000000001\"", pendingWire)
 
 [<Fact>]
 let ``a device update without events keeps its own status`` () =
@@ -237,18 +326,27 @@ let ``a bad device update is refused`` () =
 
 [<Fact>]
 let ``a shipment can name its destination place`` () =
-    Assert.Equal(Ok(Some "Office"), parseNewShipment """{"carrier":"ups","tracking_number":"1Z1","destination":" Office "}""" |> Result.map (fun s -> s.Destination))
-    Assert.Equal(Ok None, parseNewShipment """{"carrier":"ups","tracking_number":"1Z1","destination":""}""" |> Result.map (fun s -> s.Destination))
+    let destinationOf body =
+        parseNewShipment body
+        |> Result.map (function
+            | NewShipment.Tracked s -> s.Destination
+            | NewShipment.Pending p -> p.Destination)
+    Assert.Equal(Ok(Some "Office"), destinationOf """{"carrier":"ups","tracking_number":"1Z1","destination":" Office "}""")
+    Assert.Equal(Ok None, destinationOf """{"carrier":"ups","tracking_number":"1Z1","destination":""}""")
     Assert.Equal(Ok(Some "Home"), parseDeviceUpdate """{"destination":"Home"}""" |> Result.map (fun u -> u.Destination))
     Assert.True(Result.isError (parseNewShipment """{"carrier":"ups","tracking_number":"1Z1","destination":7}"""))
     Assert.True(Result.isError (parseDeviceUpdate (sprintf "{\"destination\":\"%s\"}" (String.replicate 61 "x"))))
 
 [<Fact>]
-let ``a shipment change chooses a destination or archives`` () =
+let ``a shipment change chooses a destination, archives, or attaches tracking`` () =
     Assert.Equal(Ok(ChooseDestination(Some "Home")), parseShipmentChange """{"destination":"Home"}""")
     Assert.Equal(Ok(ChooseDestination None), parseShipmentChange """{"destination":null}""")
     Assert.Equal(Ok(SetArchived true), parseShipmentChange """{"archived":true}""")
     Assert.Equal(Ok(SetArchived false), parseShipmentChange """{"archived":false}""")
+    Assert.Equal(Ok(AttachTracking(Ups, "1Z999AA10123456784")), parseShipmentChange """{"carrier":"UPS","tracking_number":"1z999aa1 0123456784"}""")
+    Assert.True(Result.isError (parseShipmentChange """{"carrier":"ups"}"""))
+    Assert.True(Result.isError (parseShipmentChange """{"tracking_number":"1Z999"}"""))
+    Assert.True(Result.isError (parseShipmentChange """{"carrier":"pigeon","tracking_number":"1Z999"}"""))
     Assert.True(Result.isError (parseShipmentChange """{"archived":"yes"}"""))
     Assert.True(Result.isError (parseShipmentChange """{}"""))
     Assert.True(Result.isError (parseShipmentChange "nope"))
@@ -362,8 +460,13 @@ let ``a USPS page without tracking yet is waiting on the carrier, not an error``
 
 [<Fact>]
 let ``a shipment can carry its order number`` () =
-    Assert.Equal(Ok(Some "114-0000000-0000001"), parseNewShipment """{"carrier":"amazon","tracking_number":"TBA1","order_id":" 114-0000000-0000001 "}""" |> Result.map (fun s -> s.OrderId))
-    Assert.Equal(Ok None, parseNewShipment """{"carrier":"amazon","tracking_number":"TBA1","order_id":""}""" |> Result.map (fun s -> s.OrderId))
+    let orderIdOf body =
+        parseNewShipment body
+        |> Result.map (function
+            | NewShipment.Tracked s -> s.OrderId
+            | NewShipment.Pending p -> p.OrderId)
+    Assert.Equal(Ok(Some "114-0000000-0000001"), orderIdOf """{"carrier":"amazon","tracking_number":"TBA1","order_id":" 114-0000000-0000001 "}""")
+    Assert.Equal(Ok None, orderIdOf """{"carrier":"amazon","tracking_number":"TBA1","order_id":""}""")
     Assert.Equal(Ok(Some "114-1"), parseDeviceUpdate """{"order_id":"114-1"}""" |> Result.map (fun u -> u.OrderId))
     Assert.Equal(Ok [ { Title = "Tripod"; ImageUrl = Some "https://m.media-amazon.com/t.jpg" }; { Title = "Mask"; ImageUrl = None } ], parseDeviceUpdate """{"items":[" Tripod ","","Mask","Tripod"],"item_images":{"Tripod":"https://m.media-amazon.com/t.jpg","Mask":"http://x"}}""" |> Result.map (fun u -> u.Items))
 

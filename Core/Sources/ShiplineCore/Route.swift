@@ -172,11 +172,12 @@ public struct Route: Hashable, Sendable {
     }
 
     public func showsMap(status: DeliveryStatus) -> Bool {
-        !stops.isEmpty || (destination != nil && !status.isTerminal)
+        if status == .ordered && stops.isEmpty { return false }
+        return !stops.isEmpty || (destination != nil && !status.isTerminal)
     }
 
-    public func unscannedNotice(carrier: Carrier) -> String? {
-        guard stops.isEmpty, let destination else { return nil }
+    public func unscannedNotice(carrier: Carrier?) -> String? {
+        guard stops.isEmpty, let destination, let carrier else { return nil }
         return "\(carrier.displayName) hasn't scanned it anywhere yet. It's going to \(destination.title)."
     }
 

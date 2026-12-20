@@ -37,12 +37,16 @@ const report = async (results: unknown[]) => {
 
 type Shipment = {
   id: string;
-  carrier: string;
-  tracking_number: string;
+  carrier: string | null;
+  tracking_number: string | null;
+  merchant: string | null;
+  order_url: string | null;
   status: string;
+  source: string;
   estimated_delivery: string | null;
   estimated_window: { start: string; end: string } | null;
   next_poll_at: string | null;
+  last_polled_at: string | null;
   last_error: string | null;
   archived_at: string | null;
   destination: string | null;
@@ -52,6 +56,7 @@ type Shipment = {
   order_ids: string[];
   items: string[];
   item_images: Record<string, string>;
+  pickup: { room: string; location: string | null; pin: string | null; ready_at: string } | null;
   has_delivery_photo: boolean;
   label: string | null;
   events: { occurred_at: string; status: string; summary: string; location: string | null }[];
@@ -619,4 +624,338 @@ test("a delivery photo from the phone is kept with the shipment and served until
   expect((await api(`/v1/shipments/${id}/photo`)).status).toBe(404);
   const again = await add("amazon", "5B7Q2T526FIXTURE0099");
   expect((await shipment(again.id)).has_delivery_photo).toBe(false);
+});
+
+test("a pending order is created, listed, never polled, and validates bad inputs", async () => {
+  const response = await api("/v1/shipments", {
+    method: "POST",
+    body: JSON.stringify({
+      merchant: "B&H Photo",
+      order_id: "1000000001",
+      label: "Roland FP-10",
+      destination: "Home",
+      estimated_delivery: "2026-12-28",
+      order_url: "https://www.bhphotovideo.com/orders/1000000001",
+      ordered_at: "2026-12-20T14:30:00Z",
+      items: ["Roland FP-10 Digital Piano", "KS-10X Stand"],
+      item_images: { "Roland FP-10 Digital Piano": "https://static.bhphoto.com/fp10.jpg" },
+    }),
+  });
+  expect(response.status).toBe(201);
+  const created = (await response.json()) as Shipment;
+  expect(created).toMatchObject({
+    carrier: null,
+    tracking_number: null,
+    merchant: "B&H Photo",
+    order_url: "https://www.bhphotovideo.com/orders/1000000001",
+    label: "Roland FP-10",
+    status: "Ordered",
+    source: "order",
+    estimated_delivery: "2026-12-28",
+    estimated_window: null,
+    next_poll_at: null,
+    last_polled_at: null,
+    last_error: null,
+    archived_at: null,
+    destination: "Home",
+    destination_city: null,
+    destination_manual: false,
+    order_id: "1000000001",
+    order_ids: ["1000000001"],
+    items: ["Roland FP-10 Digital Piano", "KS-10X Stand"],
+    item_images: { "Roland FP-10 Digital Piano": "https://static.bhphoto.com/fp10.jpg" },
+    pickup: null,
+    has_delivery_photo: false,
+    events: [{ occurred_at: "2026-12-20T14:30:00Z", status: "Ordered", summary: "Order confirmed", location: null }],
+  });
+  expect(await shipment(created.id)).toEqual(created);
+
+  expect((await fetch(`${worker.url}/__scheduled?cron=*/5+*+*+*+*`)).status).toBe(200);
+  expect((await claimed()).map((r) => r.id)).not.toContain(created.id);
+
+  const withoutOrderedAt = await api("/v1/shipments", {
+    method: "POST",
+    body: JSON.stringify({ merchant: "Sweetwater", label: "Sustain Pedal" }),
+  });
+  expect(withoutOrderedAt.status).toBe(201);
+  const defaulted = (await withoutOrderedAt.json()) as Shipment;
+  expect(defaulted.events[0]!.occurred_at).toMatch(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/);
+
+  expect((await api("/v1/shipments", { method: "POST", body: JSON.stringify({}) })).status).toBe(400);
+  expect((await api("/v1/shipments", { method: "POST", body: JSON.stringify({ carrier: "ups" }) })).status).toBe(400);
+  expect((await api("/v1/shipments", { method: "POST", body: JSON.stringify({ tracking_number: "1Z999" }) })).status).toBe(400);
+  expect((await api("/v1/shipments", { method: "POST", body: JSON.stringify({ label: "Piano", order_url: "http://example.com" }) })).status).toBe(400);
+  expect((await api("/v1/shipments", { method: "POST", body: JSON.stringify({ label: "Piano", estimated_delivery: "2026-02-30" }) })).status).toBe(400);
+  expect((await api("/v1/shipments", { method: "POST", body: JSON.stringify({ label: "Piano", ordered_at: "2026-12-20" }) })).status).toBe(400);
+});
+
+test("re-posting a pending order updates it in place and preserves archived_at", async () => {
+  const first = await api("/v1/shipments", {
+    method: "POST",
+    body: JSON.stringify({
+      merchant: "B&H Photo",
+      order_id: "BH-IDEMPOTENT-1",
+      label: "Roland FP-10",
+      destination: "Office",
+      items: ["Roland FP-10"],
+      ordered_at: "2026-12-20T10:00:00Z",
+    }),
+  });
+  expect(first.status).toBe(201);
+  const { id } = (await first.json()) as Shipment;
+
+  const archived = await api(`/v1/shipments/${id}`, { method: "PATCH", body: JSON.stringify({ archived: true }) });
+  expect(archived.status).toBe(200);
+  const archivedAt = ((await archived.json()) as Shipment).archived_at;
+  expect(archivedAt).not.toBeNull();
+
+  const second = await api("/v1/shipments", {
+    method: "POST",
+    body: JSON.stringify({
+      merchant: "b&h photo",
+      order_id: "BH-IDEMPOTENT-1",
+      label: "Roland FP-10 Bundle",
+      estimated_delivery: "2026-12-29",
+      order_url: "https://www.bhphotovideo.com/orders/BH-IDEMPOTENT-1",
+      items: ["Roland FP-10", "Bench"],
+      item_images: { "Roland FP-10": "https://static.bhphoto.com/fp10.jpg" },
+    }),
+  });
+  expect(second.status).toBe(201);
+  const updated = (await second.json()) as Shipment;
+  expect(updated.id).toBe(id);
+  expect(updated.label).toBe("Roland FP-10 Bundle");
+  expect(updated.estimated_delivery).toBe("2026-12-29");
+  expect(updated.order_url).toBe("https://www.bhphotovideo.com/orders/BH-IDEMPOTENT-1");
+  expect(updated.items).toEqual(["Roland FP-10", "Bench"]);
+  expect(updated.item_images).toEqual({ "Roland FP-10": "https://static.bhphoto.com/fp10.jpg" });
+  expect(updated.archived_at).toBe(archivedAt);
+
+  const { shipments } = (await (await api("/v1/shipments")).json()) as { shipments: Shipment[] };
+  expect(shipments.filter((s) => s.order_id === "BH-IDEMPOTENT-1").map((s) => s.id)).toEqual([id]);
+});
+
+test("a tracked shipment absorbs a matching pending order and keeps the Order confirmed event", async () => {
+  const pendingRes = await api("/v1/shipments", {
+    method: "POST",
+    body: JSON.stringify({
+      merchant: "B&H Photo",
+      order_id: "BH-ABSORB-1",
+      label: "Roland FP-10",
+      destination: "Home",
+      estimated_delivery: "2026-12-28",
+      order_url: "https://www.bhphotovideo.com/orders/BH-ABSORB-1",
+      ordered_at: "2026-12-20T09:00:00Z",
+      items: ["Roland FP-10 Digital Piano"],
+      item_images: { "Roland FP-10 Digital Piano": "https://static.bhphoto.com/fp10.jpg" },
+    }),
+  });
+  expect(pendingRes.status).toBe(201);
+  const pending = (await pendingRes.json()) as Shipment;
+
+  await api(`/v1/shipments/${pending.id}`, { method: "PATCH", body: JSON.stringify({ destination: "SoMA" }) });
+
+  const shippedRes = await api("/v1/shipments", {
+    method: "POST",
+    body: JSON.stringify({
+      carrier: "ups",
+      tracking_number: "1Z999AA10123456901",
+      order_id: "BH-ABSORB-1",
+      destination: "Office",
+    }),
+  });
+  expect(shippedRes.status).toBe(201);
+  const shipped = (await shippedRes.json()) as Shipment;
+  expect(shipped.carrier).toBe("ups");
+  expect(shipped.tracking_number).toBe("1Z999AA10123456901");
+  expect(shipped.merchant).toBe("B&H Photo");
+  expect(shipped.order_url).toBe("https://www.bhphotovideo.com/orders/BH-ABSORB-1");
+  expect(shipped.label).toBe("Roland FP-10");
+  expect(shipped.estimated_delivery).toBe("2026-12-28");
+  expect(shipped.destination).toBe("SoMA");
+  expect(shipped.destination_manual).toBe(true);
+  expect(shipped.items).toEqual(["Roland FP-10 Digital Piano"]);
+  expect(shipped.item_images).toEqual({ "Roland FP-10 Digital Piano": "https://static.bhphoto.com/fp10.jpg" });
+  expect(shipped.events).toEqual([{ occurred_at: "2026-12-20T09:00:00Z", status: "Ordered", summary: "Order confirmed", location: null }]);
+
+  expect(await shipment(pending.id)).toBeUndefined();
+  expect((await claimed()).map((r) => r.id)).toContain(shipped.id);
+
+  await report([{ id: shipped.id, body: fixture("ups/delivered.json") }]);
+  const afterCarrier = await shipment(shipped.id);
+  expect(afterCarrier.status).toBe("Delivered");
+  expect(afterCarrier.events).toContainEqual({ occurred_at: "2026-12-20T09:00:00Z", status: "Ordered", summary: "Order confirmed", location: null });
+
+  const mixedCasePending = (await (await api("/v1/shipments", {
+    method: "POST",
+    body: JSON.stringify({
+      merchant: "lululemon",
+      order_id: "c100000000000001",
+      label: "lululemon: Linerless shorts",
+      ordered_at: "2026-12-19T12:00:00Z",
+    }),
+  })).json()) as Shipment;
+  const mixedCaseShipped = (await (await api("/v1/shipments", {
+    method: "POST",
+    body: JSON.stringify({
+      carrier: "lasership",
+      tracking_number: "1LSCYM0000000909",
+      order_id: "C100000000000001",
+    }),
+  })).json()) as Shipment;
+  expect(mixedCaseShipped.merchant).toBe("lululemon");
+  expect(mixedCaseShipped.label).toBe("lululemon: Linerless shorts");
+  expect(await shipment(mixedCasePending.id)).toBeUndefined();
+
+  const putPendingRes = await api("/v1/shipments", {
+    method: "POST",
+    body: JSON.stringify({
+      merchant: "B&H Photo",
+      order_id: "BH-ABSORB-PUT",
+      label: "Headphones",
+      order_url: "https://www.bhphotovideo.com/orders/BH-ABSORB-PUT",
+      ordered_at: "2026-12-20T11:00:00Z",
+      items: ["Sony MDR-7506"],
+    }),
+  });
+  const putPending = (await putPendingRes.json()) as Shipment;
+  const { id: trackedPut } = await add("amazon", "TBA000000000902");
+  const putRes = await api(`/v1/shipments/${trackedPut}/events`, {
+    method: "PUT",
+    body: JSON.stringify({ source: "device", order_id: "BH-ABSORB-PUT", events: [] }),
+  });
+  expect(putRes.status).toBe(200);
+  const mergedOnPut = (await putRes.json()) as Shipment;
+  expect(mergedOnPut.merchant).toBe("B&H Photo");
+  expect(mergedOnPut.order_url).toBe("https://www.bhphotovideo.com/orders/BH-ABSORB-PUT");
+  expect(mergedOnPut.items).toEqual(["Sony MDR-7506"]);
+  expect(await shipment(putPending.id)).toBeUndefined();
+});
+
+test("posting a pending order for an already-tracked order enriches it instead of duplicating", async () => {
+  const { id } = await add("ups", "1Z999AA10123456903");
+  await api(`/v1/shipments/${id}`, { method: "PATCH", body: JSON.stringify({ destination: "Cabin" }) });
+  await api("/v1/shipments", {
+    method: "POST",
+    body: JSON.stringify({ carrier: "ups", tracking_number: "1Z999AA10123456903", order_id: "BH-OUT-OF-ORDER" }),
+  });
+
+  const pendingRes = await api("/v1/shipments", {
+    method: "POST",
+    body: JSON.stringify({
+      merchant: "B&H Photo",
+      order_id: "BH-OUT-OF-ORDER",
+      label: "Audio Interface",
+      destination: "Office",
+      order_url: "https://www.bhphotovideo.com/orders/BH-OUT-OF-ORDER",
+      items: ["Focusrite Scarlett"],
+    }),
+  });
+  expect(pendingRes.status).toBe(201);
+  const enriched = (await pendingRes.json()) as Shipment;
+  expect(enriched.id).toBe(id);
+  expect(enriched.carrier).toBe("ups");
+  expect(enriched.merchant).toBe("B&H Photo");
+  expect(enriched.order_url).toBe("https://www.bhphotovideo.com/orders/BH-OUT-OF-ORDER");
+  expect(enriched.label).toBe("Audio Interface");
+  expect(enriched.destination).toBe("Cabin");
+  expect(enriched.destination_manual).toBe(true);
+  expect(enriched.items).toEqual(["Focusrite Scarlett"]);
+
+  const { shipments } = (await (await api("/v1/shipments")).json()) as { shipments: Shipment[] };
+  expect(shipments.filter((s) => s.order_id === "BH-OUT-OF-ORDER").map((s) => s.id)).toEqual([id]);
+});
+
+test("PATCH edits a pending order, promotes it in place with tracking, or merges with an existing tracked shipment", async () => {
+  const createdRes = await api("/v1/shipments", {
+    method: "POST",
+    body: JSON.stringify({
+      merchant: "B&H Photo",
+      order_id: "BH-PROMOTE-1",
+      label: "Piano Bench",
+      order_url: "https://www.bhphotovideo.com/orders/BH-PROMOTE-1",
+      ordered_at: "2026-12-20T08:00:00Z",
+      items: ["Roland RPB-100"],
+      item_images: { "Roland RPB-100": "https://static.bhphoto.com/bench.jpg" },
+    }),
+  });
+  const created = (await createdRes.json()) as Shipment;
+
+  const destRes = await api(`/v1/shipments/${created.id}`, { method: "PATCH", body: JSON.stringify({ destination: "Home" }) });
+  expect(destRes.status).toBe(200);
+  expect(((await destRes.json()) as Shipment)).toMatchObject({ destination: "Home", destination_manual: true });
+
+  const archRes = await api(`/v1/shipments/${created.id}`, { method: "PATCH", body: JSON.stringify({ archived: true }) });
+  expect(archRes.status).toBe(200);
+  expect(((await archRes.json()) as Shipment).archived_at).not.toBeNull();
+  const unarchRes = await api(`/v1/shipments/${created.id}`, { method: "PATCH", body: JSON.stringify({ archived: false }) });
+  expect(unarchRes.status).toBe(200);
+  expect(((await unarchRes.json()) as Shipment).archived_at).toBeNull();
+
+  const promoteRes = await api(`/v1/shipments/${created.id}`, {
+    method: "PATCH",
+    body: JSON.stringify({ carrier: "fedex", tracking_number: "7700 1234 5678" }),
+  });
+  expect(promoteRes.status).toBe(200);
+  const promoted = (await promoteRes.json()) as Shipment;
+  expect(promoted.id).toBe(created.id);
+  expect(promoted.carrier).toBe("fedex");
+  expect(promoted.tracking_number).toBe("770012345678");
+  expect(promoted.status).toBe("unknown");
+  expect(promoted.source).toBe("relay");
+  expect(promoted.merchant).toBe("B&H Photo");
+  expect(promoted.order_url).toBe("https://www.bhphotovideo.com/orders/BH-PROMOTE-1");
+  expect(promoted.order_ids).toEqual(["BH-PROMOTE-1"]);
+  expect(promoted.destination).toBe("Home");
+  expect(promoted.destination_manual).toBe(true);
+  expect(promoted.items).toEqual(["Roland RPB-100"]);
+  expect(promoted.item_images).toEqual({ "Roland RPB-100": "https://static.bhphoto.com/bench.jpg" });
+  expect(promoted.events).toEqual([{ occurred_at: "2026-12-20T08:00:00Z", status: "Ordered", summary: "Order confirmed", location: null }]);
+  expect((await claimed()).map((r) => r.id)).toContain(promoted.id);
+
+  const alreadyTracked = await api(`/v1/shipments/${promoted.id}`, {
+    method: "PATCH",
+    body: JSON.stringify({ carrier: "ups", tracking_number: "1Z999AA10123456904" }),
+  });
+  expect(alreadyTracked.status).toBe(400);
+  expect((await api("/v1/shipments/missing-id", { method: "PATCH", body: JSON.stringify({ carrier: "ups", tracking_number: "1Z999AA10123456904" }) })).status).toBe(404);
+
+  const { id: existingId } = await add("ups", "1Z999AA10123456905");
+  const mergePendingRes = await api("/v1/shipments", {
+    method: "POST",
+    body: JSON.stringify({
+      merchant: "B&H Photo",
+      order_id: "BH-MERGE-1",
+      label: "USB Cable",
+      order_url: "https://www.bhphotovideo.com/orders/BH-MERGE-1",
+      ordered_at: "2026-12-20T07:00:00Z",
+      items: ["Anker USB-C Cable"],
+    }),
+  });
+  const mergePending = (await mergePendingRes.json()) as Shipment;
+  const mergedRes = await api(`/v1/shipments/${mergePending.id}`, {
+    method: "PATCH",
+    body: JSON.stringify({ carrier: "ups", tracking_number: "1Z999AA10123456905" }),
+  });
+  expect(mergedRes.status).toBe(200);
+  const merged = (await mergedRes.json()) as Shipment;
+  expect(merged.id).toBe(existingId);
+  expect(merged.merchant).toBe("B&H Photo");
+  expect(merged.order_url).toBe("https://www.bhphotovideo.com/orders/BH-MERGE-1");
+  expect(merged.order_id).toBe("BH-MERGE-1");
+  expect(merged.order_ids).toEqual(["BH-MERGE-1"]);
+  expect(merged.items).toEqual(["Anker USB-C Cable"]);
+  expect(merged.events).toContainEqual({ occurred_at: "2026-12-20T07:00:00Z", status: "Ordered", summary: "Order confirmed", location: null });
+  expect(await shipment(mergePending.id)).toBeUndefined();
+});
+
+test("a pending order can be deleted", async () => {
+  const createdRes = await api("/v1/shipments", {
+    method: "POST",
+    body: JSON.stringify({ merchant: "B&H Photo", label: "Delete me", items: ["Cable"] }),
+  });
+  const { id } = (await createdRes.json()) as Shipment;
+  expect((await api(`/v1/shipments/${id}`, { method: "DELETE" })).status).toBe(204);
+  expect(await shipment(id)).toBeUndefined();
+  expect((await api(`/v1/shipments/${id}`, { method: "DELETE" })).status).toBe(404);
 });

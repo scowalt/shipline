@@ -1,0 +1,71 @@
+{
+  "shipments": [
+    {
+      "id": "0b6f2a0e-2222-4c5e-9f1a-000000000001",
+      "carrier": null,
+      "tracking_number": null,
+      "label": "Roland FP-10 Value Bundle Kit",
+      "merchant": "B&H Photo",
+      "order_url": "https://www.bhphotovideo.com/bnh/controller/home?O=orderHistory&A=details&Q=1000000001",
+      "status": "Ordered",
+      "updated_at": "2026-12-19T14:30:00Z",
+      "next_poll_at": null,
+      "last_polled_at": null,
+      "last_error": null,
+      "archived_at": null,
+      "destination": "Home",
+      "destination_city": null,
+      "destination_manual": false,
+      "order_id": "1000000001",
+      "order_ids": ["1000000001"],
+      "items": ["Roland FP-10 Value Bundle Kit (Black)"],
+      "item_images": {
+        "Roland FP-10 Value Bundle Kit (Black)": "https://static.bhphoto.com/images/images500x500/roland_fp_10_bundle.jpg"
+      },
+      "events": [
+        {
+          "occurred_at": "2026-12-19T14:25:00-05:00",
+          "status": "Ordered",
+          "summary": "Order confirmed",
+          "location": null
+        }
+      ]
+    },
+    {
+      "id": "0b6f2a0e-2222-4c5e-9f1a-000000000002",
+      "carrier": "ups",
+      "tracking_number": "1Z999AA10123456784",
+      "label": "Studio Monitor Stands",
+      "merchant": "B&H Photo",
+      "order_url": "https://www.bhphotovideo.com/bnh/controller/home?O=orderHistory&A=details&Q=1000000002",
+      "status": "InTransit",
+      "updated_at": "2026-12-20T09:00:00Z",
+      "next_poll_at": "2026-12-20T10:00:00Z",
+      "last_polled_at": "2026-12-20T09:00:00Z",
+      "last_error": null,
+      "archived_at": null,
+      "destination": "Home",
+      "destination_city": "New York, NY",
+      "destination_manual": false,
+      "estimated_delivery": "2026-12-22",
+      "order_id": "1000000002",
+      "order_ids": ["1000000002"],
+      "items": ["Gator Frameworks Studio Monitor Stands"],
+      "item_images": {},
+      "events": [
+        {
+          "occurred_at": "2026-12-20T08:15:00-05:00",
+          "status": "InTransit",
+          "summary": "Departed facility",
+          "location": "Secaucus, NJ"
+        },
+        {
+          "occurred_at": "2026-12-19T16:00:00-05:00",
+          "status": "Ordered",
+          "summary": "Order confirmed",
+          "location": null
+        }
+      ]
+    }
+  ]
+}

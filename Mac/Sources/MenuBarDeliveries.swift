@@ -5,7 +5,7 @@ struct MenuBarLabel: View {
     let store: ShipmentStore
 
     private var arrivingToday: Int {
-        store.active.count { $0.arrival() == .inDays(0) }
+        store.active.count { $0.status != .ordered && $0.arrival() == .inDays(0) }
     }
 
     var body: some View {
@@ -67,8 +67,8 @@ struct MenuBarDeliveries: View {
 
     private var layout: some View {
         let sorted = byArrival(store.active)
-        let today = sorted.filter { $0.arrival() == .inDays(0) }
-        let later = sorted.filter { $0.arrival() != .inDays(0) }
+        let today = sorted.filter { $0.status != .ordered && $0.arrival() == .inDays(0) }
+        let later = sorted.filter { $0.status == .ordered || $0.arrival() != .inDays(0) }
         return VStack(alignment: .leading, spacing: 8) {
             if !today.isEmpty {
                 sectionHeader("Today")
@@ -111,17 +111,23 @@ struct MenuBarDeliveries: View {
     }
 
     private func byArrival(_ shipments: [TrackedShipment]) -> [TrackedShipment] {
-        shipments.sorted { rank($0.arrival()) < rank($1.arrival()) }
+        shipments.sorted { rank($0) < rank($1) }
     }
 
-    private func rank(_ arrival: Arrival) -> Int {
-        switch arrival {
+    private func rank(_ shipment: TrackedShipment) -> (Int, Int) {
+        let pending = shipment.isNotYetShipped ? 1 : 0
+        if shipment.status == .ordered {
+            if case .inDays(let days) = shipment.arrival(), days > 0 { return (days, pending) }
+            return (1_000, pending)
+        }
+        let primary = switch shipment.arrival() {
         case .readyForPickup: -2
         case .overdue: -1
         case .inDays(let days): days
         case .unknown: 1_000
         case .delivered: 2_000
         }
+        return (primary, pending)
     }
 }
 
@@ -141,18 +147,24 @@ struct CompactRow: View {
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 4)
-        .help([shipment.carrier.displayName, shipment.latestEvent?.summary].compactMap(\.self).joined(separator: " · "))
+        .help([shipment.sourceDisplayName, shipment.latestEvent?.summary].compactMap(\.self).joined(separator: " · "))
     }
 
     private var arrivalText: String {
+        if shipment.status == .ordered {
+            if case .inDays(let days) = shipment.arrival(), days > 0 {
+                return days == 1 ? "1 day" : "\(days) days"
+            }
+            return "ordered"
+        }
         switch shipment.arrival() {
-        case .readyForPickup: shipment.pickup?.summary ?? "pickup"
-        case .inDays(0): "today"
-        case .inDays(1): "1 day"
-        case .inDays(let days): "\(days) days"
-        case .delivered: "delivered"
-        case .overdue: "late"
-        case .unknown: "—"
+        case .readyForPickup: return shipment.pickup?.summary ?? "pickup"
+        case .inDays(0): return "today"
+        case .inDays(1): return "1 day"
+        case .inDays(let days): return "\(days) days"
+        case .delivered: return "delivered"
+        case .overdue: return "late"
+        case .unknown: return "—"
         }
     }
 }

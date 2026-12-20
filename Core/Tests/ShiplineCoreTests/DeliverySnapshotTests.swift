@@ -11,10 +11,11 @@ private let chicago: Calendar = {
 private let now = try! Date("2026-12-10T09:20:00-06:00", strategy: .iso8601)
 
 private enum StatusKind: CaseIterable {
-    case awaitingCarrier, preTransit, inTransit, outForDelivery, readyForPickup, delivered, attemptFailed, exception, returnedToSender
+    case ordered, awaitingCarrier, preTransit, inTransit, outForDelivery, readyForPickup, delivered, attemptFailed, exception, returnedToSender
 
     init(_ status: DeliveryStatus) {
         switch status {
+        case .ordered: self = .ordered
         case .awaitingCarrier: self = .awaitingCarrier
         case .preTransit: self = .preTransit
         case .inTransit: self = .inTransit
@@ -42,11 +43,17 @@ private enum StatusKind: CaseIterable {
         "Monitor arm",
         "Running shoes",
         "Coffee beans",
+        "Tallpine Tablet Floor Stand",
         "Desk lamp",
         "Etsy order",
     ])
+    #expect(!snapshot.deliveries.contains { $0.id == "demo_ordered" })
     #expect(snapshot.deliveries.first?.carrier == .amazon)
     #expect(snapshot.deliveries.first?.status == .outForDelivery)
+    let datedOrdered = snapshot.deliveries.first { $0.id == "demo_ordered_dated" }
+    #expect(datedOrdered?.carrier == nil)
+    #expect(datedOrdered?.merchant == "Amazon")
+    #expect(datedOrdered?.sourceDisplayName == "Amazon")
 }
 
 @Test func theSnapshotSurvivesTheAppGroupFile() throws {

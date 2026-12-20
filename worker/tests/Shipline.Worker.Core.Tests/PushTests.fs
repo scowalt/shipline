@@ -72,6 +72,7 @@ let ``changing to out for delivery or delivered alerts`` () =
 [<Fact>]
 let ``unchanged or in transit statuses stay quiet`` () =
     Assert.Equal(None, alertFor "s1" "Shoes" (Some Delivered) (Some Delivered))
+    Assert.Equal(None, alertFor "s1" "Shoes" None (Some Ordered))
     Assert.Equal(None, alertFor "s1" "Shoes" (Some PreTransit) (Some InTransit))
     Assert.Equal(None, alertFor "s1" "Shoes" (Some InTransit) None)
 

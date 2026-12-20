@@ -41,12 +41,12 @@ extension DeliveryBoard {
 }
 
 extension DeliveryBoard.TodayNote {
-    func detail(carrier: Carrier) -> String {
+    func detail(source: String) -> String {
         switch self {
         case .window(let text): text
-        case .onTheWay: carrier.displayName
-        case .retry: "Retry · \(carrier.displayName)"
-        case .delayed: "Delayed · \(carrier.displayName)"
+        case .onTheWay: source
+        case .retry: source.isEmpty ? "Retry" : "Retry · \(source)"
+        case .delayed: source.isEmpty ? "Delayed" : "Delayed · \(source)"
         }
     }
 }
@@ -142,7 +142,7 @@ struct BoardColumns: View {
                 ForEach(board.today.prefix(board.today.count > 2 ? 1 : 2)) { entry in
                     VStack(alignment: .leading, spacing: 0) {
                         Text(entry.title).fontWeight(.semibold).lineLimit(1)
-                        Text(entry.note.detail(carrier: entry.carrier)).foregroundStyle(.secondary).lineLimit(1)
+                        Text(entry.note.detail(source: entry.sourceDisplayName)).foregroundStyle(.secondary).lineLimit(1)
                     }
                     .padding(.bottom, 3)
                 }
@@ -158,7 +158,7 @@ struct BoardColumns: View {
                             Text("PIN \(pin)").foregroundStyle(.secondary).monospacedDigit().lineLimit(1)
                         }
                     } else {
-                        Text(first.carrier.displayName).foregroundStyle(.secondary).lineLimit(1)
+                        Text(first.sourceDisplayName).foregroundStyle(.secondary).lineLimit(1)
                     }
                     MoreLine(hidden: board.pickup.count - 1)
                 }

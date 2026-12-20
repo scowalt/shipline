@@ -187,7 +187,9 @@ struct ShipmentRow: View {
             HStack {
                 Text(shipment.title).font(.headline).lineLimit(1)
                 Spacer()
-                Text(shipment.carrier.displayName).font(.caption).foregroundStyle(.secondary)
+                if let source = shipment.sourceDisplayName {
+                    Text(source).font(.caption).foregroundStyle(.secondary)
+                }
             }
             if let window = shipment.deliveryWindow() {
                 Text(window)
@@ -228,48 +230,78 @@ struct ArrivalBadge: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            switch arrival {
-            case .inDays(0):
-                Image(systemName: "truck.box.fill").font(.title2)
-                Text("today").font(.caption2.weight(.semibold))
-            case .inDays(let days):
-                Text(days, format: .number).font(.system(.title, design: .rounded, weight: .bold))
-                Text(days == 1 ? "day" : "days").font(.caption2.weight(.semibold))
-            case .readyForPickup:
-                Image(systemName: "shippingbox.fill").font(.title2)
-                Text("pickup").font(.caption2.weight(.semibold))
-            case .delivered:
-                Image(systemName: "checkmark").font(.title2.weight(.bold))
-            case .overdue:
-                Image(systemName: "exclamationmark").font(.title2.weight(.bold))
-                Text("late").font(.caption2.weight(.semibold))
-            case .unknown where status == .awaitingCarrier:
-                Text("waiting on carrier")
-                    .font(.system(size: 10, weight: .semibold))
-                    .multilineTextAlignment(.center)
-                    .lineLimit(3)
-                    .minimumScaleFactor(0.8)
-                    .padding(.horizontal, 3)
-            case .unknown:
-                Image(systemName: status.symbol).font(.title2)
+            if status == .ordered {
+                if case .inDays(let days) = arrival, days > 0 {
+                    Text(days, format: .number).font(.system(.title, design: .rounded, weight: .bold))
+                    Text(days == 1 ? "day" : "days").font(.caption2.weight(.semibold))
+                } else {
+                    Image(systemName: "bag").font(.title3)
+                    Text("ordered").font(.caption2.weight(.semibold))
+                }
+            } else {
+                switch arrival {
+                case .inDays(0):
+                    Image(systemName: "truck.box.fill").font(.title2)
+                    Text("today").font(.caption2.weight(.semibold))
+                case .inDays(let days):
+                    Text(days, format: .number).font(.system(.title, design: .rounded, weight: .bold))
+                    Text(days == 1 ? "day" : "days").font(.caption2.weight(.semibold))
+                case .readyForPickup:
+                    Image(systemName: "shippingbox.fill").font(.title2)
+                    Text("pickup").font(.caption2.weight(.semibold))
+                case .delivered:
+                    Image(systemName: "checkmark").font(.title2.weight(.bold))
+                case .overdue:
+                    Image(systemName: "exclamationmark").font(.title2.weight(.bold))
+                    Text("late").font(.caption2.weight(.semibold))
+                case .unknown where status == .awaitingCarrier:
+                    Text("waiting on carrier")
+                        .font(.system(size: 10, weight: .semibold))
+                        .multilineTextAlignment(.center)
+                        .lineLimit(3)
+                        .minimumScaleFactor(0.8)
+                        .padding(.horizontal, 3)
+                case .unknown:
+                    Image(systemName: status.symbol).font(.title2)
+                }
             }
         }
         .foregroundStyle(tint)
         .frame(width: 52, height: 52)
-        .background(tint.opacity(0.14), in: .rect(cornerRadius: 12))
+        .background(badgeBackground)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(accessibilityText)
     }
 
+    @ViewBuilder private var badgeBackground: some View {
+        if status == .ordered {
+            RoundedRectangle(cornerRadius: 12)
+                .fill(tint.opacity(0.08))
+                .overlay {
+                    RoundedRectangle(cornerRadius: 12)
+                        .strokeBorder(tint.opacity(0.55), style: StrokeStyle(lineWidth: 1.5, dash: [4, 3]))
+                }
+        } else {
+            RoundedRectangle(cornerRadius: 12)
+                .fill(tint.opacity(0.14))
+        }
+    }
+
     private var accessibilityText: String {
+        if status == .ordered {
+            if case .inDays(let days) = arrival, days > 0 {
+                return days == 1 ? "Ordered, arriving in 1 day" : "Ordered, arriving in \(days) days"
+            }
+            return "Ordered, not yet shipped"
+        }
         switch arrival {
-        case .inDays(0): "Arrives today"
-        case .inDays(1): "Arrives in 1 day"
-        case .inDays(let days): "Arrives in \(days) days"
-        case .readyForPickup: "Ready for pickup"
-        case .delivered: "Delivered"
-        case .overdue: "Past its estimated delivery"
-        case .unknown: "\(status.title), no delivery estimate"
+        case .inDays(0): return "Arrives today"
+        case .inDays(1): return "Arrives in 1 day"
+        case .inDays(let days): return "Arrives in \(days) days"
+        case .readyForPickup: return "Ready for pickup"
+        case .delivered: return "Delivered"
+        case .overdue: return "Past its estimated delivery"
+        case .unknown: return "\(status.title), no delivery estimate"
         }
     }
 }

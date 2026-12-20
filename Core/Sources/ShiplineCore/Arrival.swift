@@ -63,7 +63,7 @@ private struct ClockTime {
 extension TrackedShipment {
     public var upcomingEstimate: DeliveryEstimate? {
         switch status {
-        case .preTransit, .inTransit, .outForDelivery: shipment.estimate
+        case .ordered, .awaitingCarrier, .preTransit, .inTransit, .outForDelivery: shipment.estimate
         default: nil
         }
     }

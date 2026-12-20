@@ -124,7 +124,9 @@ private func shipment(_ scans: [(String, String?)], destination: String? = nil, 
     #expect(route.current == nil)
     #expect(route.chip(metersToDestination: nil) == nil)
     #expect(route.unscannedNotice(carrier: .lasership) == "LaserShip hasn't scanned it anywhere yet. It's going to SoMA.")
+    #expect(route.unscannedNotice(carrier: nil) == nil)
     #expect(route.showsMap(status: .preTransit))
+    #expect(!route.showsMap(status: .ordered))
     #expect(!route.showsMap(status: .delivered(at: .distantPast)))
     #expect(route.queries == [GeocodeQuery(address: "100 Example St, New York, NY 10001")])
 }

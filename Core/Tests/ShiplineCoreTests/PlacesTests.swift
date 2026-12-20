@@ -101,6 +101,35 @@ private func shipment(_ id: String, status: DeliveryStatus = .inTransit, destina
     #expect(sections[0].shipments.map(\.id) == ["out", "soon", "late", "none", "new", "old"])
 }
 
+@Test func trackedShipmentsSortBeforeUnshippedOrdersOnTheSameDayAndUndatedSinkBeforeDelivered() {
+    let day = { (n: Double) in Date(timeIntervalSince1970: n * 86_400) }
+    let pending = { (id: String, expected: Date?) in
+        TrackedShipment(
+            id: id,
+            shipment: Shipment(tracking: .notYetShipped, label: id, estimate: expected.map(DeliveryEstimate.day)),
+            updatedAt: .distantPast,
+            destination: "Home",
+            merchant: "B&H Photo"
+        )
+    }
+    let sections = DeliveryGroups.sections([
+        pending("pending_undated", nil),
+        shipment("done", status: .delivered(at: day(2)), destination: "Home"),
+        pending("pending_day3", day(3)),
+        shipment("tracked_undated", status: .awaitingCarrier, destination: "Home"),
+        shipment("tracked_day3", destination: "Home", expected: day(3)),
+        pending("pending_day2", day(2)),
+    ], places: [home])
+    #expect(sections[0].shipments.map(\.id) == [
+        "pending_day2",
+        "tracked_day3",
+        "pending_day3",
+        "tracked_undated",
+        "pending_undated",
+        "done",
+    ])
+}
+
 @Test func aShipToIsReadFromAnAddressBlockBeforeScrubbing() {
     let html = """
     <div class="od-shipping-address-container"><h5>Ship to</h5><ul class="displayAddressUL">

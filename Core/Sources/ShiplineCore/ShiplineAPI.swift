@@ -71,39 +71,85 @@ public struct HTTPResponse: Hashable, Sendable {
 }
 
 public struct AddShipmentRequest: Encodable, Hashable, Sendable {
-    public var carrier: Carrier
-    public var trackingNumber: TrackingNumber
+    public var tracking: ShipmentTracking
     public var label: String?
+    public var merchant: String?
     public var destination: String?
     public var orderID: String?
+    public var estimate: DeliveryEstimate?
+    public var orderURL: URL?
+    public var orderedAt: Date?
     public var items: [String]
     public var itemImages: [String: URL]
+    public var timeZone: TimeZone
 
-    public init(carrier: Carrier, trackingNumber: TrackingNumber, label: String? = nil, destination: String? = nil, orderID: String? = nil, items: [String] = [], itemImages: [String: URL] = [:]) {
-        self.carrier = carrier
-        self.trackingNumber = trackingNumber
-        let trimmed = label?.trimmingCharacters(in: .whitespacesAndNewlines)
-        self.label = trimmed?.isEmpty == false ? trimmed : nil
-        self.destination = destination
-        self.orderID = orderID
+    public var carrier: Carrier? { tracking.carrier }
+    public var trackingNumber: TrackingNumber? { tracking.trackingNumber }
+
+    public init(carrier: Carrier, trackingNumber: TrackingNumber, label: String? = nil, destination: String? = nil, orderID: String? = nil, items: [String] = [], itemImages: [String: URL] = [:], merchant: String? = nil, orderURL: URL? = nil) {
+        tracking = .carrier(carrier, trackingNumber)
+        self.label = Self.trimmed(label)
+        self.merchant = Self.trimmed(merchant)
+        self.destination = Self.trimmed(destination)
+        self.orderID = Self.trimmed(orderID)
+        estimate = nil
+        self.orderURL = orderURL
+        orderedAt = nil
         self.items = items
         self.itemImages = itemImages
+        timeZone = .current
+    }
+
+    public init(label: String? = nil, merchant: String? = nil, orderID: String? = nil, destination: String? = nil, estimate: DeliveryEstimate? = nil, orderURL: URL? = nil, orderedAt: Date? = nil, items: [String] = [], itemImages: [String: URL] = [:], timeZone: TimeZone = .current) {
+        tracking = .notYetShipped
+        self.label = Self.trimmed(label)
+        self.merchant = Self.trimmed(merchant)
+        self.destination = Self.trimmed(destination)
+        self.orderID = Self.trimmed(orderID)
+        self.estimate = estimate
+        self.orderURL = orderURL
+        self.orderedAt = orderedAt
+        self.items = items
+        self.itemImages = itemImages
+        self.timeZone = timeZone
+    }
+
+    private static func trimmed(_ value: String?) -> String? {
+        guard let trimmed = value?.trimmingCharacters(in: .whitespacesAndNewlines), !trimmed.isEmpty else { return nil }
+        return trimmed
     }
 
     enum CodingKeys: String, CodingKey {
-        case carrier, label, destination, items
+        case carrier, label, merchant, destination, items
         case itemImages = "item_images"
         case trackingNumber = "tracking_number"
         case orderID = "order_id"
+        case estimatedDelivery = "estimated_delivery"
+        case orderURL = "order_url"
+        case orderedAt = "ordered_at"
     }
 
     public func encode(to encoder: any Encoder) throws {
         var container = encoder.container(keyedBy: CodingKeys.self)
-        try container.encode(carrier, forKey: .carrier)
-        try container.encode(trackingNumber, forKey: .trackingNumber)
+        if case .carrier(let carrier, let trackingNumber) = tracking {
+            try container.encode(carrier, forKey: .carrier)
+            try container.encode(trackingNumber, forKey: .trackingNumber)
+        }
         try container.encodeIfPresent(label, forKey: .label)
+        try container.encodeIfPresent(merchant, forKey: .merchant)
         try container.encodeIfPresent(destination, forKey: .destination)
         try container.encodeIfPresent(orderID, forKey: .orderID)
+        if let estimate {
+            let day = Date.ISO8601FormatStyle(timeZone: timeZone).year().month().day()
+            try container.encode(estimate.day.formatted(day), forKey: .estimatedDelivery)
+        }
+        if let orderURL, orderURL.scheme?.lowercased() == "https", orderURL.host()?.isEmpty == false {
+            try container.encode(orderURL.absoluteString, forKey: .orderURL)
+        }
+        if let orderedAt {
+            let stamp = Date.ISO8601FormatStyle(timeZoneSeparator: .colon, timeZone: timeZone)
+            try container.encode(orderedAt.formatted(stamp), forKey: .orderedAt)
+        }
         if !items.isEmpty { try container.encode(items, forKey: .items) }
         if !itemImages.isEmpty { try container.encode(itemImages.mapValues(\.absoluteString), forKey: .itemImages) }
     }
@@ -136,6 +182,7 @@ public struct DeviceUpdate: Encodable, Hashable, Sendable {
 
     public static func statusName(_ status: DeliveryStatus) -> String? {
         switch status {
+        case .ordered: "Ordered"
         case .awaitingCarrier: nil
         case .preTransit: "PreTransit"
         case .inTransit: "InTransit"
@@ -215,12 +262,32 @@ public struct ShiplineAPI: Sendable {
     }
 
     public func addShipment(_ body: AddShipmentRequest) throws(ShiplineAPIError) -> HTTPRequest {
-        guard Self.trackedCarriers.contains(body.carrier) || body.carrier == .amazon else {
-            throw .invalidRequest("Shipline can't track \(body.carrier.displayName) yet.")
+        switch body.tracking {
+        case .carrier(let carrier, _):
+            guard Self.trackedCarriers.contains(carrier) || carrier == .amazon else {
+                throw .invalidRequest("Shipline can't track \(carrier.displayName) yet.")
+            }
+        case .notYetShipped:
+            guard body.label != nil || body.merchant != nil || body.orderID != nil || !body.items.isEmpty else {
+                throw .invalidRequest("Add a label, store, or order number.")
+            }
         }
         var built = request(.post, "v1/shipments")
         built.headers["Content-Type"] = "application/json"
         built.body = try? JSONEncoder().encode(body)
+        return built
+    }
+
+    public func attachTracking(shipmentID: String, carrier: Carrier, trackingNumber: TrackingNumber) throws(ShiplineAPIError) -> HTTPRequest {
+        guard Self.trackedCarriers.contains(carrier) || carrier == .amazon else {
+            throw .invalidRequest("Shipline can't track \(carrier.displayName) yet.")
+        }
+        var built = request(.patch, "v1/shipments/\(shipmentID)")
+        built.headers["Content-Type"] = "application/json"
+        built.body = try? JSONSerialization.data(
+            withJSONObject: ["carrier": carrier.rawValue, "tracking_number": trackingNumber.value],
+            options: .sortedKeys
+        )
         return built
     }
 
