@@ -156,6 +156,17 @@ private func fixtureShipments() throws -> [TrackedShipment] {
     #expect(ShipmentsResponse.unreadableNotice(2) == "2 shipments couldn't be read")
 }
 
+@Test func anEventWithAStatusThisBuildDoesNotKnowIsSkippedAndTheShipmentStays() throws {
+    let body = """
+    {"shipments":[{"id":"a","carrier":"fedex","tracking_number":"554293849547","label":"Piano","updated_at":"2026-12-20T19:30:20Z",
+      "events":[{"occurred_at":"2026-12-20T19:00:00Z","status":"PreTransit","summary":"Label created","location":null},
+                {"occurred_at":"2026-12-18T12:00:00Z","status":"Teleported","summary":"Beamed up","location":null}]}]}
+    """
+    let response = try ShiplineAPI.decode(ShipmentsResponse.self, from: HTTPResponse(status: 200, body: Data(body.utf8)))
+    #expect(response.unreadable == 0)
+    #expect(try #require(response.shipments.first).shipment.timeline.map(\.status) == [.preTransit])
+}
+
 @Test func shipmentsDecodeTheirDestination() throws {
     let shipments = try Fixtures.decode(ShipmentsResponse.self, "api/shipments.json").shipments
     #expect(shipments[0].destination == "Office")
