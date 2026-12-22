@@ -9,8 +9,16 @@ public struct ShipmentCache: Sendable {
     }
 
     public static func onDevice(demo: Bool = false) -> ShipmentCache {
-        let directory = AppGroup.containerURL ?? FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-        return ShipmentCache(url: directory.appending(path: demo ? "shipments-demo.json" : "shipments.json"))
+        ShipmentCache(url: directory.appending(path: demo ? "shipments-demo.json" : "shipments.json"))
+    }
+
+    private static var directory: URL {
+        let applicationSupport = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+        #if os(macOS)
+        return applicationSupport
+        #else
+        return AppGroup.containerURL ?? applicationSupport
+        #endif
     }
 
     public func load() -> LastKnownShipments? {
