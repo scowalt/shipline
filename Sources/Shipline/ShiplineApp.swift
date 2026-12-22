@@ -4,6 +4,8 @@ import SwiftUI
 import UIKit
 
 final class ShiplineAppDelegate: NSObject, UIApplicationDelegate {
+    let store = ShipmentStore.launching(with: ProcessInfo.processInfo.arguments)
+
     func application(_ application: UIApplication, didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
         let arguments = ProcessInfo.processInfo.arguments
         if arguments.contains(DemoShipmentSource.launchArgument) {
@@ -22,12 +24,20 @@ final class ShiplineAppDelegate: NSObject, UIApplicationDelegate {
             await LiveActivities.shared.deviceTokenChanged()
         }
     }
+
+    func application(_ application: UIApplication, didReceiveRemoteNotification userInfo: [AnyHashable: Any]) async -> UIBackgroundFetchResult {
+        let outcome = await store.refreshAfterPush()
+        if outcome == .failed { return .failed }
+        await LiveActivities.shared.endFinished(store.shipments)
+        return outcome == .changed ? .newData : .noData
+    }
 }
 
 @main
 struct ShiplineApp: App {
     @UIApplicationDelegateAdaptor private var delegate: ShiplineAppDelegate
-    @State private var store = ShipmentStore.launching(with: ProcessInfo.processInfo.arguments)
+
+    private var store: ShipmentStore { delegate.store }
 
     var body: some Scene {
         WindowGroup {
