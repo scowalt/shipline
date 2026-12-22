@@ -4,6 +4,12 @@ import ShiplineCore
 import ShiplineKit
 import WidgetKit
 
+enum PushRefresh {
+    case changed
+    case unchanged
+    case failed
+}
+
 @Observable
 final class ShipmentStore {
     private(set) var shipments: [TrackedShipment] = []
@@ -67,6 +73,14 @@ final class ShipmentStore {
         }
         activeRefresh = task
         await task.value
+    }
+
+    func refreshAfterPush() async -> PushRefresh {
+        let known = (shipments, unreadable)
+        await activeRefresh?.value
+        await refresh()
+        if state.failure != nil { return .failed }
+        return known == (shipments, unreadable) ? .unchanged : .changed
     }
 
     @discardableResult

@@ -73,6 +73,10 @@ on the Mac. It shows them when a refresh fails, on a cold launch too, with a
 notice that says when they were updated. Delivery photos it has fetched stay in
 the Caches directory. `-demo` uses `shipments-demo.json` and keeps no photos.
 
+A status push also refreshes the kept deliveries, including while the app is in
+the background, so they are as fresh as the last push. iOS can delay or skip
+that background refresh, and skips it after you force-quit the app.
+
 `-offline` makes every request fail as if there were no connection. To see the
 cached list in the simulator, run `scripts/sim run -demo`, then
 `scripts/sim launch -demo -offline`.

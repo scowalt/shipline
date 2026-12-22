@@ -82,10 +82,14 @@ let ``unlabeled shipments are titled by carrier and number`` () =
     Assert.Equal("Shoes", shipmentTitle (Some " Shoes ") "ups" "1Z999")
 
 [<Fact>]
-let ``the payload carries the alert and the shipment id`` () =
+let ``the payload carries the alert, the background refresh flag and the shipment id`` () =
     let json = payload { ShipmentId = "s1"; Title = "Shoes"; Body = "Out for delivery" } |> Json.parse
     Assert.Equal(
-        Ok(Json.JObject [ "aps", Json.JObject [ "alert", Json.JString "Shoes: Out for delivery"; "sound", Json.JString "default" ]; "shipment_id", Json.JString "s1" ]),
+        Ok(
+            Json.JObject
+                [ "aps", Json.JObject [ "alert", Json.JString "Shoes: Out for delivery"; "sound", Json.JString "default"; "content-available", Json.JNumber 1.0 ]
+                  "shipment_id", Json.JString "s1" ]
+        ),
         json
     )
 

@@ -65,7 +65,7 @@ test("a status change pushes a signed alert and drops gone devices", async () =>
   expect(received.map((r) => r.token).sort()).toEqual([live, gone]);
   for (const push of received) {
     expect(push).toMatchObject({ topic: "com.scowalt.shipline", pushType: "alert", jwtValid: true, claims: { iss: "TEAMID1234" } });
-    expect(push.body).toEqual({ aps: { alert: "Shoes: Out for delivery", sound: "default" }, shipment_id: id });
+    expect(push.body).toEqual({ aps: { alert: "Shoes: Out for delivery", sound: "default", "content-available": 1 }, shipment_id: id });
   }
 
   received.length = 0;

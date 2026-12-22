@@ -37,7 +37,8 @@ This builds with Fable, applies `migrations/` to the remote database and deploys
 When a shipment's status changes to out for delivery, delivered, attempted,
 exception or returned, the Worker sends an APNs alert such as
 `Shoes: Out for delivery` to every device in the `devices` table. The payload
-carries `shipment_id`. Apps register with `PUT /v1/devices/<hex token>` and a
+carries `shipment_id` and `content-available`, so the app refreshes its list
+when the alert arrives. Apps register with `PUT /v1/devices/<hex token>` and a
 body of `{"platform":"ios"|"macos","environment":"sandbox"|"production"}`, and
 unregister with `DELETE`. Both need the API token. APNs answers of 410 or
 `BadDeviceToken` delete the device.
