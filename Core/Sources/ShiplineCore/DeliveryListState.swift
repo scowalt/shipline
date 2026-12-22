@@ -25,9 +25,8 @@ public enum DeliveryListState: Hashable, Sendable {
         if let asOf { .known(asOf: asOf, failure: error) } else { .unavailable(error) }
     }
 
-    public func notice(now: Date, calendar: Calendar = .current, locale: Locale = .current) -> String? {
+    public func notice(now: Date, calendar: Calendar = .current, locale: Locale = .current) -> StaleNotice? {
         guard case .known(let asOf, let failure?) = self else { return nil }
-        let lead = failure == .offline ? "Offline" : "Can't refresh"
         let days = calendar.dateComponents([.day], from: calendar.startOfDay(for: asOf), to: calendar.startOfDay(for: now)).day ?? 0
         let style = Date.FormatStyle(locale: locale, calendar: calendar, timeZone: calendar.timeZone)
         let updated = switch days {
@@ -35,6 +34,28 @@ public enum DeliveryListState: Hashable, Sendable {
         case 1..<7: style.weekday(.abbreviated).hour().minute()
         default: style.month(.abbreviated).day()
         }
-        return "\(lead) · Updated \(asOf.formatted(updated))"
+        return StaleNotice(reason: failure == .offline ? .offline : .refreshFailed, updated: "Updated \(asOf.formatted(updated))")
+    }
+}
+
+public struct StaleNotice: Hashable, Sendable {
+    public enum Reason: Hashable, Sendable {
+        case offline
+        case refreshFailed
+
+        public var title: String {
+            switch self {
+            case .offline: "Offline"
+            case .refreshFailed: "Can't refresh"
+            }
+        }
+    }
+
+    public var reason: Reason
+    public var updated: String
+
+    public init(reason: Reason, updated: String) {
+        self.reason = reason
+        self.updated = updated
     }
 }

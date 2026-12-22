@@ -12,7 +12,7 @@ private let english = Locale(identifier: "en_US")
 
 private func at(_ text: String) throws -> Date { try Date(text, strategy: .iso8601) }
 
-private func notice(updated: String, now: String, failure: ShiplineAPIError = .offline) throws -> String? {
+private func notice(updated: String, now: String, failure: ShiplineAPIError = .offline) throws -> StaleNotice? {
     DeliveryListState.known(asOf: try at(updated), failure: failure)
         .notice(now: try at(now), calendar: chicago, locale: english)
 }
@@ -48,17 +48,17 @@ private func notice(updated: String, now: String, failure: ShiplineAPIError = .o
 @Test func theNoticeNamesBeingOfflineApartFromOtherFailures() throws {
     let updated = "2026-12-10T14:41:00-06:00"
     let now = "2026-12-10T15:00:00-06:00"
-    #expect(try notice(updated: updated, now: now) == "Offline · Updated 2:41\u{202F}PM")
+    #expect(try notice(updated: updated, now: now) == StaleNotice(reason: .offline, updated: "Updated 2:41\u{202F}PM"))
     for failure in [ShiplineAPIError.server(status: 502), .unauthorized, .undecodable, .transport("TLS failed")] {
-        #expect(try notice(updated: updated, now: now, failure: failure) == "Can't refresh · Updated 2:41\u{202F}PM")
+        #expect(try notice(updated: updated, now: now, failure: failure) == StaleNotice(reason: .refreshFailed, updated: "Updated 2:41\u{202F}PM"))
     }
 }
 
 @Test func theNoticeSaysMoreOfTheDateTheOlderTheListIs() throws {
     let now = "2026-12-10T00:10:00-06:00"
-    #expect(try notice(updated: "2026-12-10T00:05:00-06:00", now: now) == "Offline · Updated 12:05\u{202F}AM")
-    #expect(try notice(updated: "2026-12-09T23:50:00-06:00", now: now) == "Offline · Updated Wed 11:50\u{202F}PM")
-    #expect(try notice(updated: "2026-12-04T08:00:00-06:00", now: now) == "Offline · Updated Fri 8:00\u{202F}AM")
-    #expect(try notice(updated: "2026-12-03T23:50:00-06:00", now: now) == "Offline · Updated Dec 3")
-    #expect(try notice(updated: "2026-11-20T08:00:00-06:00", now: now) == "Offline · Updated Nov 20")
+    #expect(try notice(updated: "2026-12-10T00:05:00-06:00", now: now) == StaleNotice(reason: .offline, updated: "Updated 12:05\u{202F}AM"))
+    #expect(try notice(updated: "2026-12-09T23:50:00-06:00", now: now) == StaleNotice(reason: .offline, updated: "Updated Wed 11:50\u{202F}PM"))
+    #expect(try notice(updated: "2026-12-04T08:00:00-06:00", now: now) == StaleNotice(reason: .offline, updated: "Updated Fri 8:00\u{202F}AM"))
+    #expect(try notice(updated: "2026-12-03T23:50:00-06:00", now: now) == StaleNotice(reason: .offline, updated: "Updated Dec 3"))
+    #expect(try notice(updated: "2026-11-20T08:00:00-06:00", now: now) == StaleNotice(reason: .offline, updated: "Updated Nov 20"))
 }

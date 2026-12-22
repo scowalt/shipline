@@ -3,6 +3,8 @@ import ShiplineKit
 import SwiftUI
 
 struct DeliveryListView: View {
+    private static let title = "Deliveries"
+
     let store: ShipmentStore
     @State private var adding = false
     @State private var places = PlacesModel.shared
@@ -10,15 +12,27 @@ struct DeliveryListView: View {
     @State private var path = NavigationPath()
     @State private var openedDemoShipment = false
     @State private var noticeDate = Date.now
+    #if os(iOS)
+    @State private var titleScrolledAway = false
+    #endif
+
+    private var notice: StaleNotice? { store.state.notice(now: noticeDate) }
 
     var body: some View {
         NavigationStack(path: $path) {
             content
-                .navigationTitle("Deliveries")
-                .navigationSubtitle(store.state.notice(now: noticeDate) ?? "")
+                .navigationTitle(Self.title)
+                #if os(macOS)
+                .navigationSubtitle(notice.map { "\($0.reason.title) · \($0.updated)" } ?? "")
+                #endif
                 .searchable(text: $query, prompt: "Items, tracking or order numbers")
                 .navigationDestination(for: TrackedShipment.self) { ShipmentDetailView(store: store, shipmentID: $0.id) }
                 .toolbar {
+                    #if os(iOS)
+                    ToolbarItem(placement: .principal) {
+                        TopBarCenter(notice: notice, title: Self.title, titleScrolledAway: titleScrolledAway)
+                    }
+                    #endif
                     ToolbarItem(placement: .leadingBar) {
                         NavigationLink { SettingsView() } label: { Label("Settings", systemImage: "gearshape") }
                     }
@@ -63,7 +77,18 @@ struct DeliveryListView: View {
         if AmazonSyncer.shared.lastSynced != before { await store.refresh() }
     }
 
-    @ViewBuilder private var content: some View {
+    private var content: some View {
+        deliveries
+            #if os(iOS)
+            .onScrollGeometryChange(for: Bool.self) { scroll in
+                scroll.contentOffset.y + scroll.contentInsets.top > TopBarCenter.largeTitleHeight
+            } action: { _, scrolledAway in
+                titleScrolledAway = scrolledAway
+            }
+            #endif
+    }
+
+    @ViewBuilder private var deliveries: some View {
         switch store.state {
         case .loading where store.shipments.isEmpty:
             ProgressView()

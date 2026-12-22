@@ -27,9 +27,7 @@ struct MenuBarDeliveries: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             if let notice = store.state.notice(now: noticeDate) {
-                Text(notice)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+                StaleNoticeLabel(notice: notice)
                     .padding(.horizontal, 12)
                     .padding(.top, 8)
             }
