@@ -187,7 +187,7 @@ let shipmentTitle (label: string option) (carrier: string) (trackingNumber: stri
 
 let payload (alert: Alert) : string =
     JObject
-        [ "aps", JObject [ "alert", JString(alert.Title + ": " + alert.Body); "sound", JString "default" ]
+        [ "aps", JObject [ "alert", JString(alert.Title + ": " + alert.Body); "sound", JString "default"; "content-available", JNumber 1.0 ]
           "shipment_id", JString alert.ShipmentId ]
     |> serialize
 
