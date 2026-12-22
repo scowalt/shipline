@@ -19,6 +19,10 @@ public struct HTTPTransport: Sendable {
         .internationalRoamingOff,
     ]
 
+    public static let offlineArgument = "-offline"
+
+    public static var isForcedOffline: Bool { ProcessInfo.processInfo.arguments.contains(offlineArgument) }
+
     private let userAgent: String
 
     public init(bundle: Bundle = .main) {
@@ -27,6 +31,7 @@ public struct HTTPTransport: Sendable {
     }
 
     public func send(_ request: HTTPRequest) async throws(ShiplineAPIError) -> HTTPResponse {
+        if Self.isForcedOffline { throw .offline }
         var urlRequest = URLRequest(url: request.url)
         urlRequest.httpMethod = request.method.rawValue
         urlRequest.httpBody = request.body

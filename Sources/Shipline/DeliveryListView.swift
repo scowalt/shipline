@@ -3,20 +3,36 @@ import ShiplineKit
 import SwiftUI
 
 struct DeliveryListView: View {
+    private static let title = "Deliveries"
+
     let store: ShipmentStore
     @State private var adding = false
     @State private var places = PlacesModel.shared
     @State private var query = ""
     @State private var path = NavigationPath()
     @State private var openedDemoShipment = false
+    @State private var noticeDate = Date.now
+    #if os(iOS)
+    @State private var titleScrolledAway = false
+    #endif
+
+    private var notice: StaleNotice? { store.state.notice(now: noticeDate) }
 
     var body: some View {
         NavigationStack(path: $path) {
             content
-                .navigationTitle("Deliveries")
+                .navigationTitle(Self.title)
+                #if os(macOS)
+                .navigationSubtitle(notice.map { "\($0.reason.title) · \($0.updated)" } ?? "")
+                #endif
                 .searchable(text: $query, prompt: "Items, tracking or order numbers")
                 .navigationDestination(for: TrackedShipment.self) { ShipmentDetailView(store: store, shipmentID: $0.id) }
                 .toolbar {
+                    #if os(iOS)
+                    ToolbarItem(placement: .principal) {
+                        TopBarCenter(notice: notice, title: Self.title, titleScrolledAway: titleScrolledAway)
+                    }
+                    #endif
                     ToolbarItem(placement: .leadingBar) {
                         NavigationLink { SettingsView() } label: { Label("Settings", systemImage: "gearshape") }
                     }
@@ -25,14 +41,19 @@ struct DeliveryListView: View {
                     }
                 }
                 .refreshable {
-                    await places.sync()
+                    async let placesSynced: Void = places.sync()
                     await store.refresh()
+                    await placesSynced
                     await syncAmazon { await AmazonSyncer.shared.syncIfEnabled() }
                 }
                 .task { await refreshWhenStale() }
-                .onAppBecomeActive { Task { await refreshWhenStale() } }
+                .onAppBecomeActive {
+                    noticeDate = .now
+                    Task { await refreshWhenStale() }
+                }
+                .onChange(of: store.state) { noticeDate = .now }
                 .sheet(isPresented: $adding) { AddShipmentView(store: store) }
-                .onChange(of: store.shipments) { openDemoShipment() }
+                .onChange(of: store.shipments, initial: true) { openDemoShipment() }
         }
     }
 
@@ -44,8 +65,9 @@ struct DeliveryListView: View {
 
     private func refreshWhenStale() async {
         guard store.isStale else { return }
-        await places.sync()
+        async let placesSynced: Void = places.sync()
         await store.refreshIfStale()
+        await placesSynced
         await syncAmazon { await AmazonSyncer.shared.syncIfDue() }
     }
 
@@ -55,11 +77,22 @@ struct DeliveryListView: View {
         if AmazonSyncer.shared.lastSynced != before { await store.refresh() }
     }
 
-    @ViewBuilder private var content: some View {
-        switch store.load {
+    private var content: some View {
+        deliveries
+            #if os(iOS)
+            .onScrollGeometryChange(for: Bool.self) { scroll in
+                scroll.contentOffset.y + scroll.contentInsets.top > TopBarCenter.largeTitleHeight
+            } action: { _, scrolledAway in
+                titleScrolledAway = scrolledAway
+            }
+            #endif
+    }
+
+    @ViewBuilder private var deliveries: some View {
+        switch store.state {
         case .loading where store.shipments.isEmpty:
             ProgressView()
-        case .failed(let error) where store.shipments.isEmpty:
+        case .unavailable(let error) where store.shipments.isEmpty:
             ContentUnavailableView {
                 Label("Can't Load Deliveries", systemImage: "wifi.exclamationmark")
             } description: {

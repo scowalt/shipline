@@ -1,6 +1,6 @@
 import Foundation
 
-public struct TrackedShipment: Decodable, Hashable, Identifiable, Sendable {
+public struct TrackedShipment: Codable, Hashable, Identifiable, Sendable {
     public var id: String
     public var shipment: Shipment
     public var updatedAt: Date
@@ -118,6 +118,34 @@ public struct TrackedShipment: Decodable, Hashable, Identifiable, Sendable {
             events: events.compactMap(\.event)
         )
     }
+
+    public func encode(to encoder: any Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(id, forKey: .id)
+        try container.encodeIfPresent(carrier, forKey: .carrier)
+        try container.encodeIfPresent(trackingNumber, forKey: .trackingNumber)
+        try container.encodeIfPresent(label, forKey: .label)
+        try container.encode(shipment.events.compactMap { WireEventBody($0, occurredAt: WireDate.encode($0.occurredAt)) }, forKey: .events)
+        switch shipment.estimate {
+        case .day(let date): try container.encode(WireDate.encodeDay(date), forKey: .estimatedDelivery)
+        case .window(let interval): try container.encode(WireWindow(interval), forKey: .estimatedWindow)
+        case nil: break
+        }
+        try container.encode(WireDate.encode(updatedAt), forKey: .updatedAt)
+        try container.encodeIfPresent(lastError, forKey: .lastError)
+        try container.encodeIfPresent(destination, forKey: .destination)
+        try container.encodeIfPresent(destinationCity, forKey: .destinationCity)
+        try container.encode(destinationManual, forKey: .destinationManual)
+        try container.encodeIfPresent(archivedAt.map(WireDate.encode), forKey: .archivedAt)
+        try container.encodeIfPresent(orderID, forKey: .orderID)
+        try container.encode(orderIDs, forKey: .orderIDs)
+        try container.encodeIfPresent(pickup.map(WirePickup.init), forKey: .pickup)
+        try container.encode(items, forKey: .items)
+        try container.encode(itemImages.mapValues(\.absoluteString), forKey: .itemImages)
+        try container.encode(hasDeliveryPhoto, forKey: .hasDeliveryPhoto)
+        try container.encodeIfPresent(merchant, forKey: .merchant)
+        try container.encodeIfPresent(orderURL?.absoluteString, forKey: .orderURL)
+    }
 }
 
 public struct ShipmentsResponse: Decodable, Hashable, Sendable {
@@ -153,9 +181,14 @@ public struct ShipmentsResponse: Decodable, Hashable, Sendable {
     }
 }
 
-private struct WireWindow: Decodable {
+private struct WireWindow: Codable {
     var start: String
     var end: String
+
+    init(_ interval: DateInterval) {
+        start = WireDate.encode(interval.start)
+        end = WireDate.encode(interval.end)
+    }
 
     var interval: DateInterval? {
         guard let start = try? WireDate.decode(start, at: []), let end = try? WireDate.decode(end, at: []), start < end else { return nil }
@@ -163,8 +196,12 @@ private struct WireWindow: Decodable {
     }
 }
 
-private struct WirePickup: Decodable {
+private struct WirePickup: Codable {
     var pickup: PickupInfo
+
+    init(_ pickup: PickupInfo) {
+        self.pickup = pickup
+    }
 
     enum CodingKeys: String, CodingKey {
         case room, location, pin
@@ -181,6 +218,14 @@ private struct WirePickup: Decodable {
             readyAt: readyAt
         )
     }
+
+    func encode(to encoder: any Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(pickup.room, forKey: .room)
+        try container.encodeIfPresent(pickup.location, forKey: .location)
+        try container.encodeIfPresent(pickup.pin, forKey: .pin)
+        try container.encode(WireDate.encode(pickup.readyAt), forKey: .readyAt)
+    }
 }
 
 private struct WireEvent: Decodable {
@@ -196,23 +241,8 @@ private struct WireEvent: Decodable {
         let occurredAt = try WireDate.decode(container.decode(String.self, forKey: .occurredAt), at: container.codingPath)
         let summary = try container.decode(String.self, forKey: .summary)
         let name = try container.decode(String.self, forKey: .status)
-        event = try Self.status(name, at: occurredAt, summary: summary).map { status in
-            TrackingEvent(occurredAt: occurredAt, status: status, summary: summary, location: try container.decodeIfPresent(String.self, forKey: .location))
-        }
-    }
-
-    static func status(_ name: String, at date: Date, summary: String) -> DeliveryStatus? {
-        switch name {
-        case "Ordered": .ordered
-        case "PreTransit": .preTransit
-        case "InTransit": .inTransit
-        case "OutForDelivery": .outForDelivery
-        case "ReadyForPickup": .readyForPickup(at: date)
-        case "Delivered": .delivered(at: date)
-        case "AttemptFailed": .attemptFailed(reason: summary)
-        case "Exception": .exception(reason: summary)
-        case "ReturnedToSender": .returnedToSender
-        default: nil
+        event = try WireStatus(rawValue: name).map { wire in
+            TrackingEvent(occurredAt: occurredAt, status: wire.status(at: occurredAt, summary: summary), summary: summary, location: try container.decodeIfPresent(String.self, forKey: .location))
         }
     }
 }
@@ -223,8 +253,21 @@ enum WireDate {
     private static let easternLocalTime = Date.ISO8601FormatStyle(timeZone: carrierTimeZone)
         .year().month().day().dateTimeSeparator(.standard).time(includingFractionalSeconds: false)
 
+    private static var localDay: Date.ISO8601FormatStyle {
+        Date.ISO8601FormatStyle(timeZone: .current).year().month().day()
+    }
+
     static func day(_ text: String) -> Date? {
-        try? Date(text, strategy: Date.ISO8601FormatStyle(timeZone: .current).year().month().day())
+        try? Date(text, strategy: localDay)
+    }
+
+    static func encodeDay(_ date: Date) -> String {
+        date.formatted(localDay)
+    }
+
+    static func encode(_ date: Date) -> String {
+        let roundedToTheMillisecond = date.addingTimeInterval(0.0005)
+        return roundedToTheMillisecond.formatted(Date.ISO8601FormatStyle(includingFractionalSeconds: true))
     }
 
     static func decode(_ text: String, at path: [any CodingKey]) throws -> Date {

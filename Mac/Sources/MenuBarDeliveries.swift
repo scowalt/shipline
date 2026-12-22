@@ -22,9 +22,15 @@ struct MenuBarDeliveries: View {
     let store: ShipmentStore
     var scrolls = true
     @Environment(\.openWindow) private var openWindow
+    @State private var noticeDate = Date.now
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
+            if let notice = store.state.notice(now: noticeDate) {
+                StaleNoticeLabel(notice: notice)
+                    .padding(.horizontal, 12)
+                    .padding(.top, 8)
+            }
             content
                 .frame(maxWidth: .infinity, alignment: .leading)
             Divider()
@@ -32,17 +38,20 @@ struct MenuBarDeliveries: View {
         }
         .frame(width: 360)
         .task {
+            noticeDate = .now
             guard store.isStale else { return }
-            await PlacesModel.shared.sync()
+            async let placesSynced: Void = PlacesModel.shared.sync()
             await store.refreshIfStale()
+            await placesSynced
         }
+        .onChange(of: store.state) { noticeDate = .now }
     }
 
     @ViewBuilder private var content: some View {
-        switch store.load {
+        switch store.state {
         case .loading where store.shipments.isEmpty:
             ProgressView().frame(maxWidth: .infinity).padding(24)
-        case .failed(let error) where store.shipments.isEmpty:
+        case .unavailable(let error) where store.shipments.isEmpty:
             Label(error.message, systemImage: "wifi.exclamationmark")
                 .foregroundStyle(.secondary)
                 .padding(16)

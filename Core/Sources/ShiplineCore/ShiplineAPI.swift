@@ -180,28 +180,6 @@ public struct DeviceUpdate: Encodable, Hashable, Sendable {
         self.timeZone = timeZone
     }
 
-    public static func statusName(_ status: DeliveryStatus) -> String? {
-        switch status {
-        case .ordered: "Ordered"
-        case .awaitingCarrier: nil
-        case .preTransit: "PreTransit"
-        case .inTransit: "InTransit"
-        case .outForDelivery: "OutForDelivery"
-        case .readyForPickup: "ReadyForPickup"
-        case .delivered: "Delivered"
-        case .attemptFailed: "AttemptFailed"
-        case .exception: "Exception"
-        case .returnedToSender: "ReturnedToSender"
-        }
-    }
-
-    private struct WireEvent: Encodable {
-        var occurred_at: String
-        var status: String
-        var summary: String
-        var location: String?
-    }
-
     private struct WireWindow: Encodable {
         var start: String
         var end: String
@@ -218,14 +196,14 @@ public struct DeviceUpdate: Encodable, Hashable, Sendable {
         var items: [String]?
         var item_images: [String: String]?
         var delivery_photo: DeliveryPhoto?
-        var events: [WireEvent]
+        var events: [WireEventBody]
     }
 
     public func encode(to encoder: any Encoder) throws {
         let stamp = Date.ISO8601FormatStyle(timeZoneSeparator: .colon, timeZone: timeZone)
         let day = Date.ISO8601FormatStyle(timeZone: timeZone).year().month().day()
         let wire = Wire(
-            status: Self.statusName(status),
+            status: WireStatus(status)?.rawValue,
             label: label,
             estimated_delivery: estimate.map { $0.day.formatted(day) },
             estimated_window: estimate.flatMap { estimate in
@@ -237,9 +215,7 @@ public struct DeviceUpdate: Encodable, Hashable, Sendable {
             items: items.isEmpty ? nil : items,
             item_images: itemImages.isEmpty ? nil : itemImages.mapValues(\.absoluteString),
             delivery_photo: deliveryPhoto,
-            events: events.compactMap { event in
-                Self.statusName(event.status).map { WireEvent(occurred_at: event.occurredAt.formatted(stamp), status: $0, summary: event.summary, location: event.location) }
-            }
+            events: events.compactMap { WireEventBody($0, occurredAt: $0.occurredAt.formatted(stamp)) }
         )
         try wire.encode(to: encoder)
     }
