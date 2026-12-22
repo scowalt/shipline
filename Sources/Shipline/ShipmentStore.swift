@@ -6,19 +6,13 @@ import WidgetKit
 
 @Observable
 final class ShipmentStore {
-    enum Load {
-        case loading
-        case loaded
-        case failed(ShiplineAPIError)
-    }
-
-    private(set) var shipments: [TrackedShipment] = [] {
-        didSet { publishSnapshot() }
-    }
+    private(set) var shipments: [TrackedShipment] = []
     private(set) var unreadable = 0
-    private(set) var load: Load = .loading
-    private(set) var lastRefreshed: Date?
+    private(set) var state: DeliveryListState = .loading
+    private var refreshedSinceLaunch = false
     private let service: any ShipmentSource
+    private let cache: ShipmentCache
+    private let photos: DeliveryPhotoCache?
     private let refreshPolicy: RefreshPolicy
     private let now: () -> Date
     private var activeRefresh: Task<Void, Never>?
@@ -26,19 +20,32 @@ final class ShipmentStore {
 
     init(
         service: any ShipmentSource = ShipmentService(),
+        cache: ShipmentCache = .onDevice(),
+        photos: DeliveryPhotoCache? = .onDevice(),
         refreshPolicy: RefreshPolicy = .foreground,
         now: @escaping () -> Date = { .now }
     ) {
         self.service = service
+        self.cache = cache
+        self.photos = photos
         self.refreshPolicy = refreshPolicy
         self.now = now
+        if let known = cache.load() {
+            shipments = known.shipments
+            unreadable = known.unreadable
+            state = .known(asOf: known.fetchedAt, failure: nil)
+        }
     }
 
     static func launching(with arguments: [String]) -> ShipmentStore {
-        arguments.contains(DemoShipmentSource.launchArgument) ? ShipmentStore(service: DemoShipmentSource()) : ShipmentStore()
+        let store = arguments.contains(DemoShipmentSource.launchArgument)
+            ? ShipmentStore(service: DemoShipmentSource(), cache: .onDevice(demo: true), photos: nil)
+            : ShipmentStore()
+        store.refreshWhenConnectionReturns()
+        return store
     }
 
-    var isStale: Bool { refreshPolicy.isStale(lastRefreshed: lastRefreshed, now: now()) }
+    var isStale: Bool { refreshPolicy.isStale(lastRefreshed: refreshedSinceLaunch ? state.asOf : nil, now: now()) }
 
     func refresh() async {
         if let activeRefresh {
@@ -51,10 +58,11 @@ final class ShipmentStore {
                 let response = try await service.shipments()
                 shipments = response.shipments
                 unreadable = response.unreadable
-                load = .loaded
-                lastRefreshed = now()
+                state = state.refreshed(at: now())
+                refreshedSinceLaunch = true
+                keepChanges()
             } catch {
-                load = .failed(error)
+                state = state.failed(error)
             }
         }
         activeRefresh = task
@@ -69,17 +77,22 @@ final class ShipmentStore {
     }
 
     func deliveryPhoto(for id: String) async throws(ShiplineAPIError) -> DeliveryPhoto {
-        try await service.deliveryPhoto(shipmentID: id)
+        if let kept = photos?.photo(for: id) { return kept }
+        let photo = try await service.deliveryPhoto(shipmentID: id)
+        try? photos?.save(photo, for: id)
+        return photo
     }
 
     func setDestination(_ destination: String?, for id: String) async throws(ShiplineAPIError) {
         let updated = try await service.setDestination(shipmentID: id, destination)
         if let index = shipments.firstIndex(where: { $0.id == id }) { shipments[index] = updated }
+        keepChanges()
     }
 
     func setArchived(_ archived: Bool, for id: String) async throws(ShiplineAPIError) {
         let updated = try await service.setArchived(shipmentID: id, archived)
         if let index = shipments.firstIndex(where: { $0.id == id }) { shipments[index] = updated }
+        keepChanges()
     }
 
     @discardableResult
@@ -99,7 +112,27 @@ final class ShipmentStore {
                 shipments.insert(updated, at: 0)
             }
         }
+        keepChanges()
         return updated
+    }
+
+    private func refreshWhenConnectionReturns() {
+        Task { [weak self] in
+            for await _ in Connectivity.restorations() {
+                await self?.refreshAfterFailure()
+            }
+        }
+    }
+
+    private func refreshAfterFailure() async {
+        await activeRefresh?.value
+        if state.failure != nil { await refresh() }
+    }
+
+    private func keepChanges() {
+        publishSnapshot()
+        guard let asOf = state.asOf else { return }
+        try? cache.save(LastKnownShipments(fetchedAt: asOf, shipments: shipments, unreadable: unreadable))
     }
 
     private func publishSnapshot() {
@@ -116,5 +149,6 @@ final class ShipmentStore {
         let added = try await service.add(request)
         shipments.removeAll { $0.id == added.id }
         shipments.insert(added, at: 0)
+        keepChanges()
     }
 }

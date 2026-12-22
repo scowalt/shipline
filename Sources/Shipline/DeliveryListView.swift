@@ -9,11 +9,13 @@ struct DeliveryListView: View {
     @State private var query = ""
     @State private var path = NavigationPath()
     @State private var openedDemoShipment = false
+    @State private var noticeDate = Date.now
 
     var body: some View {
         NavigationStack(path: $path) {
             content
                 .navigationTitle("Deliveries")
+                .navigationSubtitle(store.state.notice(now: noticeDate) ?? "")
                 .searchable(text: $query, prompt: "Items, tracking or order numbers")
                 .navigationDestination(for: TrackedShipment.self) { ShipmentDetailView(store: store, shipmentID: $0.id) }
                 .toolbar {
@@ -25,14 +27,19 @@ struct DeliveryListView: View {
                     }
                 }
                 .refreshable {
-                    await places.sync()
+                    async let placesSynced: Void = places.sync()
                     await store.refresh()
+                    await placesSynced
                     await syncAmazon { await AmazonSyncer.shared.syncIfEnabled() }
                 }
                 .task { await refreshWhenStale() }
-                .onAppBecomeActive { Task { await refreshWhenStale() } }
+                .onAppBecomeActive {
+                    noticeDate = .now
+                    Task { await refreshWhenStale() }
+                }
+                .onChange(of: store.state) { noticeDate = .now }
                 .sheet(isPresented: $adding) { AddShipmentView(store: store) }
-                .onChange(of: store.shipments) { openDemoShipment() }
+                .onChange(of: store.shipments, initial: true) { openDemoShipment() }
         }
     }
 
@@ -44,8 +51,9 @@ struct DeliveryListView: View {
 
     private func refreshWhenStale() async {
         guard store.isStale else { return }
-        await places.sync()
+        async let placesSynced: Void = places.sync()
         await store.refreshIfStale()
+        await placesSynced
         await syncAmazon { await AmazonSyncer.shared.syncIfDue() }
     }
 
@@ -56,10 +64,10 @@ struct DeliveryListView: View {
     }
 
     @ViewBuilder private var content: some View {
-        switch store.load {
+        switch store.state {
         case .loading where store.shipments.isEmpty:
             ProgressView()
-        case .failed(let error) where store.shipments.isEmpty:
+        case .unavailable(let error) where store.shipments.isEmpty:
             ContentUnavailableView {
                 Label("Can't Load Deliveries", systemImage: "wifi.exclamationmark")
             } description: {

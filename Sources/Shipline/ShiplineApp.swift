@@ -32,9 +32,12 @@ struct ShiplineApp: App {
     var body: some Scene {
         WindowGroup {
             DeliveryListView(store: store)
-                .onChange(of: store.shipments) { _, shipments in
-                    Task { await LiveActivities.shared.endFinished(shipments) }
-                }
+                .onChange(of: store.shipments) { endFinishedActivities() }
+                .onChange(of: store.state.asOf) { endFinishedActivities() }
         }
+    }
+
+    private func endFinishedActivities() {
+        Task { await LiveActivities.shared.endFinished(store.shipments) }
     }
 }
