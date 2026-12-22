@@ -67,6 +67,16 @@ Run `scripts/sim shutdown` when you finish with the simulator. Each booted
 simulator runs over 150 processes on the Mac, and a few left running use
 up the per-user process limit on minith, which then refuses every SSH command.
 
+The app keeps the deliveries from its last successful refresh in
+`shipments.json`, in the App Group container on iOS and in Application Support
+on the Mac. It shows them when a refresh fails, on a cold launch too, with a
+notice that says when they were updated. Delivery photos it has fetched stay in
+the Caches directory. `-demo` uses `shipments-demo.json` and keeps no photos.
+
+`-offline` makes every request fail as if there were no connection. To see the
+cached list in the simulator, run `scripts/sim run -demo`, then
+`scripts/sim launch -demo -offline`.
+
 `-demo` also starts a sample Live Activity. `-live-activity one,two,three,landing,landed`
 picks the scenes, one activity each: 1, 2 or 3 packages out, one of three
 delivered, and all delivered. `screenshot` leaves out the Dynamic Island, so
