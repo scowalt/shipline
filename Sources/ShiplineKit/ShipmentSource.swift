@@ -30,7 +30,8 @@ public struct DemoShipmentSource: ShipmentSource {
     public init() {}
 
     public func shipments() async throws(ShiplineAPIError) -> ShipmentsResponse {
-        ShipmentsResponse(shipments: SampleShipments.all(now: .now))
+        if HTTPTransport.isForcedOffline { throw .offline }
+        return ShipmentsResponse(shipments: SampleShipments.all(now: .now))
     }
 
     public func add(_ request: AddShipmentRequest) async throws(ShiplineAPIError) -> TrackedShipment { throw Self.readOnly }
