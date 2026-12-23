@@ -866,6 +866,55 @@ test("posting a pending order for an already-tracked order enriches it instead o
   expect(shipments.filter((s) => s.order_id === "BH-OUT-OF-ORDER").map((s) => s.id)).toEqual([id]);
 });
 
+const postShipment = async (body: Record<string, unknown>) => {
+  const response = await api("/v1/shipments", { method: "POST", body: JSON.stringify(body) });
+  expect(response.status).toBe(201);
+  return (await response.json()) as Shipment;
+};
+
+const destinationsOf = async (boxes: Shipment[]) =>
+  Promise.all(boxes.map(async ({ id }) => (await shipment(id)).destination));
+
+test("every box of an order gets the order's destination", async () => {
+  await postShipment({ merchant: "B&H Photo", order_id: "BH-BOXES-1", label: "Piano kit", destination: "SoMA" });
+  const boxes = [];
+  for (const tracking_number of ["554000000001", "554000000002", "554000000003"]) {
+    boxes.push(await postShipment({ carrier: "fedex", tracking_number, order_id: "bh-boxes-1" }));
+  }
+  expect(boxes.map((box) => box.destination)).toEqual(["SoMA", "SoMA", "SoMA"]);
+  expect(boxes.map((box) => box.destination_manual)).toEqual([false, false, false]);
+
+  const linkedLater = await postShipment({ carrier: "fedex", tracking_number: "554000000004" });
+  expect(linkedLater.destination).toBeNull();
+  const linked = await api(`/v1/shipments/${linkedLater.id}/events`, {
+    method: "PUT",
+    body: JSON.stringify({ source: "device", order_id: "BH-BOXES-1", events: [] }),
+  });
+  expect(((await linked.json()) as Shipment).destination).toBe("SoMA");
+});
+
+test("an order posted after its boxes gives every box its destination", async () => {
+  const boxes = [];
+  for (const tracking_number of ["554000000011", "554000000012"]) {
+    boxes.push(await postShipment({ carrier: "fedex", tracking_number, order_id: "BH-BOXES-2" }));
+  }
+  await postShipment({ merchant: "B&H Photo", order_id: "BH-BOXES-2", label: "Piano kit", destination: "SoMA" });
+  expect(await destinationsOf(boxes)).toEqual(["SoMA", "SoMA"]);
+});
+
+test("a box keeps its own destination, a cleared one, and none when its order gives no single answer", async () => {
+  const own = await postShipment({ carrier: "fedex", tracking_number: "554000000021", order_id: "BH-BOXES-3", destination: "Office" });
+  const cleared = await postShipment({ carrier: "fedex", tracking_number: "554000000022", order_id: "BH-BOXES-3" });
+  await api(`/v1/shipments/${cleared.id}`, { method: "PATCH", body: JSON.stringify({ destination: null }) });
+  const other = await postShipment({ carrier: "fedex", tracking_number: "554000000023", order_id: "BH-BOXES-3", destination: "Cabin" });
+  const unclear = await postShipment({ carrier: "fedex", tracking_number: "554000000024", order_id: "BH-BOXES-3" });
+  expect(await destinationsOf([own, cleared, other, unclear])).toEqual(["Office", null, "Cabin", null]);
+
+  await postShipment({ carrier: "fedex", tracking_number: "554000000031", order_id: "1001", merchant: "Shop A", destination: "SoMA" });
+  const otherShop = await postShipment({ carrier: "fedex", tracking_number: "554000000032", order_id: "1001", merchant: "Shop B" });
+  expect(otherShop.destination).toBeNull();
+});
+
 test("PATCH edits a pending order, promotes it in place with tracking, or merges with an existing tracked shipment", async () => {
   const createdRes = await api("/v1/shipments", {
     method: "POST",

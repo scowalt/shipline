@@ -154,6 +154,23 @@ let private insertOrder (db: Database) (shipmentId: string) (orderId: string opt
     |> Option.toList
     |> List.map (fun order -> db.prepare("INSERT OR IGNORE INTO shipment_orders (shipment_id, order_id) VALUES (?1, ?2)").bind(box shipmentId, box order))
 
+let private shareOrderDestination (db: Database) (orderId: string option) =
+    orderId
+    |> Option.toList
+    |> List.map (fun order ->
+        db
+            .prepare(
+                """UPDATE shipments SET destination = (
+                     SELECT MIN(box.destination) FROM shipments box
+                     WHERE box.destination IS NOT NULL
+                       AND (lower(box.order_id) = lower(?1) OR EXISTS (SELECT 1 FROM shipment_orders o WHERE o.shipment_id = box.id AND lower(o.order_id) = lower(?1)))
+                       AND (box.merchant IS NULL OR shipments.merchant IS NULL OR lower(box.merchant) = lower(shipments.merchant))
+                     HAVING COUNT(DISTINCT box.destination) = 1)
+                   WHERE destination IS NULL AND destination_manual = 0
+                     AND (lower(order_id) = lower(?1) OR EXISTS (SELECT 1 FROM shipment_orders o WHERE o.shipment_id = shipments.id AND lower(o.order_id) = lower(?1)))"""
+            )
+            .bind(box order))
+
 let private insertItems (db: Database) (shipmentId: string) (items: Item list) =
     items
     |> List.map (fun item ->
@@ -476,6 +493,7 @@ let private addTrackedShipment (db: Database) (shipment: NewTrackedShipment) =
             @ absorbPendingOrder db id shipment.OrderId storedMerchant
             @ insertOrder db id shipment.OrderId
             @ insertItems db id shipment.Items
+            @ shareOrderDestination db shipment.OrderId
         with
         | [] -> ()
         | statements ->
@@ -533,7 +551,11 @@ let private addPendingOrder (db: Database) (pending: NewPendingOrder) =
                            WHERE NOT EXISTS (SELECT 1 FROM tracking_events WHERE shipment_id = ?1 AND origin = 'order')"""
                     )
                     .bind(box existingId, box orderedAt)
-            let statements = [ enrich; orderEvent ] @ insertOrder db existingId pending.OrderId @ insertItems db existingId pending.Items
+            let statements =
+                [ enrich; orderEvent ]
+                @ insertOrder db existingId pending.OrderId
+                @ insertItems db existingId pending.Items
+                @ shareOrderDestination db pending.OrderId
             let! _ = db.batch (List.toArray statements) |> await
             let! stored = loadShipments db (Some existingId)
             return Reply.json 201 (stored |> List.head |> shipmentJson |> Json.serialize)
@@ -1252,7 +1274,7 @@ let private putShipmentEvents (env: Env) (id: string) (body: string) =
                                      created_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')"""
                             )
                             .bind(box id, box p.ContentType, box p.Data))
-                let! _ = db.batch (List.toArray (absorb @ inserts @ insertOrder db id update.OrderId @ insertItems db id update.Items @ photo @ [ updateStmt ])) |> await
+                let! _ = db.batch (List.toArray (absorb @ inserts @ insertOrder db id update.OrderId @ insertItems db id update.Items @ photo @ [ updateStmt ] @ shareOrderDestination db update.OrderId)) |> await
                 let! stored = loadShipments db (Some id)
                 let shipment = List.head stored
                 let alert =
