@@ -199,6 +199,10 @@ matches one of its places. `destination_manual` is `true`
 once `PATCH` set it, and then only another `PATCH` changes it. A `PATCH` with
 `null` means "no place" and also wins over auto-matching.
 
+When one order ships in several boxes, a box without a destination takes the
+one its order's other boxes have. It stays `null` when those boxes disagree, or
+when `PATCH` set it to `null`.
+
 `destination_city` is the city and state the carrier page names as the
 destination, such as `Springfield, IL`: UPS `shipToAddress`, FedEx
 `destLocationCity`, or else the location of the delivered scan. It stays
