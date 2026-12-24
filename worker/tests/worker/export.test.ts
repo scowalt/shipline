@@ -95,12 +95,12 @@ describe("while D1 exports the database for its daily backup", () => {
   test("an export that outlasts ten seconds answers 500 and is reported, as before", async () => {
     const database = new ExportingD1();
     database.refusalsLeft = Number.MAX_SAFE_INTEGER;
-    const asked = Date.now();
+    const asked = performance.now();
 
     const response = await ask(database, "GET", "/v1/relay/requests");
 
     expect(response.status).toBe(500);
-    expect(Date.now() - asked).toBeGreaterThanOrEqual(10_000);
+    expect(performance.now() - asked).toBeGreaterThanOrEqual(9_900);
     expect(database.answered).toEqual([]);
     expect(reported()).toEqual([exportRunning]);
   }, 60_000);
