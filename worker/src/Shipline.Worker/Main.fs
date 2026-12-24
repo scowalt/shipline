@@ -5,6 +5,7 @@ open Fable.Core
 open Fable.Core.JsInterop
 open Shipline.Worker.Core
 open Shipline.Worker.Core.Shipments
+open Shipline.Worker.D1
 
 type Headers =
     abstract set: name: string * value: string -> unit
@@ -19,19 +20,6 @@ type Request =
 type Response =
     interface
     end
-
-type Rows =
-    abstract results: objnull array
-
-type Statement =
-    abstract bind: [<ParamArray>] values: objnull array -> Statement
-    abstract all: unit -> JS.Promise<Rows>
-    abstract first: unit -> JS.Promise<objnull>
-    abstract run: unit -> JS.Promise<obj>
-
-type Database =
-    abstract prepare: sql: string -> Statement
-    abstract batch: statements: Statement array -> JS.Promise<obj>
 
 type VersionMetadata =
     abstract id: string
@@ -1528,6 +1516,12 @@ let private handle (request: Request) (env: Env) (route: Routing.Route) =
             return Routing.reply version other
     }
 
+[<Emit("({ ...$0, DB: $1 })")>]
+let private withDatabase (env: Env) (database: Database) : Env = jsNative
+
+let private patient (bindings: Env) =
+    withDatabase bindings (waitingOutExports bindings.db)
+
 let private alerting (env: Env) =
     Alerting.settings
         env.errorTrackingHost
@@ -1536,7 +1530,8 @@ let private alerting (env: Env) =
         env.alertsHeartbeatToken
         (env.versionMetadata |> Option.map (fun metadata -> metadata.id))
 
-let fetch (request: Request) (env: Env) (context: Alerting.Context) : JS.Promise<Response> =
+let fetch (request: Request) (bindings: Env) (context: Alerting.Context) : JS.Promise<Response> =
+    let env = patient bindings
     let route = Routing.route request.method (pathname request.url)
     async {
         let token = env.apiToken |> Option.defaultValue ""
@@ -1604,7 +1599,8 @@ let private syncAndReport (env: Env) (context: Alerting.Context) (expression: st
     }
     |> Async.StartAsPromise
 
-let scheduled (controller: obj) (env: Env) (context: Alerting.Context) : unit =
+let scheduled (controller: obj) (bindings: Env) (context: Alerting.Context) : unit =
+    let env = patient bindings
     let now = nowSeconds ()
     let work =
         env.db
