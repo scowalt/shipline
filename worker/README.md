@@ -91,6 +91,12 @@ three apps). The PostHog destination turns a new issue into the P3 router alert
 APNs key and device tokens. See the
 [error tracking standard](https://github.com/scowalt/mission-control/blob/main/docs/standards/error-tracking.md).
 
+D1 refuses every query while it exports the database, which the daily backup
+does at 07:00 UTC for a few seconds. The Worker asks a refused query or batch
+again every 250 ms for up to 10 seconds, then fails as above. Any other D1
+error fails at once. The relay gives a poll 15 seconds beyond its 20-second
+long poll, so a poll that waits out an export still answers in time.
+
 Each cron tick that finishes its due-shipments update posts these heartbeats to
 `<ALERTS_URL>/heartbeat/shipline/<job>?every=<interval>`:
 
