@@ -22,6 +22,7 @@ final class ShipmentStore {
     private let refreshPolicy: RefreshPolicy
     private let now: () -> Date
     private var activeRefresh: Task<Void, Never>?
+    @ObservationIgnored private var expirableRefresh: Task<Void, Never>?
     @ObservationIgnored private var publishedDeliveries: [UpcomingDelivery]?
 
     init(
@@ -55,9 +56,30 @@ final class ShipmentStore {
 
     func refresh() async {
         if let activeRefresh {
+            expirableRefresh = nil
             await activeRefresh.value
             return
         }
+        await startRefresh().value
+    }
+
+    func refreshInBackground() async {
+        if let activeRefresh {
+            await activeRefresh.value
+            return
+        }
+        let task = startRefresh()
+        expirableRefresh = task
+        await withTaskCancellationHandler {
+            await task.value
+        } onCancel: {
+            Task { @MainActor in
+                if expirableRefresh == task { task.cancel() }
+            }
+        }
+    }
+
+    private func startRefresh() -> Task<Void, Never> {
         let task = Task {
             defer { activeRefresh = nil }
             do throws(ShiplineAPIError) {
@@ -72,7 +94,7 @@ final class ShipmentStore {
             }
         }
         activeRefresh = task
-        await task.value
+        return task
     }
 
     func refreshAfterPush() async -> PushRefresh {

@@ -77,6 +77,12 @@ A status push also refreshes the kept deliveries, including while the app is in
 the background, so they are as fresh as the last push. iOS can delay or skip
 that background refresh, and skips it after you force-quit the app.
 
+The iPhone app also asks iOS for a background refresh when you leave it, and
+again each time one runs, so the list and widget update without a push. It asks
+for no sooner than 15 minutes. iOS picks the actual time from how you use the
+app, can wait hours or skip it, and runs none after you force-quit the app until
+you open it again. `-demo` doesn't ask.
+
 `-offline` makes every request fail as if there were no connection. To see the
 cached list in the simulator, run `scripts/sim run -demo`, then
 `scripts/sim launch -demo -offline`.

@@ -1,3 +1,4 @@
+import BackgroundTasks
 import ShiplineCore
 import ShiplineKit
 import SwiftUI
@@ -31,11 +32,26 @@ final class ShiplineAppDelegate: NSObject, UIApplicationDelegate {
         await LiveActivities.shared.endFinished(store.shipments)
         return outcome == .changed ? .newData : .noData
     }
+
+    func scheduleRefresh() {
+        guard !DemoShipmentSource.isActive else { return }
+        let request = BGAppRefreshTaskRequest(identifier: AppIdentity.refreshTaskID)
+        request.earliestBeginDate = .now.addingTimeInterval(15 * 60)
+        try? BGTaskScheduler.shared.submit(request)
+    }
+
+    func refreshInBackground() async {
+        scheduleRefresh()
+        await store.refreshInBackground()
+        if store.state.failure != nil { return }
+        await LiveActivities.shared.endFinished(store.shipments)
+    }
 }
 
 @main
 struct ShiplineApp: App {
     @UIApplicationDelegateAdaptor private var delegate: ShiplineAppDelegate
+    @Environment(\.scenePhase) private var scenePhase
 
     private var store: ShipmentStore { delegate.store }
 
@@ -44,6 +60,12 @@ struct ShiplineApp: App {
             DeliveryListView(store: store)
                 .onChange(of: store.shipments) { endFinishedActivities() }
                 .onChange(of: store.state.asOf) { endFinishedActivities() }
+        }
+        .onChange(of: scenePhase) {
+            if scenePhase == .background { delegate.scheduleRefresh() }
+        }
+        .backgroundTask(.appRefresh(AppIdentity.refreshTaskID)) {
+            await delegate.refreshInBackground()
         }
     }
 
