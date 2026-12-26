@@ -73,9 +73,13 @@ on the Mac. It shows them when a refresh fails, on a cold launch too, with a
 notice that says when they were updated. Delivery photos it has fetched stay in
 the Caches directory. `-demo` uses `shipments-demo.json` and keeps no photos.
 
-A status push also refreshes the kept deliveries, including while the app is in
-the background, so they are as fresh as the last push. iOS can delay or skip
-that background refresh, and skips it after you force-quit the app.
+A status push refreshes the saved list and widget even when the app is in the
+background. To catch changes that don't trigger an alert, such as a new delivery
+date, the iPhone app also requests a refresh when you leave it. Each refresh
+requests the next one at least 15 minutes later. `-demo` skips scheduling.
+
+The interval is a minimum, not a timer. iOS can delay or skip background updates.
+If you force-quit Shipline, they stop until you open the app again.
 
 `-offline` makes every request fail as if there were no connection. To see the
 cached list in the simulator, run `scripts/sim run -demo`, then

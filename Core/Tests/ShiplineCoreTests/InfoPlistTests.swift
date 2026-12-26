@@ -1,4 +1,5 @@
 import Foundation
+import ShiplineCore
 import Testing
 
 private func appInfoPlist() throws -> [String: Any] {
@@ -12,4 +13,11 @@ private func appInfoPlist() throws -> [String: Any] {
 
 @Test func theInfoPlistSaysWhyTheAppUsesTheCamera() throws {
     #expect((try appInfoPlist()["NSCameraUsageDescription"] as? String)?.isEmpty == false)
+}
+
+@Test func theInfoPlistPermitsTheBackgroundRefresh() throws {
+    let plist = try appInfoPlist()
+    #expect(plist["BGTaskSchedulerPermittedIdentifiers"] as? [String] == [AppIdentity.refreshTaskID])
+    let modes = try #require(plist["UIBackgroundModes"] as? [String])
+    #expect(Set(modes).isSuperset(of: ["fetch", "remote-notification"]))
 }
