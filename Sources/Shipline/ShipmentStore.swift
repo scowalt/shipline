@@ -21,8 +21,8 @@ final class ShipmentStore {
     private let photos: DeliveryPhotoCache?
     private let refreshPolicy: RefreshPolicy
     private let now: () -> Date
-    private var activeRefresh: Task<Void, Never>?
-    @ObservationIgnored private var expirableRefresh: Task<Void, Never>?
+    private enum RefreshOwner { case app, scheduler }
+    @ObservationIgnored private var activeRefresh: (task: Task<Void, Never>, owner: RefreshOwner)?
     @ObservationIgnored private var publishedDeliveries: [UpcomingDelivery]?
 
     init(
@@ -55,51 +55,52 @@ final class ShipmentStore {
     var isStale: Bool { refreshPolicy.isStale(lastRefreshed: refreshedSinceLaunch ? state.asOf : nil, now: now()) }
 
     func refresh() async {
-        if let activeRefresh {
-            expirableRefresh = nil
-            await activeRefresh.value
+        if let task = activeRefresh?.task {
+            activeRefresh?.owner = .app
+            await task.value
             return
         }
-        await startRefresh().value
+        await startRefresh(owner: .app).value
     }
 
     func refreshInBackground() async {
+        guard !Task.isCancelled else { return }
         if let activeRefresh {
-            await activeRefresh.value
+            await activeRefresh.task.value
             return
         }
-        let task = startRefresh()
-        expirableRefresh = task
+        let task = startRefresh(owner: .scheduler)
         await withTaskCancellationHandler {
             await task.value
         } onCancel: {
             Task { @MainActor in
-                if expirableRefresh == task { task.cancel() }
+                if activeRefresh?.owner == .scheduler, activeRefresh?.task == task { task.cancel() }
             }
         }
     }
 
-    private func startRefresh() -> Task<Void, Never> {
+    private func startRefresh(owner: RefreshOwner) -> Task<Void, Never> {
         let task = Task {
             defer { activeRefresh = nil }
             do throws(ShiplineAPIError) {
                 let response = try await service.shipments()
+                guard !Task.isCancelled else { return }
                 shipments = response.shipments
                 unreadable = response.unreadable
                 state = state.refreshed(at: now())
                 refreshedSinceLaunch = true
                 keepChanges()
             } catch {
-                state = state.failed(error)
+                if !Task.isCancelled { state = state.failed(error) }
             }
         }
-        activeRefresh = task
+        activeRefresh = (task, owner)
         return task
     }
 
     func refreshAfterPush() async -> PushRefresh {
         let known = (shipments, unreadable)
-        await activeRefresh?.value
+        await activeRefresh?.task.value
         await refresh()
         if state.failure != nil { return .failed }
         return known == (shipments, unreadable) ? .unchanged : .changed
@@ -161,7 +162,7 @@ final class ShipmentStore {
     }
 
     private func refreshAfterFailure() async {
-        await activeRefresh?.value
+        await activeRefresh?.task.value
         if state.failure != nil { await refresh() }
     }
 

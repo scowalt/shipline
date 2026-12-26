@@ -43,7 +43,7 @@ final class ShiplineAppDelegate: NSObject, UIApplicationDelegate {
     func refreshInBackground() async {
         scheduleRefresh()
         await store.refreshInBackground()
-        if store.state.failure != nil { return }
+        guard !Task.isCancelled, store.state.failure == nil else { return }
         await LiveActivities.shared.endFinished(store.shipments)
     }
 }
