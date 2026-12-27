@@ -91,6 +91,17 @@ three apps). The PostHog destination turns a new issue into the P3 router alert
 APNs key and device tokens. See the
 [error tracking standard](https://github.com/scowalt/mission-control/blob/main/docs/standards/error-tracking.md).
 
+A failed notification, Live Activity push or Live Activity sync still leaves
+shipment updates intact. The Worker reports the operation and, for a rejected
+push, the HTTP status. It reports identical failures only once per request or
+cron tick. Retired device and activity tokens are removed without an incident.
+
+After a failed poll or result submission, the relay flags the failed step on its
+next authenticated poll. The Worker reports it when the poll succeeds, using
+the same settings as above. The flag lives only in memory: a restart can lose
+it, and the relay heartbeat still covers ongoing outages. Client errors and the
+Worker's own JSON 500 replies don't trigger a second report.
+
 D1 refuses every query while it exports the database, which the daily backup
 does at 07:00 UTC for a few seconds. The Worker asks a refused query or batch
 again every 250 ms for up to 10 seconds, then fails as above. Any other D1

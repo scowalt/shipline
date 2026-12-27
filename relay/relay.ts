@@ -62,10 +62,10 @@ async function fetchBody(request: RelayRequest): Promise<string> {
 async function fetchOne(request: RelayRequest): Promise<RelayResult> {
   try {
     const body = await fetchBody(request);
-    console.log(`${request.carrier} ${request.id} fetched ${body.length} bytes`);
+    console.log("Carrier page fetched");
     return { id: request.id, body };
   } catch (error) {
-    console.error(`${request.carrier} ${request.id} failed`, error);
+    console.error("Carrier page fetch failed");
     return { id: request.id, error: String(error instanceof Error ? error.message : error) };
   }
 }
@@ -74,27 +74,42 @@ async function worker(path: string, init: RequestInit = {}): Promise<Response> {
   const response = await fetch(`${WORKER_URL}${path}`, {
     signal: AbortSignal.timeout((LONG_POLL_SECONDS + 15) * 1000),
     ...init,
-    headers: { authorization: `Bearer ${API_TOKEN}`, "content-type": "application/json" },
+    headers: { authorization: `Bearer ${API_TOKEN}`, "content-type": "application/json", ...init.headers },
   });
-  if (!response.ok) throw new Error(`Worker ${path} returned ${response.status}`);
+  if (!response.ok) throw response;
   return response;
 }
 
-async function cycle(): Promise<void> {
-  const { requests } = (await (await worker(`/v1/relay/requests?wait=${LONG_POLL_SECONDS}`)).json()) as { requests: RelayRequest[] };
-  for (const request of requests) {
-    const result = await fetchOne(request);
-    await worker("/v1/relay/results", { method: "POST", body: JSON.stringify({ results: [result] }) });
+type Step = "poll" | "results";
+
+function reportable(error: unknown) {
+  if (!(error instanceof Response)) return true;
+  const workerFailure = error.status === 500 && error.headers.get("content-type")?.startsWith("application/json");
+  return error.status >= 500 && !workerFailure;
+}
+
+async function cycle(pending: Step | undefined): Promise<Step | undefined> {
+  let step: Step = "poll";
+  try {
+    const response = await worker(`/v1/relay/requests?wait=${LONG_POLL_SECONDS}`, {
+      headers: pending ? { "x-shipline-relay-failure": pending } : {},
+    });
+    pending = undefined;
+    const { requests } = (await response.json()) as { requests: RelayRequest[] };
+    for (const request of requests) {
+      const result = await fetchOne(request);
+      step = "results";
+      await worker("/v1/relay/results", { method: "POST", body: JSON.stringify({ results: [result] }) });
+    }
+  } catch (error) {
+    const status = error instanceof Response ? error.status : undefined;
+    console.error("Relay cycle failed", step, status ?? "no usable response");
+    await Bun.sleep(ERROR_BACKOFF_MS);
+    return pending ?? (reportable(error) ? step : undefined);
   }
 }
 
 if (API_TOKEN === "") throw new Error("SHIPLINE_API_TOKEN is required");
-console.log(`Shipline relay polling ${WORKER_URL}`);
-for (;;) {
-  try {
-    await cycle();
-  } catch (error) {
-    console.error("Relay cycle failed", error);
-    await Bun.sleep(ERROR_BACKOFF_MS);
-  }
-}
+console.log("Shipline relay polling");
+let pending: Step | undefined;
+for (;;) pending = await cycle(pending);

@@ -63,23 +63,22 @@ let settings (host: string option) (key: string option) (alertsUrl: string optio
 
 let private deliver (event: string) (url: string) (init: obj) =
     async {
-        let! sent = httpFetch url init |> Async.AwaitPromise |> Async.Catch
-
-        match sent with
-        | Choice1Of2 response when response.ok -> ()
-        | Choice1Of2 response -> logEvent {| event = $"{event}_rejected"; status = response.status |}
-        | Choice2Of2 failure -> logEvent {| event = $"{event}_unreachable"; reason = ErrorTracking.scrub (errorMessage failure) |}
+        try
+            let! response = httpFetch url init |> Async.AwaitPromise
+            if not response.ok then logEvent {| event = $"{event}_rejected"; status = response.status |}
+        with _ ->
+            logEvent {| event = $"{event}_unreachable" |}
     }
 
-let report (settings: Settings) (context: Context) (origin: ErrorTracking.Origin) (failure: exn) =
+let private capture (context: Context) origin (details: unit -> Settings * ErrorTracking.Failure) =
     try
-        let failed =
-            { ErrorTracking.Name = errorName failure
-              ErrorTracking.Message = errorMessage failure
-              ErrorTracking.Stack = errorStack failure }
-
+        let settings, failed = details ()
+        let event =
+            match origin with
+            | ErrorTracking.Handled _ -> "handled_error"
+            | _ -> "unhandled_error"
         logEvent
-            {| event = "unhandled_error"
+            {| event = event
                handler = ErrorTracking.handler origin
                name = ErrorTracking.scrub failed.Name
                reason = ErrorTracking.scrub failed.Message |}
@@ -108,6 +107,19 @@ let report (settings: Settings) (context: Context) (origin: ErrorTracking.Origin
             |> context.waitUntil
     with _ ->
         ()
+
+let report settings context origin (failure: exn) =
+    capture context origin (fun () ->
+        settings,
+        { Name = errorName failure
+          Message = errorMessage failure
+          Stack = errorStack failure })
+
+let handledReporter (settings: Lazy<Settings>) context =
+    let seen = System.Collections.Generic.HashSet<ErrorTracking.Incident>()
+    fun incident ->
+        if seen.Add incident then
+            capture context (ErrorTracking.Handled incident) (fun () -> settings.Value, ErrorTracking.handledFailure incident)
 
 let private beat (target: HeartbeatTarget) (job: Heartbeat.Job) =
     deliver

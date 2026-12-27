@@ -249,6 +249,12 @@ The Worker's parsers read none of these. Install or update it with
 `relay/install`, which also writes `~/.config/shipline/relay.env` from
 Infisical. Logs: `journalctl --user -u shipline-relay`.
 
+After a connection failure, unreadable poll response or upstream server error,
+the relay includes `X-Shipline-Relay-Failure: poll` or `results` on its next
+`GET /v1/relay/requests`. A successful poll clears the pending flag. Only these
+two values are recognized, and only after authentication. The header does not
+change which shipments the relay claims or when it retries.
+
 ## Amazon captures
 
 Captures are sample Amazon pages for building the Amazon parser. In the app,
