@@ -18,9 +18,17 @@ type StackFrame =
       Column: int option
       InApp: bool }
 
+type Incident =
+    | Notification of status: int option
+    | LiveActivity of status: int option
+    | LiveActivitySync
+    | RelayPoll
+    | RelayResults
+
 type Origin =
     | Fetch of method: string * url: string
     | Cron of expression: string
+    | Handled of Incident
 
 type Report =
     { Timestamp: string
@@ -184,6 +192,28 @@ let handler (origin: Origin) =
     match origin with
     | Fetch _ -> "fetch"
     | Cron _ -> "scheduled"
+    | Handled(RelayPoll | RelayResults) -> "relay"
+    | Handled _ -> "push"
+
+let private operation incident =
+    match incident with
+    | Notification _ -> "apns.notification"
+    | LiveActivity _ -> "apns.live_activity"
+    | LiveActivitySync -> "live_activity.sync"
+    | RelayPoll -> "relay.poll"
+    | RelayResults -> "relay.results"
+
+let handledFailure incident =
+    let name, message =
+        match incident with
+        | Notification(Some status)
+        | LiveActivity(Some status) -> "ApnsRejected", $"{operation incident} rejected (HTTP {status})"
+        | Notification None
+        | LiveActivity None -> "ApnsFailed", $"{operation incident} failed"
+        | LiveActivitySync -> "LiveActivitySyncFailed", "Live Activity sync failed"
+        | RelayPoll -> "RelayPollFailed", "Relay could not poll for work"
+        | RelayResults -> "RelayResultsFailed", "Relay could not submit results"
+    { Name = name; Message = message; Stack = None }
 
 let private requestProperties (sanitize: string -> string) (method: string) (url: string) =
     let address = withoutQuery url |> sanitize
@@ -204,6 +234,7 @@ let private originProperties (sanitize: string -> string) (origin: Origin) =
     match origin with
     | Fetch(method, url) -> requestProperties sanitize method url
     | Cron expression -> [ "transaction", JString $"cron {expression}" ]
+    | Handled incident -> [ "transaction", JString(operation incident) ]
 
 let private frameJson (frame: StackFrame) =
     JObject(
@@ -216,10 +247,15 @@ let private frameJson (frame: StackFrame) =
     )
 
 let private thrown (sanitize: string -> string) (report: Report) (frames: StackFrame list) =
+    let handled =
+        match report.Origin with
+        | Handled _ -> true
+        | Fetch _
+        | Cron _ -> false
     JObject(
         [ "type", JString(sanitize report.Failure.Name)
           "value", JString(sanitize report.Failure.Message)
-          "mechanism", JObject [ "type", JString(handler report.Origin); "handled", JBool false; "synthetic", JBool false ] ]
+          "mechanism", JObject [ "type", JString(handler report.Origin); "handled", JBool handled; "synthetic", JBool handled ] ]
         @ (if List.isEmpty frames then
                []
            else

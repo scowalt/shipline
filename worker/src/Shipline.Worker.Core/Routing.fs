@@ -8,6 +8,7 @@ type Route =
     | AddShipment
     | RelayRequests
     | RelayResults
+    | RelayFailure
     | ListCaptures
     | AddCapture
     | GetCapture of id: string
@@ -90,6 +91,8 @@ let route (method: string) (path: string) : Route =
     | "/v1/relay/requests", _ -> MethodNotAllowed "GET"
     | "/v1/relay/results", "POST" -> RelayResults
     | "/v1/relay/results", _ -> MethodNotAllowed "POST"
+    | "/v1/relay/failures", "POST" -> RelayFailure
+    | "/v1/relay/failures", _ -> MethodNotAllowed "POST"
     | "/v1/captures", "GET" -> ListCaptures
     | "/v1/captures", "POST" -> AddCapture
     | "/v1/captures", _ -> MethodNotAllowed "GET, POST"
@@ -109,6 +112,7 @@ let route (method: string) (path: string) : Route =
 
 let needsToken (route: Route) : bool =
     match route with
+    | RelayFailure
     | ListShipments
     | AddShipment
     | RelayRequests
@@ -141,6 +145,7 @@ let reply (version: string option) (route: Route) : Reply =
     | MethodNotAllowed allowed ->
         let reply = error 405 "METHOD_NOT_ALLOWED" "Method Not Allowed"
         { reply with Headers = ("allow", allowed) :: reply.Headers }
+    | RelayFailure
     | ListShipments
     | AddShipment
     | RelayRequests

@@ -737,7 +737,7 @@ let private send (env: Env) (jwt: string) (environment: Push.ApnsEnvironment opt
         return Push.delivery response.status responseBody
     }
 
-let private notify (env: Env) (alert: Push.Alert) =
+let private notify (env: Env) report (alert: Push.Alert) =
     async {
         match credentials env with
         | None -> ()
@@ -754,9 +754,9 @@ let private notify (env: Env) (alert: Push.Alert) =
                     | Push.Unregistered ->
                         let! _ = env.db.prepare("DELETE FROM devices WHERE token = ?1").bind(box token).run () |> await
                         ()
-                    | Push.Failed(status, reason) -> JS.console.warn ("apns push failed", status, reason)
-            with ex ->
-                JS.console.error ("apns push failed", ex.Message)
+                    | Push.Failed(status, _) -> report (ErrorTracking.Notification(Some status))
+            with _ ->
+                report (ErrorTracking.Notification None)
     }
 
 let private registerDevice (db: Database) (token: string) (body: string) =
@@ -919,7 +919,7 @@ let private startTargetsSql =
 let private activityTargetsSql =
     """SELECT a.device_token, a.push_token, d.environment FROM live_activities a LEFT JOIN devices d ON d.token = a.device_token WHERE a.activity_key = ?1"""
 
-let private pushActivity (env: Env) (jwt: string) (targets: ActivityTarget list) (forget: ActivityTarget -> Statement) (event: Push.ActivityEvent) (rows: LiveActivity.Row list) (now: int) =
+let private pushActivity (env: Env) report (jwt: string) (targets: ActivityTarget list) (forget: ActivityTarget -> Statement) (event: Push.ActivityEvent) (rows: LiveActivity.Row list) (now: int) =
     async {
         let body = Push.activityPayload event (LiveActivity.contentState rows) now
         for target in targets do
@@ -930,12 +930,12 @@ let private pushActivity (env: Env) (jwt: string) (targets: ActivityTarget list)
                 | Push.Unregistered ->
                     let! _ = (forget target).run () |> await
                     ()
-                | Push.Failed(status, reason) -> JS.console.warn ("apns live activity push failed", status, reason)
-            with ex ->
-                JS.console.error ("apns live activity push failed", ex.Message)
+                | Push.Failed(status, _) -> report (ErrorTracking.LiveActivity(Some status))
+            with _ ->
+                report (ErrorTracking.LiveActivity None)
     }
 
-let private syncLiveActivities (env: Env) =
+let private syncLiveActivities (env: Env) report =
     let db = env.db
     async {
         match credentials env with
@@ -971,7 +971,7 @@ let private syncLiveActivities (env: Env) =
                             | Some key ->
                                 let forgetStarter (target: ActivityTarget) =
                                     db.prepare("DELETE FROM live_activity_start_tokens WHERE device_token = ?1").bind(box target.Device)
-                                do! pushActivity env jwt starters forgetStarter (Push.StartActivity(LiveActivity.attributes key group, alert)) rows now
+                                do! pushActivity env report jwt starters forgetStarter (Push.StartActivity(LiveActivity.attributes key group, alert)) rows now
                         | LiveActivity.Start _ -> ()
                         | LiveActivity.Update(key, rows, priority) ->
                             let! changed =
@@ -982,7 +982,7 @@ let private syncLiveActivities (env: Env) =
                                 |> await
                             if not (isNull changed) then
                                 let! listening = targets db activityTargetsSql [| box key |]
-                                do! pushActivity env jwt listening (forgetActivity key) (Push.UpdateActivity priority) rows now
+                                do! pushActivity env report jwt listening (forgetActivity key) (Push.UpdateActivity priority) rows now
                         | LiveActivity.End(key, rows, dismissAt) ->
                             let! ended =
                                 db
@@ -992,17 +992,17 @@ let private syncLiveActivities (env: Env) =
                                 |> await
                             if not (isNull ended) then
                                 let! listening = targets db activityTargetsSql [| box key |]
-                                do! pushActivity env jwt listening (forgetActivity key) (Push.EndActivity dismissAt) rows now
+                                do! pushActivity env report jwt listening (forgetActivity key) (Push.EndActivity dismissAt) rows now
                                 let! _ = db.prepare("DELETE FROM live_activities WHERE activity_key = ?1").bind(box key).run () |> await
                                 ()
     }
 
-let private syncLiveActivitiesQuietly (env: Env) =
+let private syncLiveActivitiesQuietly (env: Env) report =
     async {
         try
-            do! syncLiveActivities env
-        with ex ->
-            JS.console.error ("live activity sync failed", ex.Message)
+            do! syncLiveActivities env report
+        with _ ->
+            report ErrorTracking.LiveActivitySync
     }
 
 let private placeFromRow (row: objnull) : Places.Place option =
@@ -1102,7 +1102,7 @@ let private relayRequests (db: Database) (url: string) =
         return Reply.json 200 (relayRequestsJson requests)
     }
 
-let private record (env: Env) (result: RelayResult) =
+let private record (env: Env) report (result: RelayResult) =
     let db = env.db
     async {
         let! row = db.prepare("SELECT carrier, status, label, tracking_number, pickup_ready_at FROM shipments WHERE id = ?1").bind(box result.Id).first () |> await
@@ -1177,12 +1177,12 @@ let private record (env: Env) (result: RelayResult) =
                     )
             let! _ = db.batch (List.toArray (dropDeviceEvents @ inserts @ [ update ])) |> await
             match alertFor row result.Id status with
-            | Some alert -> do! notify env alert
+            | Some alert -> do! notify env report alert
             | None -> ()
             return true
     }
 
-let private putShipmentEvents (env: Env) (id: string) (body: string) =
+let private putShipmentEvents (env: Env) report (id: string) (body: string) =
     let db = env.db
     async {
         match parseDeviceUpdate body with
@@ -1273,9 +1273,9 @@ let private putShipmentEvents (env: Env) (id: string) (body: string) =
                             { a with Body = sprintf "Ready for pickup: %s" (pickupSummary p) }
                         | _ -> a)
                 match alert with
-                | Some alert -> do! notify env alert
+                | Some alert -> do! notify env report alert
                 | None -> ()
-                do! syncLiveActivitiesQuietly env
+                do! syncLiveActivitiesQuietly env report
                 return Reply.json 200 (shipmentJson shipment |> Json.serialize)
     }
 
@@ -1461,20 +1461,20 @@ let private patchShipment (db: Database) (id: string) (body: string) =
                         .bind(box id))
     }
 
-let private relayResults (env: Env) (body: string) =
+let private relayResults (env: Env) report (body: string) =
     async {
         match parseRelayResults body with
         | Error message -> return Routing.badRequest message
         | Ok results ->
             let mutable recorded = 0
             for result in results do
-                let! known = record env result
+                let! known = record env report result
                 if known then recorded <- recorded + 1
-            do! syncLiveActivitiesQuietly env
+            do! syncLiveActivitiesQuietly env report
             return Reply.json 200 (Json.JObject [ "recorded", Json.JNumber(float recorded) ] |> Json.serialize)
     }
 
-let private handle (request: Request) (env: Env) (route: Routing.Route) =
+let private handle (request: Request) (env: Env) report (route: Routing.Route) =
     async {
         match route with
         | Routing.ListShipments -> return! listShipments env.db
@@ -1482,9 +1482,17 @@ let private handle (request: Request) (env: Env) (route: Routing.Route) =
             let! body = request.text () |> await
             return! addShipment env.db body
         | Routing.RelayRequests -> return! relayRequests env.db request.url
+        | Routing.RelayFailure ->
+            let accept incident =
+                report incident
+                { Reply.Status = 204; Reply.Headers = []; Reply.Body = None }
+            match request.headers.get "x-shipline-relay-failure" with
+            | Some "poll" -> return accept ErrorTracking.RelayPoll
+            | Some "results" -> return accept ErrorTracking.RelayResults
+            | _ -> return Routing.badRequest "expected poll or results"
         | Routing.RelayResults ->
             let! body = request.text () |> await
-            return! relayResults env body
+            return! relayResults env report body
         | Routing.ListCaptures -> return! listCaptures env.db
         | Routing.AddCapture ->
             let! body = request.text () |> await
@@ -1493,7 +1501,7 @@ let private handle (request: Request) (env: Env) (route: Routing.Route) =
         | Routing.DeleteCapture id -> return! deleteCapture env.db id
         | Routing.PutShipmentEvents id ->
             let! body = request.text () |> await
-            return! putShipmentEvents env id body
+            return! putShipmentEvents env report id body
         | Routing.GetDeliveryPhoto id -> return! getDeliveryPhoto env.db id
         | Routing.DeleteShipment id -> return! deleteShipment env.db id
         | Routing.RegisterDevice token ->
@@ -1541,7 +1549,8 @@ let fetch (request: Request) (bindings: Env) (context: Alerting.Context) : JS.Pr
             else
                 async {
                     try
-                        return! handle request env route
+                        let report = Alerting.handledReporter (lazy (alerting env)) context
+                        return! handle request env report route
                     with ex ->
                         JS.console.error ("request failed", ex)
                         Alerting.report (alerting env) context (ErrorTracking.Fetch(request.method, request.url)) ex
@@ -1585,17 +1594,14 @@ let private afterTick (env: Env) (context: Alerting.Context) (expression: string
     }
     |> Async.StartAsPromise
 
-let private syncAndReport (env: Env) (context: Alerting.Context) (expression: string) (tick: JS.Promise<unit>) =
+let private syncAndReport (env: Env) (context: Alerting.Context) (tick: JS.Promise<unit>) =
     async {
         let! ticked = tick |> Async.AwaitPromise |> Async.Catch
         match ticked with
         | Choice2Of2 _ -> ()
         | Choice1Of2() ->
-            try
-                do! syncLiveActivities env
-            with ex ->
-                JS.console.error ("live activity sync failed", ex.Message)
-                Alerting.report (alerting env) context (ErrorTracking.Cron expression) ex
+            let report = Alerting.handledReporter (lazy (alerting env)) context
+            do! syncLiveActivitiesQuietly env report
     }
     |> Async.StartAsPromise
 
@@ -1617,6 +1623,6 @@ let scheduled (controller: obj) (bindings: Env) (context: Alerting.Context) : un
     let expression: string option = controller?cron
     let cron = Option.defaultValue "*/5 * * * *" expression
     context.waitUntil (afterTick env context cron now work)
-    context.waitUntil (syncAndReport env context cron work)
+    context.waitUntil (syncAndReport env context work)
 
 exportDefault (createObj [ "fetch" ==> fetch; "scheduled" ==> scheduled ])
