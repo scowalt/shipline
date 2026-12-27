@@ -4,6 +4,7 @@ open Shipline.Worker.Core.Reply
 
 type Route =
     | Health
+    | NativeError
     | ListShipments
     | AddShipment
     | RelayRequests
@@ -77,6 +78,8 @@ let route (method: string) (path: string) : Route =
     match path, method with
     | p, ("GET" | "HEAD") when p = Health.path -> Health
     | p, _ when p = Health.path -> MethodNotAllowed "GET, HEAD"
+    | "/v1/native-errors", "POST" -> NativeError
+    | "/v1/native-errors", _ -> MethodNotAllowed "POST"
     | "/v1/shipments", "GET" -> ListShipments
     | "/v1/shipments", "POST" -> AddShipment
     | "/v1/shipments", _ -> MethodNotAllowed "GET, POST"
@@ -112,6 +115,7 @@ let route (method: string) (path: string) : Route =
 
 let needsToken (route: Route) : bool =
     match route with
+    | NativeError
     | RelayFailure
     | ListShipments
     | AddShipment
@@ -145,6 +149,7 @@ let reply (version: string option) (route: Route) : Reply =
     | MethodNotAllowed allowed ->
         let reply = error 405 "METHOD_NOT_ALLOWED" "Method Not Allowed"
         { reply with Headers = ("allow", allowed) :: reply.Headers }
+    | NativeError
     | RelayFailure
     | ListShipments
     | AddShipment

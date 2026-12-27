@@ -141,6 +141,17 @@ The Worker reports errors to PostHog and sends `poller` and `relay` heartbeats
 to the alerts router as source `shipline`. See
 [worker/README.md](worker/README.md#alerting).
 
+The iPhone and Mac apps report failures to read or save shipments, unreadable
+successful responses and rejected push registrations through the
+[authenticated Worker route](docs/API.md#native-errors). Reports contain only
+the failure category, platform and build. The Worker sends PostHog a fixed
+message, never the saved list, token or original error. The app sends at most
+one report per category every five minutes while running. It does not queue
+reports for later. Demo mode and builds without an API token send none.
+
+On an Apple silicon Mac with the iOS 27 simulator, run `scripts/test-native`
+to replay these failures with temporary files and intercepted requests.
+
 ## API token
 
 The app reads its bearer token from the `ShiplineAPIToken` key in

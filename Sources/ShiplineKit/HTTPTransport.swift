@@ -2,7 +2,7 @@ import Foundation
 import ShiplineCore
 
 public struct HTTPTransport: Sendable {
-    private static let session: URLSession = {
+    private static let sharedSession: URLSession = {
         let configuration = URLSessionConfiguration.ephemeral
         configuration.timeoutIntervalForRequest = 20
         return URLSession(configuration: configuration)
@@ -24,8 +24,14 @@ public struct HTTPTransport: Sendable {
     public static var isForcedOffline: Bool { ProcessInfo.processInfo.arguments.contains(offlineArgument) }
 
     private let userAgent: String
+    private let session: URLSession
 
     public init(bundle: Bundle = .main) {
+        self.init(bundle: bundle, session: Self.sharedSession)
+    }
+
+    init(bundle: Bundle = .main, session: URLSession) {
+        self.session = session
         let version = bundle.infoDictionary?["CFBundleShortVersionString"] as? String
         userAgent = version.map { "Shipline/\($0)" } ?? "Shipline"
     }
@@ -40,7 +46,7 @@ public struct HTTPTransport: Sendable {
         }
         urlRequest.setValue(userAgent, forHTTPHeaderField: "User-Agent")
         do {
-            let (data, response) = try await Self.session.data(for: urlRequest)
+            let (data, response) = try await session.data(for: urlRequest)
             guard let response = response as? HTTPURLResponse else { throw URLError(.badServerResponse) }
             return HTTPResponse(status: response.statusCode, body: data)
         } catch let error as URLError where Self.offlineCodes.contains(error.code) {

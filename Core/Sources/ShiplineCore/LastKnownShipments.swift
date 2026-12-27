@@ -15,19 +15,33 @@ public struct LastKnownShipments: Codable, Hashable, Sendable {
         self.unreadable = unreadable
     }
 
+    private struct Readback: Decodable {
+        let known: LastKnownShipments
+        let skipped: Int
+
+        init(from decoder: any Decoder) throws {
+            let container = try decoder.container(keyedBy: CodingKeys.self)
+            let rows = try ShipmentsResponse(from: decoder)
+            known = try LastKnownShipments(
+                fetchedAt: container.decode(Date.self, forKey: .fetchedAt),
+                shipments: rows.shipments,
+                unreadable: container.decode(Int.self, forKey: .unreadable) + rows.unreadable
+            )
+            skipped = rows.unreadable
+        }
+    }
+
     public init(from decoder: any Decoder) throws {
-        let container = try decoder.container(keyedBy: CodingKeys.self)
-        let rows = try ShipmentsResponse(from: decoder)
-        fetchedAt = try container.decode(Date.self, forKey: .fetchedAt)
-        shipments = rows.shipments
-        unreadable = try container.decode(Int.self, forKey: .unreadable) + rows.unreadable
+        self = try Readback(from: decoder).known
     }
 
     public func encoded() throws -> Data {
         try JSONEncoder().encode(self)
     }
 
-    public static func decode(_ data: Data) throws -> LastKnownShipments {
-        try JSONDecoder().decode(LastKnownShipments.self, from: data)
+    public static func decode(_ data: Data, onSkippedRows: () -> Void = {}) throws -> LastKnownShipments {
+        let readback = try JSONDecoder().decode(Readback.self, from: data)
+        if readback.skipped > 0 { onSkippedRows() }
+        return readback.known
     }
 }
