@@ -70,6 +70,19 @@ let private deliver (event: string) (url: string) (init: obj) =
             logEvent {| event = $"{event}_unreachable" |}
     }
 
+let private sendException (context: Context) (destination: ErrorTracking.Destination) body redirect =
+    deliver
+        "error_tracking"
+        destination.Endpoint
+        (createObj
+            [ "method" ==> "POST"
+              "headers" ==> createObj [ "content-type" ==> "application/json" ]
+              "body" ==> body
+              "redirect" ==> redirect
+              "signal" ==> timeoutSignal sendTimeoutMilliseconds ])
+    |> Async.StartAsPromise
+    |> context.waitUntil
+
 let private capture (context: Context) origin (details: unit -> Settings * ErrorTracking.Failure) =
     try
         let settings, failed = details ()
@@ -95,18 +108,24 @@ let private capture (context: Context) origin (details: unit -> Settings * Error
                       Origin = origin
                       Failure = failed }
 
-            deliver
-                "error_tracking"
-                destination.Endpoint
-                (createObj
-                    [ "method" ==> "POST"
-                      "headers" ==> createObj [ "content-type" ==> "application/json" ]
-                      "body" ==> body
-                      "signal" ==> timeoutSignal sendTimeoutMilliseconds ])
-            |> Async.StartAsPromise
-            |> context.waitUntil
+            sendException context destination body "follow"
     with _ ->
         ()
+
+let private lastNativeReport = System.Collections.Generic.Dictionary<string * string, int>()
+
+let reportNative settings context now report =
+    let category = ErrorTracking.nativeCategory report
+    match settings.Destination, lastNativeReport.TryGetValue category with
+    | None, _ -> true
+    | Some _, (true, last) when now - last < 60 -> false
+    | Some destination, _ ->
+        lastNativeReport.[category] <- now
+        try
+            sendException context destination (ErrorTracking.nativeBody destination report) "manual"
+        with _ ->
+            ()
+        true
 
 let report settings context origin (failure: exn) =
     capture context origin (fun () ->

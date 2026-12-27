@@ -1538,6 +1538,44 @@ let private alerting (env: Env) =
         env.alertsHeartbeatToken
         (env.versionMetadata |> Option.map (fun metadata -> metadata.id))
 
+[<Emit("""(async () => {
+    const reader = $0.body?.getReader();
+    if (!reader) return '';
+    const bytes = new Uint8Array($1);
+    let size = 0;
+    while (true) {
+        const { done, value } = await reader.read();
+        if (done) return new TextDecoder('utf-8', { fatal: true }).decode(bytes.subarray(0, size));
+        if (size + value.length > bytes.length) {
+            await reader.cancel();
+            return undefined;
+        }
+        bytes.set(value, size);
+        size += value.length;
+    }
+})()""")>]
+let private boundedText (request: Request) (limit: int) : JS.Promise<string option> = jsNative
+
+let private nativeError (request: Request) env context =
+    async {
+        let invalid = Routing.badRequest "Invalid native error report"
+        try
+            let! body = boundedText request 256 |> await
+            match body with
+            | None -> return Reply.error 413 "TOO_LARGE" "Native error report too large"
+            | Some body ->
+                JS.JSON.parse body |> ignore
+                match ErrorTracking.parseNative body with
+                | None -> return invalid
+                | Some report ->
+                    if Alerting.reportNative (alerting env) context (nowSeconds ()) report then
+                        return { Reply.Status = 204; Reply.Headers = []; Reply.Body = None }
+                    else
+                        return Reply.error 429 "RATE_LIMITED" "Repeated native error report"
+        with _ ->
+            return invalid
+    }
+
 let fetch (request: Request) (bindings: Env) (context: Alerting.Context) : JS.Promise<Response> =
     let env = patient bindings
     let route = Routing.route request.method (pathname request.url)
@@ -1546,6 +1584,8 @@ let fetch (request: Request) (bindings: Env) (context: Alerting.Context) : JS.Pr
         let! reply =
             if Routing.needsToken route && not (authorized token (request.headers.get "authorization")) then
                 async { return Routing.unauthorized }
+            elif route = Routing.NativeError then
+                nativeError request env context
             else
                 async {
                     try

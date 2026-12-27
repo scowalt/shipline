@@ -92,7 +92,12 @@ func aServedShipmentIsReadBackUnchanged(fixture: String) throws {
     var rows = try #require(body["shipments"] as? [[String: Any]])
     rows[0]["carrier"] = "teleport"
     body["shipments"] = rows
-    let read = try LastKnownShipments.decode(try JSONSerialization.data(withJSONObject: body))
+    var skipped = 0
+    let read = try LastKnownShipments.decode(try JSONSerialization.data(withJSONObject: body)) { skipped += 1 }
     #expect(read.shipments == Array(shipments.dropFirst()))
     #expect(read.unreadable == 2)
+    #expect(skipped == 1)
+    let restored = try LastKnownShipments.decode(try read.encoded()) { skipped += 1 }
+    #expect(restored == read)
+    #expect(skipped == 1)
 }

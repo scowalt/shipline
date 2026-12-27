@@ -1,0 +1,42 @@
+#!/bin/bash
+set -euo pipefail
+cd "$(dirname "$0")/.."
+build=$(mktemp -d)
+sim=''
+cleanup() {
+  if [[ -n "$sim" ]]; then
+    xcrun simctl shutdown "$sim" || true
+    xcrun simctl delete "$sim"
+  fi
+  rm -rf "$build"
+}
+trap cleanup EXIT
+plutil -create xml1 "$build/Info.plist"
+plutil -insert CFBundleIdentifier -string "test.shipline.probe-$$" "$build/Info.plist"
+
+for sdk in macosx iphonesimulator; do
+  target=arm64-apple-macosx26.0
+  if [[ "$sdk" == iphonesimulator ]]; then target=arm64-apple-ios26.0-simulator; fi
+  echo "Testing $target"
+  out="$build/$sdk"
+  mkdir -p "$out"
+  flags=(-target "$target" -sdk "$(xcrun --sdk "$sdk" --show-sdk-path)" -swift-version 6 -j 2 -I "$out" -parse-as-library
+    -enable-upcoming-feature NonisolatedNonsendingByDefault -enable-upcoming-feature InferIsolatedConformances)
+  for module in ShiplineCore ShiplineKit; do
+    sources=Sources/ShiplineKit
+    if [[ "$module" == ShiplineCore ]]; then sources=Core/Sources/ShiplineCore; fi
+    xcrun swiftc "${flags[@]}" -enable-testing -whole-module-optimization -module-name "$module" \
+      -emit-module-path "$out/$module.swiftmodule" -emit-library -static -o "$out/lib$module.a" "$sources"/*.swift
+  done
+  xcrun swiftc "${flags[@]}" -default-isolation MainActor Sources/Shipline/ShipmentStore.swift scripts/mac-tools/NativeErrorsTests.swift \
+    "$out/libShiplineKit.a" "$out/libShiplineCore.a" -o "$out/ShiplineTests" \
+    -Xlinker -sectcreate -Xlinker __TEXT -Xlinker __info_plist -Xlinker "$build/Info.plist"
+  if [[ "$sdk" == macosx ]]; then
+    CFFIXED_USER_HOME="$out" sandbox-exec -p '(version 1) (allow default) (deny network-outbound)' "$out/ShiplineTests"
+  else
+    sim=$(xcrun simctl create "ShiplineTests-$$" com.apple.CoreSimulator.SimDeviceType.iPhone-17 com.apple.CoreSimulator.SimRuntime.iOS-27-0)
+    xcrun simctl boot "$sim"
+    xcrun simctl bootstatus "$sim" >/dev/null
+    xcrun simctl spawn "$sim" "$out/ShiplineTests"
+  fi
+done

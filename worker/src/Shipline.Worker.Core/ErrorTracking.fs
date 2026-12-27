@@ -296,3 +296,56 @@ let event (key: string) (report: Report) =
           ) ]
 
 let body (destination: Destination) (report: Report) = serialize (event destination.Key report)
+
+type NativeReport =
+    private
+        { Code: string
+          Platform: string
+          Build: string
+          Message: string }
+
+let private nativeMessage platform code =
+    match code with
+    | "cache_read" -> Some "Could not read saved shipments"
+    | "cache_decode" -> Some "Could not decode saved shipments"
+    | "cache_write" -> Some "Could not save shipments"
+    | "response_decode" -> Some "Could not decode a successful response"
+    | "push_registration" -> Some "Could not register for push updates"
+    | "activity_registration" when platform = "ios" -> Some "Could not register a Live Activity"
+    | _ -> None
+
+let parseNative body =
+    match parse body with
+    | Ok(JObject [ _; _; _ ] as json) ->
+        match field "code" json, field "platform" json, field "build" json with
+        | JString code, JString(("ios" | "macos") as platform), JString build
+            when build.Length <= 18 && Regex.IsMatch(build, @"^[0-9]+(\.[0-9]+){0,2}(?![\s\S])") ->
+            nativeMessage platform code
+            |> Option.map (fun message -> { Code = code; Platform = platform; Build = build; Message = message })
+        | _ -> None
+    | _ -> None
+
+let nativeCategory report = report.Platform, report.Code
+
+let nativeBody (destination: Destination) report =
+    let nativeException =
+        JObject
+            [ "type", JString $"ShiplineNative_{report.Code}"
+              "value", JString report.Message
+              "mechanism", JObject [ "type", JString "native"; "handled", JBool true; "synthetic", JBool true ] ]
+    JObject
+        [ "api_key", JString destination.Key
+          "event", JString "$exception"
+          "distinct_id", JString "shipline-native"
+          "properties",
+          JObject
+              [ "$exception_list", JArray [ nativeException ]
+                "$exception_level", JString "error"
+                "$process_person_profile", JBool false
+                "$geoip_disable", JBool true
+                "$lib", JString library
+                "handler", JString "native"
+                "code", JString report.Code
+                "platform", JString report.Platform
+                "build", JString report.Build ] ]
+    |> serialize

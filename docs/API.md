@@ -14,6 +14,7 @@ project `shipline`, `prod`). `/health` is public.
 | `GET /v1/relay/requests?wait=20` | | `{"requests":[{"id","carrier","tracking_number"}]}`. Waits up to `wait` seconds (max 20) for work and claims it for 10 minutes. |
 | `POST /v1/relay/results` | `{"results":[{"id","body"} or {"id","error"}]}` | `{"recorded":n}` |
 | `POST /v1/relay/failures` | Empty. Header `X-Shipline-Relay-Failure: poll` or `results`. | `204` on acceptance, `400` for a missing or unknown step. |
+| `POST /v1/native-errors` | `{"code":"cache_decode","platform":"ios","build":"123.4"}` | `204` on acceptance, `400` for an invalid report, `413` above 256 bytes, `429` for a repeated report. |
 | `POST /v1/captures?kind=…&url=…` | The scrubbed page HTML, at most 1,900,000 bytes | `201` with `{"id"}`. `413` when too large. |
 | `GET /v1/captures` | | `{"captures":[{"id","kind","url","bytes","created_at"}]}`, newest first |
 | `GET /v1/captures/{id}` | | The HTML as `text/plain`, with `x-capture-kind` and `x-capture-url` headers |
@@ -28,6 +29,20 @@ until its first readable carrier page, then the status of its newest event:
 `PreTransit`, `InTransit`, `OutForDelivery`, `ReadyForPickup`, `Delivered`,
 `AttemptFailed`, `Exception` or `ReturnedToSender`. An unreadable page sets
 `last_error` and keeps the old status.
+
+## Native errors
+
+The iPhone and Mac apps can report failures off the home network. This public
+endpoint requires the existing Shipline bearer token. The token identifies the
+app, not a device. Revoking it requires rotating the shared token for all
+callers. This route reads and writes no shipment or device records.
+
+The JSON object contains exactly three strings. `platform` is `ios` or `macos`.
+`build` is the app's `CFBundleVersion`, one to three dot-separated numbers with
+at most 18 characters in total. `code` is `cache_read`, `cache_decode`,
+`cache_write`, `response_decode`, `push_registration` or `activity_registration`
+(iOS only). Each Worker isolate forwards at most one report per code and
+platform per minute. A `204` does not guarantee delivery to PostHog.
 
 ## Pending orders
 
