@@ -13,6 +13,7 @@ project `shipline`, `prod`). `/health` is public.
 | `GET /v1/shipments/{id}/photo` | | `{"content_type","data"}`, the delivery photo with its bytes in base64. `404` when the shipment has none. |
 | `GET /v1/relay/requests?wait=20` | | `{"requests":[{"id","carrier","tracking_number"}]}`. Waits up to `wait` seconds (max 20) for work and claims it for 10 minutes. |
 | `POST /v1/relay/results` | `{"results":[{"id","body"} or {"id","error"}]}` | `{"recorded":n}` |
+| `POST /v1/relay/failures` | Empty. Header `X-Shipline-Relay-Failure: poll` or `results`. | `204` on acceptance, `400` for a missing or unknown step. |
 | `POST /v1/captures?kind=…&url=…` | The scrubbed page HTML, at most 1,900,000 bytes | `201` with `{"id"}`. `413` when too large. |
 | `GET /v1/captures` | | `{"captures":[{"id","kind","url","bytes","created_at"}]}`, newest first |
 | `GET /v1/captures/{id}` | | The HTML as `text/plain`, with `x-capture-kind` and `x-capture-url` headers |
@@ -250,10 +251,10 @@ The Worker's parsers read none of these. Install or update it with
 Infisical. Logs: `journalctl --user -u shipline-relay`.
 
 After a connection failure, unreadable poll response or upstream server error,
-the relay includes `X-Shipline-Relay-Failure: poll` or `results` on its next
-`GET /v1/relay/requests`. A successful poll clears the pending flag. Only these
-two values are recognized, and only after authentication. The header does not
-change which shipments the relay claims or when it retries.
+the relay waits for a readable poll response before reporting the first failed
+step to `POST /v1/relay/failures`. It sends the notice only once, separately
+from polling, so a lost poll reply cannot duplicate the report. The notice
+neither claims shipments nor updates the relay heartbeat.
 
 ## Amazon captures
 

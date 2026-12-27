@@ -1481,13 +1481,15 @@ let private handle (request: Request) (env: Env) report (route: Routing.Route) =
         | Routing.AddShipment ->
             let! body = request.text () |> await
             return! addShipment env.db body
-        | Routing.RelayRequests ->
-            let! reply = relayRequests env.db request.url
+        | Routing.RelayRequests -> return! relayRequests env.db request.url
+        | Routing.RelayFailure ->
+            let accept incident =
+                report incident
+                { Reply.Status = 204; Reply.Headers = []; Reply.Body = None }
             match request.headers.get "x-shipline-relay-failure" with
-            | Some "poll" -> report ErrorTracking.RelayPoll
-            | Some "results" -> report ErrorTracking.RelayResults
-            | _ -> ()
-            return reply
+            | Some "poll" -> return accept ErrorTracking.RelayPoll
+            | Some "results" -> return accept ErrorTracking.RelayResults
+            | _ -> return Routing.badRequest "expected poll or results"
         | Routing.RelayResults ->
             let! body = request.text () |> await
             return! relayResults env report body

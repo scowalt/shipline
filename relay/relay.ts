@@ -82,20 +82,36 @@ async function worker(path: string, init: RequestInit = {}): Promise<Response> {
 
 type Step = "poll" | "results";
 
-function reportable(error: unknown) {
+async function reportable(error: unknown): Promise<boolean> {
   if (!(error instanceof Response)) return true;
-  const workerFailure = error.status === 500 && error.headers.get("content-type")?.startsWith("application/json");
-  return error.status >= 500 && !workerFailure;
+  if (error.status !== 500) return error.status >= 500;
+  const reply: unknown = await error.json().catch(() => null);
+  if (!reply || typeof reply !== "object" || !("error" in reply)) return true;
+  const problem = reply.error;
+  return !problem || typeof problem !== "object" || !("code" in problem) || problem.code !== "INTERNAL";
+}
+
+async function reportInterruption(step: Step) {
+  try {
+    await worker("/v1/relay/failures", {
+      method: "POST",
+      headers: { "x-shipline-relay-failure": step },
+      signal: AbortSignal.timeout(5000),
+      redirect: "error",
+    });
+  } catch (error) {
+    console.error("Relay report failed", error instanceof Response ? error.status : "unreachable");
+  }
 }
 
 async function cycle(pending: Step | undefined): Promise<Step | undefined> {
   let step: Step = "poll";
   try {
-    const response = await worker(`/v1/relay/requests?wait=${LONG_POLL_SECONDS}`, {
-      headers: pending ? { "x-shipline-relay-failure": pending } : {},
-    });
-    pending = undefined;
+    const response = await worker(`/v1/relay/requests?wait=${LONG_POLL_SECONDS}`);
     const { requests } = (await response.json()) as { requests: RelayRequest[] };
+    if (!Array.isArray(requests)) throw new Error("Invalid poll response");
+    if (pending) void reportInterruption(pending);
+    pending = undefined;
     for (const request of requests) {
       const result = await fetchOne(request);
       step = "results";
@@ -104,8 +120,10 @@ async function cycle(pending: Step | undefined): Promise<Step | undefined> {
   } catch (error) {
     const status = error instanceof Response ? error.status : undefined;
     console.error("Relay cycle failed", step, status ?? "no usable response");
-    await Bun.sleep(ERROR_BACKOFF_MS);
-    return pending ?? (reportable(error) ? step : undefined);
+    const retry = Bun.sleep(ERROR_BACKOFF_MS);
+    const notable = await Promise.race([reportable(error), retry.then(() => true)]);
+    await retry;
+    return pending ?? (notable ? step : undefined);
   }
 }
 
